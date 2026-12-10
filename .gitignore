@@ -1,0 +1,26 @@
+# The CLI's default receipt (written in the current folder)
+caesura_audit.jsonl
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python environments, caches and builds
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+*.egg-info/
+dist/
+build/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
