@@ -13,7 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from caesura_trace.core.errors import safe_errors
-from caesura_trace.core.models import ReceiptEntry, TokenMap
+from caesura_trace.core.models import ReceiptEntry, ScanResult, TokenMap
 
 RNG = random.Random(17)
 
@@ -77,3 +77,21 @@ def test_strict_models_still_hide_input() -> None:
     with pytest.raises(ValidationError) as caught:
         ReceiptEntry.model_validate({"run_id": value})
     assert value not in str(caught.value)
+
+
+def test_an_int_dict_key_is_hidden() -> None:
+    value = int(secret())
+    with pytest.raises(ValidationError) as caught:
+        ScanResult.model_validate({"findings": (), "counts": {value: 1}})
+    lines = safe_errors(caught.value)
+    assert all(str(value) not in line for line in lines)
+    assert "ScanResult: counts.<key>.[key]: string_type" in lines
+
+
+def test_a_small_list_index_is_kept() -> None:
+    bad = {"kind": "AU_TFN", "start": 4, "end": 1, "basis": "x", "recognizer": "t"}
+    with pytest.raises(ValidationError) as caught:
+        ScanResult.model_validate({"findings": [bad], "counts": {}})
+    assert any(
+        line.startswith("ScanResult: findings.0.") for line in safe_errors(caught.value)
+    )

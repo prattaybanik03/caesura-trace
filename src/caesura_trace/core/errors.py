@@ -15,6 +15,9 @@ from caesura_trace.core.models import Frozen
 
 HIDDEN = "<key>"
 MARKERS = frozenset({"[key]"})  # Pydantic's own marker for a dict key
+# An int place is a list index or an int dict key. A key can be a value, so
+# only a small int (a plausible index) is shown.
+LARGEST_SHOWN_INT = 9999
 
 
 def _field_names() -> frozenset[str]:
@@ -29,14 +32,21 @@ def _field_names() -> frozenset[str]:
 
 
 def safe_errors(error: ValidationError) -> list[str]:
-    """One line per error: "Model: place: type". Any unknown place is <key>."""
+    """One line per error: "Model: place: type".
+
+    A place part is shown only if it is a known field name or an int up to
+    LARGEST_SHOWN_INT; anything else is <key>.
+    """
     known = _field_names() | MARKERS
     lines: list[str] = []
     for item in error.errors(
         include_input=False, include_url=False, include_context=False
     ):
         parts = [
-            str(part) if isinstance(part, int) or part in known else HIDDEN
+            str(part)
+            if (isinstance(part, int) and 0 <= part <= LARGEST_SHOWN_INT)
+            or (isinstance(part, str) and part in known)
+            else HIDDEN
             for part in item["loc"]
         ]
         lines.append(f"{error.title}: {'.'.join(parts) or HIDDEN}: {item['type']}")
