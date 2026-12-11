@@ -16,6 +16,7 @@ from caesura_trace.core.models import (
     RECEIPT_FORMAT_VERSION,
     Finding,
     ReceiptEntry,
+    Redaction,
     Rehydration,
     TokenMap,
     VerifyResult,
@@ -187,3 +188,22 @@ def test_models_are_frozen_and_refuse_extra_fields() -> None:
 def test_verify_result_unknown_defaults_to_empty() -> None:
     result = VerifyResult(ok=True, entries=1, first_bad_line=None, reason=None)
     assert result.unknown == ()
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda v: Redaction.model_validate(
+            {"token_map": {"tokens": {"[AU_TFN_1]": v}}}
+        ),
+        lambda v: TokenMap.model_validate({"tokens": {"[AU_TFN_1]": int(v)}}),
+        lambda v: TokenMap.model_validate({"tokens": {}, "extra": v}),
+    ],
+    ids=["missing-field", "wrong-type", "extra-field"],
+)
+def test_a_validation_error_never_shows_the_input(build: Any) -> None:
+    value = secret()
+    with pytest.raises(ValidationError) as caught:
+        build(value)
+    assert value not in str(caught.value)
+    assert value not in repr(caught.value)

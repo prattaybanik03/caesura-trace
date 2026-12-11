@@ -30,7 +30,8 @@ Basis = Literal["checksum", "label", "format"]  # how it was recognised, stronge
 
 
 class Frozen(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    # A rejected input may be a value: an error message never repeats it.
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
 
 class Finding(Frozen):
