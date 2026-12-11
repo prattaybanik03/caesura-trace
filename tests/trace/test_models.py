@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import random
 import re
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from caesura_trace.core.models import (
     KNOWN_COMMANDS,
     RECEIPT_FORMAT_VERSION,
+    TOKEN_BODY,
     TOKEN_MAX_LENGTH,
     TOKEN_PATTERN,
     Finding,
@@ -22,6 +23,7 @@ from caesura_trace.core.models import (
     Redaction,
     Rehydration,
     ScanResult,
+    Token,
     TokenMap,
     VerifyResult,
 )
@@ -313,6 +315,11 @@ def test_redaction_repr_shows_no_text() -> None:
 
 
 def test_the_token_pattern_is_shared_with_the_token_type() -> None:
+    constraint = next(m for m in get_args(Token)[1:] if hasattr(m, "pattern"))
+    assert constraint.pattern is TOKEN_PATTERN
+    assert f"^{TOKEN_BODY}$" == TOKEN_PATTERN
+    found = re.findall(TOKEN_BODY, "see [AU_TFN_1] and [EMAIL_2], not [x_3]")
+    assert found == ["[AU_TFN_1]", "[EMAIL_2]"]
     assert re.fullmatch(TOKEN_PATTERN, "[AU_TFN_1]")
     assert not re.fullmatch(TOKEN_PATTERN, "[au_tfn_1]")
     too_long = "[" + "A" * TOKEN_MAX_LENGTH + "_1]"

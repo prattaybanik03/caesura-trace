@@ -34,9 +34,10 @@ RecognizerName = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length=32)
 ]
 # "[AU_TFN_1]": a kind key, "_", a number, in brackets. Code that finds tokens
-# in text (rehydrate) uses this same pattern, so it never finds a token the
-# model would refuse.
-TOKEN_PATTERN = r"^\[[A-Z][A-Z0-9_]*_[0-9]+\]$"
+# in text (rehydrate) uses TOKEN_BODY with TOKEN_MAX_LENGTH, so it never finds
+# a token the model would refuse.
+TOKEN_BODY = r"\[[A-Z][A-Z0-9_]*_[0-9]+\]"  # unanchored: for finding tokens in text
+TOKEN_PATTERN = rf"^{TOKEN_BODY}$"  # anchored: for checking one token
 TOKEN_MAX_LENGTH = 60
 Token = Annotated[
     str, StringConstraints(pattern=TOKEN_PATTERN, max_length=TOKEN_MAX_LENGTH)
