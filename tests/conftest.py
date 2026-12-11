@@ -1,9 +1,11 @@
 """The test-name guard: a test ID must never hold an identifier.
 
+It sits at the top of tests/ so it guards every test folder, not only one.
+
 A test ID is printed in every report and log, so a value in it is a leak.
 The run stops at collection when an ID holds a run of six or more digits, a
 digit group written like an identifier ("ddd ddd", "ddd-ddd", "ddd.ddd",
-"ddd_ddd", "ddd/ddd"), something written like a date ("dd/mm/yyyy",
+"ddd_ddd", "ddd/ddd", "ddd,ddd"), something written like a date ("dd/mm/yyyy",
 "yyyy-mm-dd"), or an "@". The refusal names the file with its digits hidden.
 Name parametrised cases with ids=, by kind, never by value.
 """
@@ -19,9 +21,9 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("a run of six or more digits", re.compile(r"\d{6,}")),
     (
         "a digit group written like an identifier",
-        re.compile(r"\d{3}[ ._/:-]\d{3}"),
+        re.compile(r"\d{3}[ ._/:,-]\d{3}"),
     ),
-    ("a date", re.compile(r"\d{1,4}[ ._/-]\d{1,2}[ ._/-]\d{2,4}")),
+    ("a date", re.compile(r"\d{1,4}[ ._/,-]\d{1,2}[ ._/,-]\d{2,4}")),
     ("an @", re.compile("@")),
 )
 

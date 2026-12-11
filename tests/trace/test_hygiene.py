@@ -11,7 +11,7 @@ from typing import cast
 
 import pytest
 
-from tests.trace.conftest import pytest_collection_modifyitems, refusals
+from tests.conftest import pytest_collection_modifyitems, refusals
 
 RNG = random.Random(2)
 
@@ -42,6 +42,7 @@ def node_id(param: str) -> str:
         f"{digits(2)}/{digits(2)}/{digits(4)}",
         f"{digits(2)}-{digits(2)}-{digits(4)}",
         f"{digits(4)}-{digits(2)}-{digits(2)}",
+        f"{digits(3)},{digits(3)},{digits(3)}",
     ],
     ids=[
         "nine-digit-run",
@@ -54,6 +55,7 @@ def node_id(param: str) -> str:
         "date-slashes",
         "date-hyphens",
         "date-iso",
+        "comma-groups",
     ],
 )
 def test_the_guard_refuses_an_id(param: str) -> None:
