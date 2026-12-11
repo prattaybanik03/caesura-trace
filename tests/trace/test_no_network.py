@@ -1,16 +1,21 @@
-"""No network module anywhere in the package, and no way around that rule.
+"""No network module anywhere in the package, and none of the common ways round it.
 
 Every ``.py`` file under ``src/caesura_trace/`` is parsed with ``ast``, so an
 import inside a function or under ``if TYPE_CHECKING:`` counts too. Modules
 that reach the network indirectly (run another program, load a module by
-name, call C) and calls that run code from a string are refused as well.
-Then the command runs in a fresh process under an audit hook, which sees
-every socket event, however it was reached.
+name, call C, a log handler that connects) are refused, and so are calls
+that run code from a string, load a module by name or start a program.
+Then each command runs in a fresh, isolated process under an audit hook,
+which records every socket event and every program start in that process.
+
+The private kit holds the minimum of each list here: narrowing one is the
+owner's decision.
 """
 
 from __future__ import annotations
 
 import ast
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -52,9 +57,24 @@ INDIRECT_MODULES = (
     "asyncio",
     "webbrowser",
     "logging.handlers",
+    "logging.config",
+    "runpy",
+    "pkgutil",
+    "zipimport",
+    "pty",
+    "wsgiref",
+    "telnetlib",
+    "nntplib",
 )
-ALLOWED_INSIDE = ("importlib.metadata",)  # reads the installed package's version
+# Reads the installed package's version. Allowed only as "from
+# importlib.metadata import ...": "import importlib.metadata" binds importlib.
+ALLOWED_INSIDE = ("importlib.metadata",)
+# Run code from a string: refused as a bare call or as builtins.NAME(...).
 DYNAMIC_CALLS = ("__import__", "exec", "eval", "compile")
+# Load a module by name: refused as a method call on anything.
+ATTRIBUTE_CALLS = ("import_module",)
+# os functions that start another program (prefixes: exec covers execv ...).
+OS_CALLS = ("system", "popen", "startfile", "exec", "spawn", "posix_spawn", "fork")
 CORE_MAY_NOT_IMPORT = ("caesura_trace.adapters", "caesura_trace.packs")
 
 
@@ -69,7 +89,10 @@ def imported_names(source: str, parts: list[str], is_package: bool) -> list[str]
     found: list[str] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
-            found.extend(alias.name for alias in node.names)
+            for alias in node.names:
+                found.append(alias.name)
+                if "." in alias.name and alias.asname is None:
+                    found.append(alias.name.split(".")[0])  # the name it binds
         elif isinstance(node, ast.ImportFrom):
             if node.level:
                 base = parts if is_package else parts[:-1]
@@ -101,13 +124,32 @@ def breaches(path: Path, source: str) -> list[str]:
             found.append(f"{path.name} imports {name}")
         if in_core and any(inside(name, layer) for layer in CORE_MAY_NOT_IMPORT):
             found.append(f"{path.name} imports {name}")
-    for node in ast.walk(ast.parse(source)):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id in DYNAMIC_CALLS
-        ):
-            found.append(f"{path.name} calls {node.func.id}()")
+        is_os_function = inside(name, "os") and name.count(".") == 1
+        if is_os_function and name.split(".")[1].startswith(OS_CALLS):
+            found.append(f"{path.name} imports {name}")
+    tree = ast.parse(source)
+    aliases = {  # "import os as o" makes o mean os
+        alias.asname: alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.asname
+    }
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and func.id in DYNAMIC_CALLS:
+            found.append(f"{path.name} calls {func.id}()")
+        if isinstance(func, ast.Attribute):
+            owner = func.value.id if isinstance(func.value, ast.Name) else ""
+            owner = aliases.get(owner, owner)
+            if owner == "builtins" and func.attr in DYNAMIC_CALLS:
+                found.append(f"{path.name} calls builtins.{func.attr}()")
+            if func.attr in ATTRIBUTE_CALLS:
+                found.append(f"{path.name} calls .{func.attr}()")
+            if owner == "os" and func.attr.startswith(OS_CALLS):
+                found.append(f"{path.name} calls os.{func.attr}()")
     return found
 
 
@@ -150,6 +192,16 @@ def test_no_file_reaches_the_network_and_core_imports_no_adapter() -> None:
         ("cli.py", "import ctypes\n"),
         ("cli.py", "import _socket\n"),
         ("cli.py", "import smtplib\n"),
+        ("cli.py", "import importlib.metadata\nimportlib.import_module('x')\n"),
+        ("cli.py", "import logging.config\n"),
+        ("cli.py", "import runpy\n"),
+        ("cli.py", "import os\nos.system('x')\n"),
+        ("cli.py", "import os\nos.startfile('x')\n"),
+        ("cli.py", "from os import popen\n"),
+        ("cli.py", "import builtins\nbuiltins.exec('1')\n"),
+        ("cli.py", "loader.import_module('x')\n"),
+        ("cli.py", "import os as o\no.system('x')\n"),
+        ("cli.py", "import builtins as b\nb.eval('1')\n"),
     ],
     ids=[
         "socket",
@@ -169,10 +221,25 @@ def test_no_file_reaches_the_network_and_core_imports_no_adapter() -> None:
         "ctypes",
         "underscore-socket",
         "smtplib",
+        "importlib-binding",
+        "logging-config",
+        "runpy",
+        "os-system",
+        "os-startfile",
+        "from-os-popen",
+        "builtins-exec",
+        "import-module-attribute",
+        "aliased-os",
+        "aliased-builtins",
     ],
 )
 def test_the_scanner_catches_a_planted_breach(relative: str, source: str) -> None:
     assert breaches(PACKAGE_DIR / relative, source) != []
+
+
+def test_the_scanner_allows_an_ordinary_compile_method() -> None:
+    source = "import re\nPATTERN = re.compile('x')\n"
+    assert breaches(PACKAGE_DIR / "core" / "scan.py", source) == []
 
 
 def test_the_scanner_allows_reading_package_metadata() -> None:
@@ -185,33 +252,53 @@ def test_the_scanner_allows_an_adapter_importing_the_core() -> None:
     assert breaches(PACKAGE_DIR / "adapters" / "clock.py", source) == []
 
 
-# Runs the command in a fresh process. An audit hook, which cannot be
-# removed once added, records every socket event (socket.connect,
-# socket.getaddrinfo, ...) however it is reached, and records rather than
-# raises, so no "except Exception" in the code can hide it.
+# Every command the CLI has. Each later task that adds one adds it here.
+COMMANDS: tuple[tuple[str, ...], ...] = (("--version",),)
+
+# Runs a command in a fresh process with -I (isolated: no PYTHONPATH, no
+# current folder on the path). An audit hook, which cannot be removed once
+# added, records every socket event and every program start in that process
+# however it was reached, and records rather than raises, so no "except
+# Exception" in the code can hide it. It prints event names only.
 AUDITED_RUN = """
-import sys
+import json, sys
+WATCHED = ("socket.", "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn",
+           "os.spawn", "os.startfile", "os.fork", "webbrowser.open", "ctypes.dlopen")
 events = []
 def hook(event, args):
-    if event.startswith("socket."):
+    if event.startswith(WATCHED):
         events.append(event)
 sys.addaudithook(hook)
 from caesura_trace.cli import main
-code = main(["--version"])
-print("SOCKET-EVENTS", len(events), sorted(set(events)), file=sys.stderr)
+code = main(json.loads(sys.argv[1]))
+print("WATCHED-EVENTS", len(events), sorted(set(events)), file=sys.stderr)
 sys.exit(code)
 """
 
 
-def test_version_runs_with_no_socket_event() -> None:
+@pytest.mark.parametrize("argv", COMMANDS, ids=lambda argv: argv[0].lstrip("-"))
+def test_each_command_runs_with_no_socket_or_program_event(
+    argv: tuple[str, ...],
+) -> None:
     done = subprocess.run(
-        [sys.executable, "-c", AUDITED_RUN],
+        [sys.executable, "-I", "-c", AUDITED_RUN, json.dumps(list(argv))],
         capture_output=True,
         text=True,
         timeout=60,
         check=False,
     )
     assert done.returncode == 0, done.stderr
+    assert "WATCHED-EVENTS 0 []" in done.stderr
+
+
+def test_version_prints_the_version() -> None:
+    done = subprocess.run(
+        [sys.executable, "-I", "-m", "caesura_trace", "--version"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0
     assert done.stdout == f"{__version__}\n"
-    assert "SOCKET-EVENTS 0 []" in done.stderr
     assert __version__ == "0.1.0"
