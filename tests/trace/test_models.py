@@ -1,0 +1,189 @@
+"""The shared models: fields, defaults and the patterns they refuse.
+
+SYNTHETIC: the values placed in a token map are drawn from a seeded generator.
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from caesura_trace.core.models import (
+    KNOWN_COMMANDS,
+    RECEIPT_FORMAT_VERSION,
+    Finding,
+    ReceiptEntry,
+    Rehydration,
+    TokenMap,
+    VerifyResult,
+)
+
+RNG = random.Random(11)
+
+
+def secret() -> str:
+    return "".join(RNG.choice("0123456789") for _ in range(9))
+
+
+def finding(**changes: Any) -> Finding:
+    fields: dict[str, Any] = {
+        "kind": "AU_TFN",
+        "start": 4,
+        "end": 13,
+        "basis": "checksum",
+        "recognizer": "tfn",
+    }
+    return Finding.model_validate(fields | changes)
+
+
+def entry(**changes: Any) -> ReceiptEntry:
+    fields: dict[str, Any] = {
+        "format_version": RECEIPT_FORMAT_VERSION,
+        "seq": 0,
+        "run_id": "a" * 32,
+        "timestamp": "2026-01-01T00:00:00Z",
+        "policy_version": "trace-0.1+AU-1+COMMON-1",
+        "command": "scan",
+        "counts": {"AU_TFN": 1},
+        "prev_hash": "0" * 64,
+        "entry_hash": "b" * 64,
+    }
+    return ReceiptEntry.model_validate(fields | changes)
+
+
+def test_a_valid_finding_parses() -> None:
+    assert finding().end - finding().start == 9
+
+
+@pytest.mark.parametrize(("start", "end"), [(5, 5), (6, 5)], ids=["equal", "before"])
+def test_finding_refuses_end_not_after_start(start: int, end: int) -> None:
+    with pytest.raises(ValidationError):
+        finding(start=start, end=end)
+
+
+def test_finding_has_no_field_that_could_hold_a_value() -> None:
+    assert set(Finding.model_fields) == {
+        "kind",
+        "start",
+        "end",
+        "basis",
+        "recognizer",
+    }
+    with pytest.raises(ValidationError):
+        finding(value=secret())
+
+
+def test_token_map_repr_shows_no_value() -> None:
+    value = secret()
+    token_map = TokenMap(tokens={"[AU_TFN_1]": value})
+    assert token_map.tokens["[AU_TFN_1]"] == value
+    assert value not in repr(token_map)
+    assert value not in str(token_map)
+
+
+def test_rehydration_repr_shows_no_restored_text() -> None:
+    value = secret()
+    result = Rehydration(text=f"TFN {value}", restored=1, unknown_tokens=())
+    assert value not in repr(result)
+
+
+def test_receipt_entry_has_exactly_the_receipt_fields() -> None:
+    assert list(ReceiptEntry.model_fields) == [
+        "format_version",
+        "seq",
+        "run_id",
+        "timestamp",
+        "policy_version",
+        "command",
+        "counts",
+        "prev_hash",
+        "entry_hash",
+        "sig",
+    ]
+
+
+def test_receipt_sig_defaults_to_none() -> None:
+    assert entry().sig is None
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["au_tfn", "AU TFN", "1AU", "AU__TFN", "AU_", "_AU", "A" * 41, ""],
+    ids=[
+        "lower",
+        "space",
+        "leading-digit",
+        "double-underscore",
+        "trailing",
+        "leading",
+        "too-long",
+        "empty",
+    ],
+)
+def test_a_bad_kind_key_is_refused(key: str) -> None:
+    with pytest.raises(ValidationError):
+        finding(kind=key)
+    with pytest.raises(ValidationError):
+        entry(counts={key: 1})
+
+
+@pytest.mark.parametrize(
+    "key", ["AU_TFN", "EMAIL", "ZZ_TEST", "AU_MEDICARE"], ids=lambda key: key
+)
+def test_a_good_kind_key_parses(key: str) -> None:
+    assert finding(kind=key).kind == key
+    assert entry(counts={key: 2}).counts == {key: 2}
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Scan", "sc an", "1scan", "-scan", "scan_all", "a" * 33, ""],
+    ids=[
+        "upper",
+        "space",
+        "leading-digit",
+        "leading-hyphen",
+        "underscore",
+        "too-long",
+        "empty",
+    ],
+)
+def test_a_bad_command_name_is_refused(name: str) -> None:
+    with pytest.raises(ValidationError):
+        entry(command=name)
+
+
+def test_an_unknown_command_name_still_parses() -> None:
+    assert entry(command="future-command").command not in KNOWN_COMMANDS
+
+
+def test_known_commands_and_format_version() -> None:
+    assert {"scan", "redact", "rehydrate", "demo"} == KNOWN_COMMANDS
+    assert RECEIPT_FORMAT_VERSION == 1
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"format_version": 0}, {"seq": -1}],
+    ids=["format-version-zero", "negative-seq"],
+)
+def test_receipt_entry_refuses_out_of_range_numbers(changes: dict[str, int]) -> None:
+    with pytest.raises(ValidationError):
+        entry(**changes)
+
+
+def test_models_are_frozen_and_refuse_extra_fields() -> None:
+    model = entry()
+    with pytest.raises(ValidationError):
+        model.__setattr__("seq", 1)
+    assert model.seq == 0
+    with pytest.raises(ValidationError):
+        entry(extra="x")
+
+
+def test_verify_result_unknown_defaults_to_empty() -> None:
+    result = VerifyResult(ok=True, entries=1, first_bad_line=None, reason=None)
+    assert result.unknown == ()
