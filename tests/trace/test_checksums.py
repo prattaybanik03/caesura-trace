@@ -1,0 +1,142 @@
+"""Checksum and format validators: examples and edge cases.
+
+SYNTHETIC: every identifier in this file is computed from a seed by the
+makers below, never typed. Test IDs name the kind, never a value.
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Callable
+
+import pytest
+
+from caesura_trace.core import checksums as cs
+
+SEED = 7
+
+
+def _digits(rng: random.Random, n: int) -> list[int]:
+    return [rng.randrange(10) for _ in range(n)]
+
+
+def _text(digits: list[int]) -> str:
+    return "".join(map(str, digits))
+
+
+def make_tfn(rng: random.Random) -> str:
+    """Draw 8 digits; the 9th (weight 10, which is -1 mod 11) is sum mod 11."""
+    while True:
+        body = _digits(rng, 8)
+        check = (
+            sum(d * w for d, w in zip(body, (1, 4, 3, 7, 5, 8, 6, 9), strict=True)) % 11
+        )
+        if check < 10:
+            return _text([*body, check])
+
+
+def make_abn(rng: random.Random) -> str:
+    """Draw the last 9 digits; pick the first two so the sum is 0 mod 89."""
+    while True:
+        body = _digits(rng, 9)
+        rest = sum(
+            d * w for d, w in zip(body, (3, 5, 7, 9, 11, 13, 15, 17, 19), strict=True)
+        )
+        for first in range(1, 10):
+            for second in range(10):
+                if ((first - 1) * 10 + second + rest) % 89 == 0:
+                    return _text([first, second, *body])
+
+
+def make_acn(rng: random.Random) -> str:
+    body = _digits(rng, 8)
+    total = sum(d * w for d, w in zip(body, range(8, 0, -1), strict=True))
+    return _text([*body, (10 - total % 10) % 10])
+
+
+def make_medicare(rng: random.Random, irn: bool = False) -> str:
+    body = [rng.randrange(2, 7), *_digits(rng, 7)]
+    check = sum(d * w for d, w in zip(body, (1, 3, 7, 9, 1, 3, 7, 9), strict=True)) % 10
+    return _text([*body, check, *_digits(rng, 2 if irn else 1)])
+
+
+MAKERS: dict[str, tuple[Callable[[random.Random], str], Callable[[str], bool]]] = {
+    "tfn": (make_tfn, cs.valid_tfn),
+    "abn": (make_abn, cs.valid_abn),
+    "acn": (make_acn, cs.valid_acn),
+    "medicare": (make_medicare, cs.valid_medicare),
+    "medicare_irn": (lambda r: make_medicare(r, irn=True), cs.valid_medicare),
+}
+KINDS = sorted(MAKERS)
+
+
+def _changed(value: str, i: int, digit: int) -> str:
+    return value[:i] + str(digit) + value[i + 1 :]
+
+
+def _allowed_change(kind: str, value: str, i: int, digit: int) -> bool:
+    """Which single-digit changes the rule itself cannot detect."""
+    delta = digit - int(value[i])
+    if kind == "acn":  # weights 8..1 and the check digit: w * delta can be 0 mod 10
+        weight = 8 - i if i < 8 else 1
+        return (weight * delta) % 10 == 0
+    if kind.startswith("medicare"):  # issue number and IRN carry no check
+        return i >= 9
+    return False  # TFN (mod 11) and ABN (mod 89) catch every one
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_computed_values_are_valid(kind: str) -> None:
+    make, valid = MAKERS[kind]
+    rng = random.Random(SEED)
+    for _ in range(50):
+        assert valid(make(rng))
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_each_single_digit_change(kind: str) -> None:
+    make, valid = MAKERS[kind]
+    value = make(random.Random(SEED))
+    for i in range(len(value)):
+        for digit in range(10):
+            if str(digit) == value[i]:
+                continue
+            changed = _changed(value, i, digit)
+            if kind.startswith("medicare") and i == 0 and not 2 <= digit <= 6:
+                assert not valid(changed)  # first digit out of range
+                continue
+            assert valid(changed) is _allowed_change(kind, value, i, digit)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_wrong_length_non_digits_and_empty(kind: str) -> None:
+    make, valid = MAKERS[kind]
+    value = make(random.Random(SEED))
+    # dropping the IRN leaves a valid 10-digit Medicare number, so drop two
+    assert not valid(value[: -2 if kind == "medicare_irn" else -1])
+    assert not valid(value + "0" * (2 if kind == "medicare" else 1))
+    assert not valid("")
+    assert not valid(value[:-1] + "x")
+    assert not valid(" " + value)
+    assert not valid(value[:-1] + "٣")  # an Arabic-Indic digit is not 0-9
+
+
+def test_eight_digit_tfn_is_refused() -> None:
+    rng = random.Random(SEED)
+    for _ in range(200):
+        assert not cs.valid_tfn(_text(_digits(rng, 8)))
+
+
+def test_medicare_first_digit_range() -> None:
+    value = make_medicare(random.Random(SEED))
+    for first in (0, 1, 7, 8, 9):
+        assert not cs.valid_medicare(str(first) + value[1:])
+
+
+def test_digits_only_drops_separators_and_keeps_the_rest() -> None:
+    value = make_tfn(random.Random(SEED))
+    spaced = f"{value[:3]} {value[3:6]}-{value[6:]}"
+    assert cs.digits_only(spaced) == value
+    assert cs.digits_only(f"{value[:4]}.{value[4:]}/") == value
+    assert cs.digits_only("a" + value) == "a" + value
+    assert not cs.valid_tfn(cs.digits_only("a" + value))
