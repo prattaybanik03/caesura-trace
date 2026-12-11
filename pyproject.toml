@@ -52,3 +52,15 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "PT"]
+
+[tool.uv]
+# The build backend's own dependencies, which uv.lock does not cover: pinned
+# so every build runs the same code. Bump by hand, two weeks after a release.
+build-constraint-dependencies = [
+    "hatchling==1.33.0",
+    "packaging==26.4",
+    "pathspec==1.1.1",
+    "pluggy==1.7.0",
+    "tomlkit==0.15.3",
+    "trove-classifiers==2026.9.21.13",
+]
