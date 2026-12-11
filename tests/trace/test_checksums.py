@@ -54,14 +54,17 @@ def make_acn(rng: random.Random) -> str:
     return _text([*body, (10 - total % 10) % 10])
 
 
-def make_medicare(rng: random.Random, irn: bool = False) -> str:
-    body = [rng.randrange(2, 7), *_digits(rng, 7)]
+def make_medicare(rng: random.Random, irn: bool = False, first: int = -1) -> str:
+    body = [rng.randrange(2, 7) if first < 0 else first, *_digits(rng, 7)]
     check = sum(d * w for d, w in zip(body, (1, 3, 7, 9, 1, 3, 7, 9), strict=True)) % 10
     return _text([*body, check, *_digits(rng, 2 if irn else 1)])
 
 
-def make_ihi(rng: random.Random) -> str:
-    body = [8, 0, 0, 3, 6, 0, *_digits(rng, 9)]
+IHI_PREFIX = [8, 0, 0, 3, 6, 0]
+
+
+def make_ihi(rng: random.Random, prefix: list[int] = IHI_PREFIX) -> str:
+    body = [*prefix, *_digits(rng, 15 - len(prefix))]
     total = 0
     for i, d in enumerate(reversed(body)):  # the check digit will sit right
         total += (d * 2 - 9 if d * 2 > 9 else d * 2) if i % 2 == 0 else d
@@ -145,14 +148,30 @@ def test_eight_digit_tfn_is_refused() -> None:
 
 
 def test_medicare_first_digit_range() -> None:
-    value = make_medicare(random.Random(SEED))
+    # Each value carries a correct check digit, so only the range rule rejects it.
+    rng = random.Random(SEED)
     for first in (0, 1, 7, 8, 9):
-        assert not cs.valid_medicare(str(first) + value[1:])
+        for irn in (False, True):
+            assert not cs.valid_medicare(make_medicare(rng, irn=irn, first=first))
+
+
+def _luhn_ok(value: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(value)):
+        d = int(ch) * (2 if i % 2 else 1)
+        total += d - 9 if d > 9 else d
+    return total % 10 == 0
 
 
 def test_ihi_wrong_prefix_and_bad_luhn() -> None:
-    value = make_ihi(random.Random(SEED))
-    assert not cs.valid_ihi("9" + value[1:])
+    rng = random.Random(SEED)
+    # Luhn-valid 16-digit values with another prefix: only the prefix rule rejects.
+    for prefix in ([8, 0, 0, 3, 6, 1], [9, 0, 0, 3, 6, 0], [4]):
+        other = make_ihi(rng, prefix)
+        assert _luhn_ok(other)
+        assert not cs.valid_ihi(other)
+    value = make_ihi(rng)
+    assert _luhn_ok(value)
     bad = (int(value[-1]) + 1) % 10
     assert not cs.valid_ihi(value[:-1] + str(bad))
 
