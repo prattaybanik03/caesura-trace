@@ -18,6 +18,7 @@ from caesura_trace.core.models import (
     ReceiptEntry,
     Redaction,
     Rehydration,
+    ScanResult,
     TokenMap,
     VerifyResult,
 )
@@ -207,3 +208,102 @@ def test_a_validation_error_never_shows_the_input(build: Any) -> None:
         build(value)
     assert value not in str(caught.value)
     assert value not in repr(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("run_id", "SEEDED"),
+        ("run_id", "A" * 32),
+        ("prev_hash", "0" * 63),
+        ("entry_hash", "g" * 64),
+        ("timestamp", "2026-01-01T00:00:00"),
+        ("timestamp", "2026-01-01 00:00:00Z"),
+        ("policy_version", "trace-0.1"),
+        ("policy_version", "trace-0.1+au-1"),
+        ("sig", ""),
+    ],
+    ids=[
+        "run-id-value",
+        "run-id-upper",
+        "prev-hash-short",
+        "entry-hash-not-hex",
+        "timestamp-no-z",
+        "timestamp-space",
+        "policy-no-pack",
+        "policy-lower-pack",
+        "sig-empty",
+    ],
+)
+def test_receipt_free_text_fields_take_only_their_shape(field: str, bad: str) -> None:
+    value = secret() if bad == "SEEDED" else bad
+    with pytest.raises(ValidationError):
+        entry(**{field: value})
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"seq": "1"}, {"format_version": True}, {"counts": {"AU_TFN": "1"}}],
+    ids=["seq-as-string", "format-version-as-bool", "count-as-string"],
+)
+def test_receipt_entry_refuses_coerced_types(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        entry(**changes)
+
+
+def test_a_receipt_line_parses_from_json_in_strict_mode() -> None:
+    line = entry().model_dump_json()
+    assert ReceiptEntry.model_validate_json(line) == entry()
+
+
+def test_counts_are_above_zero() -> None:
+    with pytest.raises(ValidationError):
+        entry(counts={"AU_TFN": 0})
+    with pytest.raises(ValidationError):
+        ScanResult(findings=(), counts={"AU_TFN": 0})
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["tfn x", "1tfn", "TFN", "a" * 33, ""],
+    ids=["space", "leading-digit", "upper", "too-long", "empty"],
+)
+def test_a_bad_recognizer_name_is_refused(name: str) -> None:
+    with pytest.raises(ValidationError):
+        finding(recognizer=name)
+
+
+def test_verify_result_fields_hold_no_value() -> None:
+    value = secret()
+    with pytest.raises(ValidationError):
+        VerifyResult(
+            ok=False, entries=1, first_bad_line=1, reason=None, unknown=(value,)
+        )
+    with pytest.raises(ValidationError):
+        VerifyResult(ok=False, entries=1, first_bad_line=1, reason="x" * 201)
+    with pytest.raises(ValidationError):
+        VerifyResult(ok=False, entries=1, first_bad_line=0, reason=None)
+    known = ("AU_X", "future-command", "sig", "format_version")
+    result = VerifyResult(
+        ok=True, entries=1, first_bad_line=None, reason=None, unknown=known
+    )
+    assert result.unknown == known
+
+
+def test_token_shapes_are_enforced() -> None:
+    value = secret()
+    with pytest.raises(ValidationError):
+        TokenMap(tokens={value: "x"})
+    with pytest.raises(ValidationError):
+        Rehydration(text="", restored=0, unknown_tokens=(value,))
+    with pytest.raises(ValidationError):
+        Rehydration(text="", restored=-1, unknown_tokens=())
+    assert (
+        Rehydration(text="", restored=0, unknown_tokens=("[ZZ_TEST_3]",)).restored == 0
+    )
+
+
+def test_redaction_repr_shows_no_text() -> None:
+    value = secret()
+    redaction = Redaction(text=f"missed {value}", token_map=TokenMap(tokens={}))
+    assert value not in repr(redaction)

@@ -28,6 +28,32 @@ RECEIPT_FORMAT_VERSION = 1  # the receipt format this build writes and fully rea
 
 Basis = Literal["checksum", "label", "format"]  # how it was recognised, strongest first
 
+# The shapes of the fields that are not values. A field with a pattern cannot
+# carry a found value by mistake: the model refuses it at the boundary.
+RecognizerName = Annotated[
+    str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length=32)
+]
+Token = Annotated[  # "[AU_TFN_1]": a kind key, "_", a number, in brackets
+    str, StringConstraints(pattern=r"^\[[A-Z][A-Z0-9_]*_[0-9]+\]$", max_length=60)
+]
+RunId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+UtcTimestamp = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$"
+    ),
+]
+PolicyVersion = Annotated[  # the grammar in core/packs.py
+    str,
+    StringConstraints(
+        pattern=r"^trace-[0-9]+\.[0-9]+(\+[A-Z][A-Z0-9]*-[0-9]+)+$", max_length=200
+    ),
+]
+Count = Annotated[int, Field(ge=1)]
+# What VerifyResult.unknown may name: a key, a command, or one of two fields.
+UnknownName = KindKey | CommandName | Literal["sig", "format_version"]
+
 
 class Frozen(BaseModel):
     # A rejected input may be a value: an error message never repeats it.
@@ -39,7 +65,7 @@ class Finding(Frozen):
     start: int = Field(ge=0)  # index into the decoded str, inclusive
     end: int = Field(gt=0)  # exclusive, and after start
     basis: Basis
-    recognizer: str  # e.g. "tfn"
+    recognizer: RecognizerName  # e.g. "tfn"
     # No value field, on purpose: a caller slices the text it already holds.
 
     @model_validator(mode="after")
@@ -51,48 +77,56 @@ class Finding(Frozen):
 
 class ScanResult(Frozen):
     findings: tuple[Finding, ...]  # sorted by start, none overlapping
-    counts: dict[KindKey, int]  # only kinds found, each above zero
+    counts: dict[KindKey, Count]  # only kinds found, each above zero
 
 
 class TokenMap(Frozen):
     # "[AU_TFN_1]" -> the original exactly as written. Holds raw values.
-    tokens: dict[str, str] = Field(repr=False)
+    tokens: dict[Token, str] = Field(repr=False)
 
 
 class Redaction(Frozen):
-    text: str
+    text: str = Field(repr=False)  # still holds whatever the scan missed
     token_map: TokenMap
 
 
 class Rehydration(Frozen):
     text: str = Field(repr=False)  # holds the restored values
-    restored: int  # tokens replaced
-    unknown_tokens: tuple[str, ...]  # token-shaped strings not in the map, left as is
+    restored: int = Field(ge=0)  # tokens replaced
+    unknown_tokens: tuple[Token, ...]  # token-shaped strings not in the map, left as is
 
 
 class ReceiptEntry(Frozen):
-    """One line of the receipt file (JSON Lines)."""
+    """One line of the receipt file (JSON Lines).
+
+    Strict: a line is read as written, so "1" is not an int and true is not 1.
+    """
+
+    model_config = ConfigDict(strict=True)
 
     format_version: int = Field(ge=1)  # RECEIPT_FORMAT_VERSION when written here
     seq: int = Field(ge=0)
-    run_id: str  # 32 lowercase hex, made by the CLI
-    timestamp: str  # ISO-8601 UTC ending "Z", from ClockPort
-    policy_version: str  # the grammar in core/packs.py
+    run_id: RunId  # 32 lowercase hex, made by the CLI
+    timestamp: UtcTimestamp  # ISO-8601 UTC ending "Z", from ClockPort
+    policy_version: PolicyVersion
     command: CommandName  # open set; KNOWN_COMMANDS are the ones this build writes
-    counts: dict[KindKey, int]  # pack-namespaced string keys
-    prev_hash: str  # 64 lowercase hex; 64 zeros when seq is 0
-    entry_hash: str  # SHA-256 of the canonical JSON of every other field but sig
+    counts: dict[KindKey, Count]  # pack-namespaced string keys
+    prev_hash: Sha256Hex  # 64 zeros when seq is 0
+    entry_hash: Sha256Hex  # SHA-256 of the canonical JSON of every other field but sig
     # Reserved for a later signature over entry_hash: always null for now, and
     # outside the hash input.
-    sig: str | None = None
+    sig: Annotated[str, StringConstraints(min_length=1)] | None = None
 
 
 class VerifyResult(Frozen):
+    model_config = ConfigDict(strict=True)
+
     ok: bool  # the chain is intact: every hash, canonical form and link holds
-    entries: int
-    first_bad_line: int | None  # 1-based
-    reason: str | None  # names the line and the field, never a value
+    entries: int = Field(ge=0)
+    first_bad_line: Annotated[int, Field(ge=1)] | None  # 1-based
+    # Names the line and the field, never a value.
+    reason: Annotated[str, StringConstraints(max_length=200)] | None
     # What this build does not know, read only after the chain checks: a kind
     # key, a command name, a format_version above 1, or "sig" when not null.
     # Each is a well-formed key or field name, never a value.
-    unknown: tuple[str, ...] = ()
+    unknown: tuple[UnknownName, ...] = ()
