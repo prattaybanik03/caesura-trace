@@ -33,8 +33,13 @@ Basis = Literal["checksum", "label", "format"]  # how it was recognised, stronge
 RecognizerName = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length=32)
 ]
-Token = Annotated[  # "[AU_TFN_1]": a kind key, "_", a number, in brackets
-    str, StringConstraints(pattern=r"^\[[A-Z][A-Z0-9_]*_[0-9]+\]$", max_length=60)
+# "[AU_TFN_1]": a kind key, "_", a number, in brackets. Code that finds tokens
+# in text (rehydrate) uses this same pattern, so it never finds a token the
+# model would refuse.
+TOKEN_PATTERN = r"^\[[A-Z][A-Z0-9_]*_[0-9]+\]$"
+TOKEN_MAX_LENGTH = 60
+Token = Annotated[
+    str, StringConstraints(pattern=TOKEN_PATTERN, max_length=TOKEN_MAX_LENGTH)
 ]
 RunId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]

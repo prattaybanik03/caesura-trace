@@ -6,6 +6,7 @@ SYNTHETIC: the values placed in a token map are drawn from a seeded generator.
 from __future__ import annotations
 
 import random
+import re
 from typing import Any
 
 import pytest
@@ -14,6 +15,8 @@ from pydantic import ValidationError
 from caesura_trace.core.models import (
     KNOWN_COMMANDS,
     RECEIPT_FORMAT_VERSION,
+    TOKEN_MAX_LENGTH,
+    TOKEN_PATTERN,
     Finding,
     ReceiptEntry,
     Redaction,
@@ -307,3 +310,11 @@ def test_redaction_repr_shows_no_text() -> None:
     value = secret()
     redaction = Redaction(text=f"missed {value}", token_map=TokenMap(tokens={}))
     assert value not in repr(redaction)
+
+
+def test_the_token_pattern_is_shared_with_the_token_type() -> None:
+    assert re.fullmatch(TOKEN_PATTERN, "[AU_TFN_1]")
+    assert not re.fullmatch(TOKEN_PATTERN, "[au_tfn_1]")
+    too_long = "[" + "A" * TOKEN_MAX_LENGTH + "_1]"
+    with pytest.raises(ValidationError):
+        Rehydration(text="", restored=0, unknown_tokens=(too_long,))
