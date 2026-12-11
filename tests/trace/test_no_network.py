@@ -18,14 +18,25 @@ from caesura_trace.cli import main
 
 PACKAGE_DIR = Path(__file__).resolve().parents[2] / "src" / "caesura_trace"
 NETWORK_MODULES = (
+    # the standard library
     "socket",
     "ssl",
     "http",
     "urllib",
+    "ftplib",
+    "smtplib",
+    "imaplib",
+    "poplib",
+    "socketserver",
+    "xmlrpc",
+    # third-party HTTP clients and model SDKs
     "requests",
     "httpx",
     "aiohttp",
     "urllib3",
+    "websockets",
+    "openai",
+    "anthropic",
 )
 CORE_MAY_NOT_IMPORT = ("caesura_trace.adapters", "caesura_trace.packs")
 
