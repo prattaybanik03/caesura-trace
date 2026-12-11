@@ -19,6 +19,10 @@ VALIDATORS = (
     cs.valid_abn,
     cs.valid_acn,
     cs.valid_medicare,
+    cs.valid_ihi,
+    cs.valid_dva,
+    cs.valid_bsb,
+    cs.valid_ndis,
 )
 
 
@@ -30,7 +34,7 @@ def test_built_values_pass(rng: random.Random, kind: str) -> None:
 
 @given(
     rng=st.randoms(use_true_random=False),
-    kind=st.sampled_from(["acn", "medicare", "medicare_irn"]),
+    kind=st.sampled_from(["acn", "medicare", "medicare_irn", "ihi"]),
     data=st.data(),
 )
 def test_single_digit_change_fails_unless_the_rule_allows(

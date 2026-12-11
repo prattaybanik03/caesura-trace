@@ -5,12 +5,15 @@ right length, only the right characters, and (where the identifier has one)
 a correct check digit. None of them raises: anything else gives False.
 
 The numeric validators take the value with separators already removed (see
-``digits_only``) and accept ASCII digits 0-9 only.
+``digits_only``) and accept ASCII digits 0-9 only. ``valid_dva`` takes the
+value as written, because a DVA file number holds letters.
 
 Where a rule comes only from secondary sources, its docstring says so.
 """
 
 from __future__ import annotations
+
+import re
 
 SEPARATORS = frozenset(" -./")
 
@@ -18,6 +21,12 @@ _TFN_WEIGHTS = (1, 4, 3, 7, 5, 8, 6, 9, 10)
 _ABN_WEIGHTS = (10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19)
 _ACN_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 1)
 _MEDICARE_WEIGHTS = (1, 3, 7, 9, 1, 3, 7, 9)
+_IHI_PREFIX = "800360"
+_NDIS_PREFIX = "43"
+_DVA_PATTERN = re.compile(
+    r"[NVQSWT](?:[A-Z]\d{6}|[A-Z]{2}\d{5}|[A-Z]{3}\d{4}| \d{6})[A-Z]?",
+    re.ASCII,
+)
 
 
 def digits_only(text: str) -> str:
@@ -95,3 +104,43 @@ def valid_medicare(digits: str) -> bool:
     if d is None or not 2 <= d[0] <= 6:
         return False
     return _weighted_sum(d[:8], _MEDICARE_WEIGHTS) % 10 == d[8]
+
+
+def valid_ihi(digits: str) -> bool:
+    """A 16-digit Individual Healthcare Identifier.
+
+    It starts 800360 and passes the Luhn check over all 16 digits (HL7 AU
+    Base IHI profile invariants).
+    """
+    d = _digits(digits, 16)
+    if d is None or not digits.startswith(_IHI_PREFIX):
+        return False
+    total = 0
+    for position, digit in enumerate(reversed(d)):
+        if position % 2 == 1:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
+def valid_dva(text: str) -> bool:
+    """A DVA file number, by format only: it has no check digit.
+
+    AIHW METeOR 339127: a state letter (N, V, Q, S, W or T); then 7
+    characters, either a war code of 1, 2 or 3 capital letters followed by
+    6, 5 or 4 digits, or a space followed by 6 digits (no war code); then an
+    optional capital letter for a dependant. 8 or 9 characters in all.
+    """
+    return _DVA_PATTERN.fullmatch(text) is not None
+
+
+def valid_bsb(digits: str) -> bool:
+    """A Bank-State-Branch number, by format only: 6 digits, no check digit."""
+    return _digits(digits, 6) is not None
+
+
+def valid_ndis(digits: str) -> bool:
+    """An NDIS participant number, by format only: 9 digits starting 43 (NDIA)."""
+    return _digits(digits, 9) is not None and digits.startswith(_NDIS_PREFIX)

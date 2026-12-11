@@ -60,12 +60,29 @@ def make_medicare(rng: random.Random, irn: bool = False) -> str:
     return _text([*body, check, *_digits(rng, 2 if irn else 1)])
 
 
+def make_ihi(rng: random.Random) -> str:
+    body = [8, 0, 0, 3, 6, 0, *_digits(rng, 9)]
+    total = 0
+    for i, d in enumerate(reversed(body)):  # the check digit will sit right
+        total += (d * 2 - 9 if d * 2 > 9 else d * 2) if i % 2 == 0 else d
+    return _text([*body, (10 - total % 10) % 10])
+
+
+def make_dva(rng: random.Random, war_letters: int, dependant: bool) -> str:
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    state = rng.choice("NVQSWT")
+    war = "".join(rng.choice(letters) for _ in range(war_letters)) or " "
+    number = _text(_digits(rng, 7 - max(war_letters, 1)))
+    return state + war + number + (rng.choice(letters) if dependant else "")
+
+
 MAKERS: dict[str, tuple[Callable[[random.Random], str], Callable[[str], bool]]] = {
     "tfn": (make_tfn, cs.valid_tfn),
     "abn": (make_abn, cs.valid_abn),
     "acn": (make_acn, cs.valid_acn),
     "medicare": (make_medicare, cs.valid_medicare),
     "medicare_irn": (lambda r: make_medicare(r, irn=True), cs.valid_medicare),
+    "ihi": (make_ihi, cs.valid_ihi),
 }
 KINDS = sorted(MAKERS)
 
@@ -82,7 +99,7 @@ def _allowed_change(kind: str, value: str, i: int, digit: int) -> bool:
         return (weight * delta) % 10 == 0
     if kind.startswith("medicare"):  # issue number and IRN carry no check
         return i >= 9
-    return False  # TFN (mod 11) and ABN (mod 89) catch every one
+    return False  # TFN (mod 11), ABN (mod 89) and IHI (Luhn) catch every one
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -131,6 +148,52 @@ def test_medicare_first_digit_range() -> None:
     value = make_medicare(random.Random(SEED))
     for first in (0, 1, 7, 8, 9):
         assert not cs.valid_medicare(str(first) + value[1:])
+
+
+def test_ihi_wrong_prefix_and_bad_luhn() -> None:
+    value = make_ihi(random.Random(SEED))
+    assert not cs.valid_ihi("9" + value[1:])
+    bad = (int(value[-1]) + 1) % 10
+    assert not cs.valid_ihi(value[:-1] + str(bad))
+
+
+@pytest.mark.parametrize(
+    "war_letters", [0, 1, 2, 3], ids=["none", "one", "two", "three"]
+)
+@pytest.mark.parametrize("dependant", [False, True], ids=["veteran", "dependant"])
+def test_dva_valid_forms(war_letters: int, dependant: bool) -> None:
+    rng = random.Random(SEED)
+    for _ in range(20):
+        assert cs.valid_dva(make_dva(rng, war_letters, dependant))
+
+
+@pytest.mark.parametrize("state", list("NVQSWT"))
+def test_dva_each_state_letter(state: str) -> None:
+    value = make_dva(random.Random(SEED), 1, False)
+    assert cs.valid_dva(state + value[1:])
+
+
+def test_dva_refusals() -> None:
+    value = make_dva(random.Random(SEED), 2, True)
+    assert not cs.valid_dva("A" + value[1:])  # not a state letter
+    assert not cs.valid_dva(value + "X")  # too long
+    assert not cs.valid_dva(value.lower())
+    assert not cs.valid_dva(value[:3] + value[4:])  # a digit short
+    assert not cs.valid_dva(value[0] + value[3:])  # digits where the war code goes
+    assert not cs.valid_dva("")
+
+
+def test_bsb_and_ndis() -> None:
+    rng = random.Random(SEED)
+    bsb = _text(_digits(rng, 6))
+    ndis = "43" + _text(_digits(rng, 7))
+    assert cs.valid_bsb(bsb)
+    assert not cs.valid_bsb(bsb[:-1])
+    assert not cs.valid_bsb(bsb + "0")
+    assert cs.valid_ndis(ndis)
+    assert not cs.valid_ndis(ndis[:-1])
+    assert not cs.valid_ndis(ndis + "0")
+    assert not cs.valid_ndis("53" + ndis[2:])
 
 
 def test_digits_only_drops_separators_and_keeps_the_rest() -> None:
