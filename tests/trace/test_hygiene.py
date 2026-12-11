@@ -36,8 +36,25 @@ def node_id(param: str) -> str:
         f"{digits(3)} {digits(3)}",
         f"{digits(3)}-{digits(3)}",
         "someone@example.com",
+        f"{digits(3)}.{digits(3)}.{digits(3)}",
+        f"{digits(3)}_{digits(3)}_{digits(3)}",
+        f"{digits(3)}/{digits(3)}",
+        f"{digits(2)}/{digits(2)}/{digits(4)}",
+        f"{digits(2)}-{digits(2)}-{digits(4)}",
+        f"{digits(4)}-{digits(2)}-{digits(2)}",
     ],
-    ids=["nine-digit-run", "spaced-group", "hyphened-group", "at-sign"],
+    ids=[
+        "nine-digit-run",
+        "spaced-group",
+        "hyphened-group",
+        "at-sign",
+        "dotted-groups",
+        "underscored-groups",
+        "slashed-group",
+        "date-slashes",
+        "date-hyphens",
+        "date-iso",
+    ],
 )
 def test_the_guard_refuses_an_id(param: str) -> None:
     found = refusals([node_id(param)])
@@ -46,7 +63,9 @@ def test_the_guard_refuses_an_id(param: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "param", ["AU_TFN", "EMAIL-dob-12345"], ids=["kind", "short-digits"]
+    "param",
+    ["AU_TFN", "EMAIL-dob-12345", "trace-0.1", "len-33"],
+    ids=["kind", "short-digits", "version", "length"],
 )
 def test_the_guard_allows_an_id(param: str) -> None:
     assert refusals([node_id(param)]) == []
@@ -65,3 +84,22 @@ def test_the_hook_passes_clean_ids() -> None:
     session = cast(pytest.Session, None)
     config = cast(pytest.Config, None)
     pytest_collection_modifyitems(session, config, items)
+
+
+def test_the_refusal_never_echoes_digits_from_the_file_name() -> None:
+    value = digits(9)
+    found = refusals([f"tests/trace/test_{value}.py::test_x"])
+    assert found != []
+    assert all(value not in line for line in found)
+
+
+def test_pytest_loaded_the_guard(request: pytest.FixtureRequest) -> None:
+    # Calling the hook directly (above) would still pass if pytest never
+    # loaded this conftest. This proves the running session registered it.
+    loaded = [
+        plugin
+        for plugin in request.config.pluginmanager.get_plugins()
+        if getattr(plugin, "pytest_collection_modifyitems", None)
+        is pytest_collection_modifyitems
+    ]
+    assert loaded != []
