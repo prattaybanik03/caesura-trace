@@ -1,9 +1,11 @@
 """SYNTHETIC: written forms are generated from seeds, with kind-only test IDs."""
 
 import random
+import re
 
 import pytest
 
+from caesura_trace.core.checksums import digits_only
 from caesura_trace.core.policy import label_distance
 from caesura_trace.core.recognizers import recognize
 from caesura_trace.packs import DEFAULT_PACKS
@@ -118,6 +120,55 @@ def test_written_forms(kind: str) -> None:
         ]
 
 
+# Only digit-only identifiers and phones can continue a longer grouped number.
+CONTINUES = frozenset(KINDS) - {"AU_DVA", "EMAIL", "DOB"}
+
+
+def expected_end(kind: str, value: str, before: str, after: str) -> int | None:
+    """The written boundary rule, restated as an oracle for one planted value."""
+    end = len(value)
+    if kind == "AU_MEDICARE":  # the IRN is optional
+        continued = " " in value and re.match(r" [0-9]+(?![^\W_])", after)
+        if value[-2] in "/-" and (after[:1].isalnum() or continued):
+            end, after = end - 2, value[-2:] + after  # an IRN it cannot take is dropped
+        elif len(value) == 10 and after[:1].isdigit() and not after[1:2].isalnum():
+            end, after = end + 1, after[1:]  # the written 11-digit form
+        elif len(digits_only(value)) == 10 and after == "-7":
+            end += 2  # a following "-d" is the card's IRN
+    hyphen_grouped = kind in {"AU_TFN", "AU_BSB"} and "-" in value
+    grouped = kind in CONTINUES and (" " in value or hyphen_grouped)
+    own = "-" if hyphen_grouped else " "
+    if before[-1:].isalnum() or after[:1].isalnum():
+        return None
+    if before == "+" and value[0].isdigit():
+        return None
+    if kind == "EMAIL" and before[-1:] in "+-":  # address characters
+        return None
+    if grouped and value[0].isdigit() and re.search(rf"[0-9][{own}]$", before):
+        return None
+    if grouped and re.match(rf"[{own}][0-9]+(?![^\W_])", after):
+        return None
+    if kind == "EMAIL" and after[:1] == "-":
+        return None
+    return end
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("before", ["a", "7", "7 ", "7-", "+", "(", "x ", "\u0663 "])
+@pytest.mark.parametrize("after", ["a", "7", " 7", "-7", " 7am", ";", " x", " 7_"])
+def test_boundary_matrix(kind: str, before: str, after: str) -> None:
+    for label, value in written_forms(7)[kind]:
+        start = len(label) + len(before)
+        end = expected_end(kind, value, before, after)
+        found = spans(f"{label}{before}{value}{after}", kind)
+        if end is not None:
+            assert found == [(start, start + end)]
+        elif kind == "EMAIL":  # touching address characters make a longer address
+            assert (start, start + len(value)) not in found
+        else:
+            assert found == []
+
+
 @pytest.mark.parametrize(
     ("label", "found"),
     [
@@ -162,6 +213,29 @@ def test_invalid_tfn_and_calendar_date() -> None:
     assert spans(f"TFN: {altered}", "AU_TFN") == []
     year = random.Random(7).randrange(1970, 2000)
     assert spans(f"DOB: 30/2/{year}", "DOB") == []
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "found"),
+    [
+        ("", "0", False),
+        ("0", "", False),
+        ("", " 0", False),
+        ("0 ", "", False),
+        ("0-", "", True),
+        ("+", "", False),
+        ("\u00e9", "", False),
+        ("", "\u0663", False),
+        ("", "/0", True),
+        ("", ".0", True),
+        ("", "-0", True),
+        ("", " 0am", True),
+        ("0/", "", True),
+    ],
+)
+def test_numeric_boundaries(before: str, after: str, found: bool) -> None:
+    value = grouped(make_tfn(random.Random(7)), 3, 3, 3)
+    assert bool(spans(f"TFN: {before}{value}{after}", "AU_TFN")) is found
 
 
 @pytest.mark.parametrize("kind", ["AU_DVA", "AU_BSB", "AU_NDIS", "DOB"])
