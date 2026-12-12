@@ -52,9 +52,9 @@ def _weighted_sum(digits: list[int], weights: tuple[int, ...]) -> int:
 def valid_tfn(digits: str) -> bool:
     """A 9-digit Tax File Number whose weighted sum is divisible by 11.
 
-    Weights 1, 4, 3, 7, 5, 8, 6, 9, 10. The ATO gives the algorithm to
-    software developers but does not publish it; this rule is from secondary
-    sources that agree (python-stdnum, Clearwater). Older 8-digit TFNs are
+    Weights 1, 4, 3, 7, 5, 8, 6, 9, 10. The ATO does not publish the
+    algorithm; this rule is from secondary sources that agree (among them
+    python-stdnum). Older 8-digit TFNs are
     not accepted: sources give conflicting rules for them and none is
     official.
     """
@@ -137,7 +137,11 @@ def valid_dva(text: str) -> bool:
 
 
 def valid_bsb(digits: str) -> bool:
-    """A Bank-State-Branch number, by format only: 6 digits, no check digit."""
+    """A Bank-State-Branch number, by format only: 6 digits.
+
+    No check digit is published for a BSB; the length is from secondary
+    sources.
+    """
     return _digits(digits, 6) is not None
 
 
