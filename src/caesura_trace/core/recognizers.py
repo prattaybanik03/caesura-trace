@@ -1,0 +1,105 @@
+"""Find candidates by written form, then apply each kind's validation rules."""
+
+import re
+from collections.abc import Callable, Iterator
+from datetime import date
+
+from caesura_trace.core import checksums
+from caesura_trace.core.models import Basis, Finding, KindKey
+from caesura_trace.core.policy import FORMS, MONTHS, label_distance
+
+_CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
+    "AU_TFN": checksums.valid_tfn,
+    "AU_ABN": checksums.valid_abn,
+    "AU_ACN": checksums.valid_acn,
+    "AU_MEDICARE": checksums.valid_medicare,
+    "AU_IHI": checksums.valid_ihi,
+}
+_NEEDS_LABEL_IF_COMPACT = frozenset(_CHECKSUMS) - {"AU_IHI"}
+_LABELLED: dict[KindKey, Callable[[str], bool]] = {
+    "AU_DVA": checksums.valid_dva,
+    "AU_BSB": lambda value: checksums.valid_bsb(checksums.digits_only(value)),
+    "AU_NDIS": lambda value: checksums.valid_ndis(checksums.digits_only(value)),
+}
+_MONTH_NUMBERS = {
+    spelling: number
+    for number, name in enumerate(MONTHS, 1)
+    for spelling in (name, name[:3])
+}
+
+
+def _calendar_date(year: int, month: int, day: int) -> bool:
+    try:
+        date(year, month, day)
+    except ValueError:
+        return False
+    return True
+
+
+def _valid_dob(value: str, date_orders: frozenset[str]) -> bool:
+    first, second, third = re.split(r"[ /-]", value)
+    if len(first) == 4:
+        return "YMD" in date_orders and _calendar_date(
+            int(first), int(second), int(third)
+        )
+    if second.isalpha():
+        month = _MONTH_NUMBERS.get(second.lower())
+        return (
+            "DMY" in date_orders
+            and month is not None
+            and _calendar_date(int(third), month, int(first))
+        )
+    a, b, year = int(first), int(second), int(third)
+    return ("DMY" in date_orders and _calendar_date(year, b, a)) or (
+        "MDY" in date_orders and _calendar_date(year, a, b)
+    )
+
+
+def _needs_label(kind: KindKey, value: str) -> bool:
+    if kind in _LABELLED or kind == "DOB":
+        return True
+    # A compact Medicare card followed by a separated IRN still needs a label.
+    return (
+        kind in _NEEDS_LABEL_IF_COMPACT
+        and " " not in value
+        and (kind != "AU_TFN" or "-" not in value)
+    )
+
+
+def recognize(
+    text: str, kind: KindKey, date_orders: frozenset[str]
+) -> Iterator[Finding]:
+    """Yield validated candidates of one enabled kind, with offsets only."""
+    pattern = FORMS.get(kind)
+    if pattern is None:
+        return
+    validator = _CHECKSUMS.get(kind)
+    labelled_validator = _LABELLED.get(kind)
+    for match in pattern.finditer(text):
+        value = match[0]
+        if (
+            _needs_label(kind, value)
+            and label_distance(kind, text, match.start()) is None
+        ):
+            continue
+        basis: Basis = "format"
+        if validator is not None:
+            if not validator(checksums.digits_only(value)):
+                continue
+            basis = "checksum"
+        elif labelled_validator is not None or kind == "DOB":
+            valid = (
+                _valid_dob(value, date_orders)
+                if labelled_validator is None
+                else labelled_validator(value)
+            )
+            if not valid:
+                continue
+            basis = "label"
+        yield Finding(
+            kind=kind,
+            start=match.start(),
+            end=match.end(),
+            basis=basis,
+            recognizer=kind.removeprefix("AU_").lower(),
+        )
