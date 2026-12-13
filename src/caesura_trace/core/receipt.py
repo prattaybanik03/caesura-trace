@@ -1,0 +1,200 @@
+"""Build and verify a local chain of canonical JSON Lines.
+
+An outside anchor is needed to detect removal of the last lines or a rewrite
+of the chain with recomputed hashes. The signature field is outside the hash,
+so changing a future signature string can leave the chain intact.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Collection, Mapping
+from datetime import UTC, datetime
+from hashlib import sha256
+
+from pydantic import ValidationError
+
+from caesura_trace.core.errors import safe_errors
+from caesura_trace.core.models import (
+    KNOWN_COMMANDS,
+    RECEIPT_FORMAT_VERSION,
+    ReceiptEntry,
+    VerifyResult,
+)
+
+GENESIS = "0" * 64
+_FIELDS = frozenset(ReceiptEntry.model_fields)
+
+
+def _canonical(fields: Mapping[str, object]) -> bytes:
+    return json.dumps(
+        fields,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def _entry_hash(fields: Mapping[str, object]) -> str:
+    covered = {
+        name: value
+        for name, value in fields.items()
+        if name not in {"entry_hash", "sig"}
+    }
+    return sha256(_canonical(covered)).hexdigest()
+
+
+def _invalid_field(safe_error: str) -> str:
+    location = safe_error.split(": ", 2)[1]
+    field = location.split(".", 1)[0]
+    return field if field in _FIELDS else "fields"
+
+
+def _validate_for_writing(fields: Mapping[str, object]) -> ReceiptEntry:
+    try:
+        return ReceiptEntry.model_validate(fields)
+    except ValidationError as error:
+        field = _invalid_field(safe_errors(error)[0])
+        raise ValueError(f"invalid receipt field: {field}") from None
+
+
+def next_entry(
+    prev: ReceiptEntry | None,
+    *,
+    run_id: str,
+    now: datetime,
+    policy_version: str,
+    command: str,
+    counts: Mapping[str, int],
+) -> ReceiptEntry:
+    """Build a receipt entry using only its supplied metadata."""
+    if now.utcoffset() is None:
+        raise ValueError("receipt timestamp requires a timezone")
+    utc = now.astimezone(UTC)
+    # strftime's year padding varies by platform.
+    timestamp = f"{utc.year:04d}" + utc.strftime("-%m-%dT%H:%M:%SZ")
+    fields: dict[str, object] = {
+        "format_version": RECEIPT_FORMAT_VERSION,
+        "seq": 0 if prev is None else prev.seq + 1,
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "policy_version": policy_version,
+        "command": command,
+        "counts": {
+            kind: count
+            for kind, count in counts.items()
+            if type(count) is not int or count != 0
+        },
+        "prev_hash": GENESIS if prev is None else prev.entry_hash,
+        "entry_hash": GENESIS,
+        "sig": None,
+    }
+    entry = _validate_for_writing(fields)
+    return entry.model_copy(update={"entry_hash": _entry_hash(entry.model_dump())})
+
+
+def entry_line(entry: ReceiptEntry) -> bytes:
+    """Validate a fresh snapshot before serialising one canonical line."""
+    # A frozen entry still contains a mutable counts dict. Validate its plain
+    # fields to copy that dict before invoking Pydantic's serializer.
+    checked = _validate_for_writing(vars(entry).copy())
+    if checked.format_version != RECEIPT_FORMAT_VERSION:
+        raise ValueError("invalid receipt field: format_version")
+    if checked.sig is not None:
+        raise ValueError("invalid receipt field: sig")
+    fields = checked.model_dump()
+    if checked.entry_hash != _entry_hash(fields):
+        raise ValueError("invalid receipt field: entry_hash")
+    return _canonical(fields) + b"\n"
+
+
+def _read_fields(line: bytes) -> dict[str, object] | None:
+    try:
+        fields = json.loads(line)
+        # Exact bytes also reject duplicate keys, alternate escapes and whitespace.
+        if isinstance(fields, dict) and line == _canonical(fields):
+            return fields
+    except (ValueError, RecursionError):
+        return None
+    return None
+
+
+def _verify_fields(
+    line: bytes, fields: dict[str, object], seq: int, prev_hash: str
+) -> ReceiptEntry | str:
+    raw_hash = fields.get("entry_hash")
+    try:
+        if not isinstance(raw_hash, str) or raw_hash != _entry_hash(fields):
+            return "entry_hash"
+    except RecursionError:
+        # The digest encoder can exhaust the stack on a deeply nested extension.
+        return "entry_hash"
+    raw_seq = fields.get("seq")
+    if type(raw_seq) is not int or raw_seq != seq:
+        return "seq"
+    if fields.get("prev_hash") != prev_hash:
+        return "prev_hash"
+
+    if "sig" not in fields:
+        return "sig"
+    try:
+        version = fields.get("format_version")
+        if type(version) is int and version > RECEIPT_FORMAT_VERSION:
+            # Extensions have already been included in the digest.
+            understood = {
+                name: value for name, value in fields.items() if name in _FIELDS
+            }
+            return ReceiptEntry.model_validate(understood)
+        return ReceiptEntry.model_validate_json(line)
+    except ValidationError as error:
+        return _invalid_field(safe_errors(error)[0])
+
+
+def verify_lines(data: bytes, *, known_kinds: Collection[str]) -> VerifyResult:
+    """Verify framing, canonical bytes and links before interpreting metadata."""
+    previous_hash = GENESIS
+    unknown: dict[str, None] = {}
+    entries = 0
+    start = 0
+    while start < len(data):
+        end = data.find(b"\n", start)
+        entry: ReceiptEntry | str
+        if end == -1:
+            entry = "newline"
+        else:
+            line = data[start:end]
+            fields = _read_fields(line)
+            entry = (
+                "canonical JSON"
+                if fields is None
+                else _verify_fields(line, fields, entries, previous_hash)
+            )
+        if isinstance(entry, str):
+            line_number = entries + 1
+            return VerifyResult(
+                ok=False,
+                entries=entries,
+                first_bad_line=line_number,
+                reason=f"line {line_number}: {entry}",
+                unknown=tuple(unknown),
+            )
+        unknown.update(
+            dict.fromkeys(kind for kind in entry.counts if kind not in known_kinds)
+        )
+        if entry.command not in KNOWN_COMMANDS:
+            unknown[entry.command] = None
+        if entry.format_version > RECEIPT_FORMAT_VERSION:
+            unknown["format_version"] = None
+        if entry.sig is not None:
+            unknown["sig"] = None
+        previous_hash = entry.entry_hash
+        entries += 1
+        start = end + 1
+    return VerifyResult(
+        ok=True,
+        entries=entries,
+        first_bad_line=None,
+        reason=None,
+        unknown=tuple(unknown),
+    )
