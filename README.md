@@ -38,8 +38,19 @@ trusted copy if you need to detect replacement of the whole chain.
 
 ## Benchmark
 
-**Not yet measured.** The comparison uses planted spans in synthetic text and a
-simple regex baseline. Any reported timings describe a single machine.
+The comparison uses labelled spans in synthetic text. Results are scoped to
+the identifier kinds each system supports. The Presidio comparison covers ABN,
+ACN, Medicare and TFN. The negative-case rate is the share of negative cases
+with any finding.
+
+| System | Precision | Recall | F1 | Negative-case rate | p50 latency | p95 latency |
+|---|---:|---:|---:|---:|---:|---:|
+| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->99.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->99.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->99.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->0.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.100 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.146 ms<!-- /result --> |
+| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->54.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->100.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->70.4%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->100.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.031 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.049 ms<!-- /result --> |
+| Presidio | <!-- result: bench/results/latest.json#systems.presidio.precision\|.1% -->72.2%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.recall\|.1% -->80.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.f1\|.1% -->75.9%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.false_positive_rate\|.1% -->25.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p50\|.3f ms -->7.773 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p95\|.3f ms -->9.649 ms<!-- /result --> |
+
+Latency was measured on one machine (platform win-amd64). See the [saved result](bench/results/latest.json)
+for each system's supported kinds, per-kind scores and run provenance.
 
 Open [the offline demo page](docs/index.html) from the checkout to see the workflow.
 
