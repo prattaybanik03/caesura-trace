@@ -96,6 +96,8 @@ def _run(options: Options) -> None:
         raise BenchError("benchmark data and output must be different files")
     data_name = _label(options.data, root, _DATA, "<dataset>")
     out_name = _label(options.out, root, _RESULT, "<output>")
+    if out_name == _RESULT and data_name != _DATA:
+        raise BenchError("the canonical result requires the repository dataset")
     cases, dataset = runner.read_cases(options.data, data_name)
     command = (
         f"caesura-trace bench --data {data_name} --out {out_name}"
@@ -104,9 +106,7 @@ def _run(options: Options) -> None:
     if options.allow_dirty:
         command += " --allow-dirty"
     clock = SystemClock()
-    if options.baseline != "naive":
-        raise BenchError("the Presidio baseline requires the optional benchmark extra")
-    systems = {"caesura_trace": runner.TRACE, "naive_regex": runner.NAIVE}
+    systems = {"caesura_trace": runner.TRACE}
     environment = {
         "python": sys.version.split()[0],
         "platform": get_platform(),
@@ -114,6 +114,16 @@ def _run(options: Options) -> None:
         "spacy": "not run",
         "model": "not run",
     }
+    if options.baseline in ("naive", "all"):
+        systems["naive_regex"] = runner.NAIVE
+    if options.baseline in ("presidio", "all"):
+        from caesura_trace.benchmark.presidio_baseline import BaselineUnavailable, load
+
+        try:
+            systems["presidio"], versions = load()
+        except BaselineUnavailable as error:
+            raise BenchError(str(error)) from None
+        environment.update(versions)
     base = BenchResult(
         command=command,
         commit=commit,
@@ -143,8 +153,8 @@ def run_options(args: argparse.Namespace) -> int:
     return 2
 
 
-def main(argv: list[str]) -> int:
-    parser = Parser(prog="caesura-trace bench", allow_abbrev=False)
+def main(argv: list[str], parser_type: type[argparse.ArgumentParser] = Parser) -> int:
+    parser = parser_type(prog="caesura-trace bench", allow_abbrev=False)
     add_options(parser)
     try:
         return run_options(parser.parse_args(argv))

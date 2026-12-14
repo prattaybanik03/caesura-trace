@@ -93,3 +93,12 @@ def test_nearest_rank() -> None:
     clock = Clock(datetime(2025, 1, 1, tzinfo=UTC), timedelta(milliseconds=1))
     result = runner._measure(cases[:3], runner.NAIVE, 1, clock)
     assert result.latency_ms == {"p50": 2.0, "p95": 4.0}
+
+
+def test_canonical_result_rejects_alternate_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "_provenance", lambda: (tmp_path, COMMIT, False))
+    out = tmp_path / "bench/results/latest.json"
+    assert cli.main(["--data", str(DATA), "--out", str(out)]) == 2
+    assert not out.exists()
