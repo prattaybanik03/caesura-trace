@@ -76,6 +76,12 @@ class SystemScore(Frozen):
     per_kind: dict[KindKey, KindScore]
     ignored_entity_types: tuple[str, ...] = ()
 
+    @model_validator(mode="after")
+    def _latency_keys(self) -> "SystemScore":
+        if self.latency_ms.keys() != {"p50", "p95"}:
+            raise ValueError("both latency percentiles are required")
+        return self
+
 
 class DatasetInfo(Frozen):
     path: str
