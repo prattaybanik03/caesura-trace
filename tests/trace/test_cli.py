@@ -1,0 +1,162 @@
+"""SYNTHETIC: CLI inputs are generated from seeds."""
+
+import io
+import json
+import socket
+import sys
+from pathlib import Path
+
+import pytest
+
+from caesura_trace.cli import main
+from caesura_trace.core.packs import policy_version
+from caesura_trace.packs import DEFAULT_PACKS
+from tests.trace.test_recognizers import written_forms
+
+
+def forbid_io(*args: object, **kwargs: object) -> None:
+    pytest.fail("unexpected I/O")
+
+
+def test_scan_receipt_and_verify_offline(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket, "socket", forbid_io)
+    monkeypatch.setattr(socket, "create_connection", forbid_io)
+    path = tmp_path / "input.txt"
+    receipt = tmp_path / "receipt.jsonl"
+    _, value = written_forms(31)["EMAIL"][0]
+    prefix = "Résumé\r\n  "
+    path.write_bytes((prefix + value + "\r\n").encode())
+    assert main(["scan", str(path), "--format", "json", "--receipt", str(receipt)]) == 0
+    output = capsys.readouterr()
+    result = json.loads(output.out)
+    assert set(result) == {"findings", "counts", "policy_version"}
+    assert result["counts"] == {"EMAIL": 1}
+    assert result["policy_version"] == policy_version(DEFAULT_PACKS)
+    (finding,) = result["findings"]
+    assert set(finding) == {"kind", "start", "end", "basis", "recognizer"}
+    assert (finding["kind"], finding["start"], finding["end"]) == (
+        "EMAIL",
+        len(prefix),
+        len(prefix + value),
+    )
+    assert "receipt: file selected by --receipt" in output.err
+    assert "verify-receipt" in output.err
+    log = json.loads(output.err.splitlines()[-1])
+    assert set(log) == {"run_id", "command", "counts", "policy_version", "elapsed_ms"}
+    assert log["counts"] == result["counts"]
+    assert main(["verify-receipt", str(receipt)]) == 0
+    assert capsys.readouterr().out == "intact: 1 entries\n"
+
+
+def test_scan_stdin_and_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, value = written_forms(31)["EMAIL"][0]
+    monkeypatch.setattr(
+        sys, "stdin", io.TextIOWrapper(io.BytesIO(f"\r\n {value}".encode()))
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["scan", "-", "--no-receipt"]) == 0
+    output = capsys.readouterr()
+    assert output.out == "2:2 EMAIL\n"
+    assert "receipt: none (--no-receipt)" in output.err
+    assert not Path("caesura_audit.jsonl").exists()
+    assert main(["scan", str(tmp_path)]) == 2
+    assert "scan takes one file; folders arrive in v0.2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "path",
+    [r"\\host\share\f.txt", "//host/share/f.txt", r"\\?\C:\f.txt", r"/\host/share"],
+    ids=["unc", "slash", "device", "mixed"],
+)
+@pytest.mark.parametrize("command", ["scan", "verify-receipt", "receipt-option"])
+def test_paths_refused_before_file_access(
+    path: str,
+    command: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("builtins.open", forbid_io)
+    monkeypatch.setattr(Path, "open", forbid_io)
+    monkeypatch.setattr(Path, "is_dir", forbid_io)
+    args = (
+        ["scan", "input.txt", "--receipt", path]
+        if command == "receipt-option"
+        else [command, path]
+    )
+    assert main(args) == 2
+    assert "network and device paths are refused" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["scan", "verify-receipt"])
+@pytest.mark.parametrize("setup", ["uuid.uuid4", "SystemClock.monotonic_ns"])
+def test_failing_setup_keeps_one_log(
+    command: str,
+    setup: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*args: object) -> None:
+        raise OSError("synthetic setup failure")
+
+    monkeypatch.setattr(f"caesura_trace.cli.{setup}", fail)
+    assert main([command, "input.txt"]) == 2
+    output = capsys.readouterr()
+    assert "synthetic setup failure" not in output.err
+    (log,) = [
+        json.loads(line) for line in output.err.splitlines() if line.startswith("{")
+    ]
+    assert set(log) == {"run_id", "command", "counts", "policy_version", "elapsed_ms"}
+    assert log["command"] == command
+    assert log["run_id"] is None
+    assert log["counts"] == {}
+    if setup == "SystemClock.monotonic_ns":
+        assert log["policy_version"] is None
+        assert log["elapsed_ms"] is None
+
+
+def test_failed_file_identity_names_both_roles(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "input.txt"
+    receipt = tmp_path / "receipt.jsonl"
+    source.write_bytes(b"SYNTHETIC\n")
+    receipt.write_bytes(b"")
+
+    def denied(*args: object) -> None:
+        raise PermissionError("synthetic identity failure")
+
+    monkeypatch.setattr(Path, "samefile", denied)
+    assert main(["scan", str(source), "--receipt", str(receipt)]) == 2
+    assert "PermissionError: scan input or receipt file" in capsys.readouterr().err
+    assert receipt.read_bytes() == b""
+    assert source.read_bytes() == b"SYNTHETIC\n"
+
+
+def test_interrupted_sync_keeps_receipt_and_run_id(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "input.txt"
+    receipt = tmp_path / "receipt.jsonl"
+    source.write_bytes(b"SYNTHETIC\n")
+
+    def interrupt(*args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("caesura_trace.adapters.audit_jsonl.os.fsync", interrupt)
+    assert main(["scan", str(source), "--receipt", str(receipt)]) == 2
+    failed = capsys.readouterr()
+    assert failed.out == ""
+    assert "KeyboardInterrupt: receipt file" in failed.err
+    assert "verify it before retrying" in failed.err
+    (log,) = [
+        json.loads(line) for line in failed.err.splitlines() if line.startswith("{")
+    ]
+    data = receipt.read_bytes()
+    assert log["run_id"] == json.loads(data)["run_id"]
+    assert main(["verify-receipt", str(receipt)]) == 0
+    assert capsys.readouterr().out == "intact: 1 entries\n"
+    assert receipt.read_bytes() == data
