@@ -143,3 +143,51 @@ def test_both_closed_pipes_exit_without_finalization_error(tmp_path: Path) -> No
         tmp_path, "verify-receipt", "caesura_audit.jsonl", closed="both"
     )
     assert status == 2
+
+
+def test_transform_crlf_and_unicode_round_trip(tmp_path: Path) -> None:
+    _, value = written_forms(31)["EMAIL"][0]
+    original = f"\u00e9\r\nEmail: {value}\r\n".encode()
+    (tmp_path / "source.txt").write_bytes(original)
+    result = invoke(
+        tmp_path, "redact", "source.txt", "--out", "redacted.txt", "--map", "map.json"
+    )
+    assert result.returncode == 0
+    assert (
+        tmp_path / "redacted.txt"
+    ).read_bytes() == b"\xc3\xa9\r\nEmail: [EMAIL_1]\r\n"
+    assert (
+        invoke(
+            tmp_path,
+            "rehydrate",
+            "redacted.txt",
+            "--out",
+            "restored.txt",
+            "--map",
+            "map.json",
+        ).returncode
+        == 0
+    )
+    assert (tmp_path / "restored.txt").read_bytes() == original
+    result = invoke(tmp_path, "verify-receipt", "caesura_audit.jsonl")
+    assert result.returncode == 0
+    assert result.stdout == "intact: 2 entries\n"
+
+
+def test_redirected_stdin_cannot_also_be_output(tmp_path: Path) -> None:
+    source = tmp_path / "input.txt"
+    original = b"synthetic local text"
+    source.write_bytes(original)
+    args = ["redact", "-", "--out", source.name, "--map", "map.json", "--no-receipt"]
+    with source.open("rb") as redirected:
+        result = subprocess.run(
+            [sys.executable, "-I", "-m", "caesura_trace", *args],
+            cwd=tmp_path,
+            stdin=redirected,
+            capture_output=True,
+            timeout=CLI_TIMEOUT,
+        )
+    assert result.returncode == 2
+    assert b"stdin and its destination must be different files" in result.stderr
+    assert source.read_bytes() == original
+    assert not (tmp_path / "map.json").exists()

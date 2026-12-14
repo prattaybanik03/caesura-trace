@@ -93,6 +93,20 @@ def test_paths_refused_before_file_access(
     assert "network and device paths are refused" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("command", ["redact", "rehydrate"])
+def test_transform_refuses_each_network_path(
+    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("builtins.open", forbid_io)
+    monkeypatch.setattr(Path, "open", forbid_io)
+    for index in (1, 3, 5, 7):
+        for bad in (r"\\host\share\file", "//host/share/file", r"\\?\C:\file"):
+            args = [command, "in", "--map", "map", "--out", "out", "--receipt", "audit"]
+            args[index] = bad
+            assert main(args) == 2
+            assert "network and device paths are refused" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("option", ["--out", "--receipt"])
 def test_demo_checks_every_path_option(
     option: str,
@@ -176,3 +190,72 @@ def test_interrupted_sync_keeps_receipt_and_run_id(
     assert main(["verify-receipt", str(receipt)]) == 0
     assert capsys.readouterr().out == "intact: 1 entries\n"
     assert receipt.read_bytes() == data
+
+
+def test_restore_inclusive_utf8_size_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket, "socket", forbid_io)
+    monkeypatch.setattr(socket, "create_connection", forbid_io)
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    token = "[EMAIL_1]"
+    value = "\u00e9" * 2048
+    repeated = token * (16 * 1024 * 1024 // len(value.encode()))
+    source.write_text(repeated, encoding="utf-8")
+    mapping.write_text(
+        json.dumps({"format": "caesura-trace-map/1", "tokens": {token: value}})
+    )
+    destinations = ["--map", str(mapping), "--out", str(output), "--no-receipt"]
+    args = ["rehydrate", str(source), *destinations]
+    assert main(args) == 0
+    assert output.stat().st_size == 16 * 1024 * 1024
+    output.write_bytes(b"preserve me")
+    source.write_text(repeated + "x", encoding="utf-8")
+    assert main(args) == 2
+    assert output.read_bytes() == b"preserve me"
+
+
+def test_redact_aliases_and_map_overwrite_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket, "socket", forbid_io)
+    monkeypatch.setattr(socket, "create_connection", forbid_io)
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    source.write_bytes(b"ordinary text")
+    mapping.write_bytes(b"preserve me")
+    args = ["redact", str(source), "--map", str(mapping), "--no-receipt"]
+    assert main([*args, "--out", str(source), "--force"]) == 2
+    assert source.read_bytes() == b"ordinary text"
+    assert main([*args, "--out", str(output)]) == 2
+    assert mapping.read_bytes() == b"preserve me"
+    assert not output.exists()
+    assert main([*args, "--out", str(output), "--force"]) == 0
+    assert json.loads(mapping.read_bytes()) == {
+        "format": "caesura-trace-map/1",
+        "tokens": {},
+    }
+
+
+def test_redact_output_failure_rolls_back_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    source.write_bytes(b"new input")
+    output.write_bytes(b"original output")
+    destinations = ["--map", str(mapping), "--out", str(output), "--no-receipt"]
+    args = ["redact", str(source), *destinations]
+    replace = Path.replace
+
+    def refuse(path: Path, target: Path) -> Path:
+        if target == output:
+            raise PermissionError
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", refuse)
+    assert main(args) == 2
+    assert not mapping.exists()
+    mapping.write_bytes(b"original map")
+    assert main([*args, "--force"]) == 2
+    assert mapping.read_bytes() == b"original map"
+    assert output.read_bytes() == b"original output"
+    assert not list(tmp_path.glob(".caesura-*"))

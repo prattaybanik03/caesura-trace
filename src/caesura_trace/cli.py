@@ -5,11 +5,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import stat
 import sys
 import uuid
-from contextlib import suppress
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
+from itertools import combinations
 from pathlib import Path
+from shutil import copyfileobj
+from tempfile import NamedTemporaryFile
 from typing import Literal, NoReturn, TextIO
 
 from pydantic import ValidationError
@@ -20,18 +25,33 @@ from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
-from caesura_trace.core.models import Finding, Frozen
+from caesura_trace.core.models import (
+    TOKEN_BODY,
+    TOKEN_MAX_LENGTH,
+    Finding,
+    Frozen,
+    TokenMap,
+)
 from caesura_trace.core.packs import kind_order, policy_version
 from caesura_trace.core.receipt import next_entry, verify_lines
+from caesura_trace.core.redact import TokenCollision, redact, rehydrate
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 
+MAX_RESTORED_BYTES = 16 * 1024 * 1024
+_MAP_FORMAT = "caesura-trace-map/1"
+_MAP_TOKEN = re.compile(TOKEN_BODY)
+_COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
 DEFAULT_RECEIPT = "caesura_audit.jsonl"
 LOCAL_FILES = "Use ordinary files in user-controlled local directories."
 
 
 class UsageError(Exception):
     """A CLI diagnostic whose message is set by this module."""
+
+
+class RecoveryError(UsageError):
+    """A staged recovery map must be retained."""
 
 
 class OutputError(Exception):
@@ -71,6 +91,26 @@ class DemoArgs(ScanOptions):
     out: str | None
 
 
+class TransformArgs(Frozen):
+    path: str
+    out: str
+    map_file: str
+    receipt: str | None
+    force: bool = False
+
+
+class MapFile(TokenMap):
+    format: Literal["caesura-trace-map/1"]
+
+
+def _add_receipt_options(command: argparse.ArgumentParser) -> None:
+    receipt = command.add_mutually_exclusive_group()
+    receipt.add_argument("--receipt", action="append", default=[], metavar="PATH")
+    receipt.add_argument(
+        "--no-receipt", dest="receipt", action="store_const", const=None
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = LocalParser(
         prog="caesura-trace",
@@ -103,11 +143,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     for command in (scan_parser, demo_parser):
         command.add_argument("--format", choices=("json", "text"), default="text")
-        receipt = command.add_mutually_exclusive_group()
-        receipt.add_argument("--receipt", action="append", default=[], metavar="PATH")
-        receipt.add_argument(
-            "--no-receipt", dest="receipt", action="store_const", const=None
+        _add_receipt_options(command)
+    for name in ("redact", "rehydrate"):
+        transform = commands.add_parser(
+            name, allow_abbrev=False, description=LOCAL_FILES
         )
+        transform.add_argument("path", metavar="PATH|-")
+        transform.add_argument("--out", required=True, action="append", metavar="PATH")
+        transform.add_argument("--map", required=True, action="append", metavar="PATH")
+        if name == "redact":
+            transform.add_argument(
+                "--force", action="store_true", help="replace the map"
+            )
+        _add_receipt_options(transform)
     verify_parser = commands.add_parser(
         "verify-receipt", allow_abbrev=False, description=LOCAL_FILES
     )
@@ -199,14 +247,18 @@ def _receipt(
     )
 
 
-def _read_input(args: ScanArgs) -> str:
+def _read_input(args: ScanArgs | TransformArgs, role: str = "scan input") -> str:
     _check_local_paths(args.path)
     path = Path(args.path)
     if args.path == "-":
         data = sys.stdin.buffer.read()
     else:
         if path.is_dir():
-            raise UsageError("scan takes one file; folders arrive in v0.2")
+            raise UsageError(
+                "scan takes one file; folders arrive in v0.2"
+                if role == "scan input"
+                else "input must be an ordinary file"
+            )
         try:
             same_file = args.receipt is not None and path.samefile(args.receipt)
         except FileNotFoundError:
@@ -223,7 +275,7 @@ def _read_input(args: ScanArgs) -> str:
         return data.decode("utf-8", errors="strict")
     except UnicodeDecodeError as error:
         line = data.count(b"\n", 0, error.start) + 1
-        raise UsageError(f"UnicodeDecodeError: scan input, line {line}") from None
+        raise UsageError(f"UnicodeDecodeError: {role}, line {line}") from None
 
 
 def _check_sample_path(path: Path, receipt: str | None, *, created: bool) -> None:
@@ -279,6 +331,170 @@ def _scan(
         _print_findings(text, result.findings)
 
 
+def _check_distinct(args: TransformArgs) -> None:
+    paths = [Path(value) for value in (args.out, args.map_file)]
+    if args.receipt is not None:
+        paths.append(Path(args.receipt))
+    if args.path != "-":
+        paths.append(Path(args.path))
+    if os.name == "nt" and any(
+        part != ".." and (part.endswith((" ", ".")) or ":" in part)
+        for path in paths
+        for part in path.parts
+        if part != path.anchor
+    ):
+        raise UsageError("use ordinary file names without trailing spaces or dots")
+    if args.path == "-":
+        try:
+            source = os.fstat(sys.stdin.fileno())
+        except OSError:
+            source = None
+        if source is not None and stat.S_ISREG(source.st_mode):
+            for path in paths:
+                with suppress(FileNotFoundError):
+                    if os.path.samestat(source, path.stat()):
+                        raise UsageError(
+                            "stdin and its destination must be different files"
+                        )
+    for left, right in combinations(paths, 2):
+        same = left.resolve() == right.resolve()
+        if not same:
+            with suppress(FileNotFoundError):
+                same = left.samefile(right)
+        if same:
+            raise UsageError("input, output, map and receipt must be different files")
+
+
+def _fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) -> None:
+    """Count UTF-8 bytes before assembling the restored text."""
+    remaining = MAX_RESTORED_BYTES
+    cursor = 0
+    encoded_sizes: dict[str, int] = {}
+    known_kinds = set(kind_order(DEFAULT_PACKS))
+    for match in _MAP_TOKEN.finditer(text):
+        token = match[0]
+        if len(token) > TOKEN_MAX_LENGTH or token.endswith("_0]"):
+            continue
+        original = mapping.tokens.get(token)
+        if original is None:
+            continue
+        if match.start() - cursor > remaining:
+            raise UsageError("restored output exceeds 16 MiB")
+        remaining -= len(text[cursor : match.start()].encode("utf-8"))
+        if len(original) > remaining:
+            raise UsageError("restored output exceeds 16 MiB")
+        if token not in encoded_sizes:
+            encoded_sizes[token] = len(original.encode("utf-8"))
+        remaining -= encoded_sizes[token]
+        if remaining < 0:
+            raise UsageError("restored output exceeds 16 MiB")
+        kind = token[1:].rsplit("_", 1)[0]
+        if kind in known_kinds:
+            counts[kind] = counts.get(kind, 0) + 1
+        cursor = match.end()
+    if len(text[cursor:]) > remaining or len(text[cursor:].encode("utf-8")) > remaining:
+        raise UsageError("restored output exceeds 16 MiB")
+
+
+@contextmanager
+def _staged(path: Path, data: bytes | None) -> Iterator[Path]:
+    temp = None
+    try:
+        with NamedTemporaryFile(
+            dir=path.parent, prefix=".caesura-", delete=False
+        ) as stream:
+            temp = Path(stream.name)
+            if data is None:
+                with path.open("rb") as source:
+                    copyfileobj(source, stream)
+            else:
+                stream.write(data)
+        try:
+            yield temp
+        except RecoveryError:
+            if data is None:
+                temp = None
+            raise
+    finally:
+        if temp is not None:
+            with suppress(OSError):
+                temp.unlink(missing_ok=True)
+
+
+def _publish_pair(args: TransformArgs, mapping: MapFile, text: str) -> None:
+    target, map_path = Path(args.out), Path(args.map_file)
+    with (
+        _staged(target, text.encode("utf-8")) as out,
+        _staged(map_path, mapping.model_dump_json().encode()) as staged,
+    ):
+        if args.force and map_path.exists():
+            with _staged(map_path, None) as backup:
+                staged.replace(map_path)
+                try:
+                    out.replace(target)
+                except (OSError, KeyboardInterrupt):
+                    try:
+                        backup.replace(map_path)
+                    except OSError:
+                        raise RecoveryError(
+                            "output failed; find the previous map in a .caesura- file "
+                            "next to the map"
+                        ) from None
+                    raise
+        else:
+            try:
+                if os.name == "nt":
+                    staged.rename(map_path)
+                else:
+                    map_path.hardlink_to(staged)
+            except FileExistsError:
+                raise UsageError(
+                    "map file already exists; use --force to overwrite it"
+                ) from None
+            try:
+                out.replace(target)
+            except (OSError, KeyboardInterrupt):
+                map_path.unlink()
+                raise
+
+
+def _transform(
+    args: TransformArgs, command: str, run_id: str, policy: str, counts: dict[str, int]
+) -> None:
+    _check_distinct(args)
+    text = _read_input(args, f"{command} input")
+    if command == "redact":
+        scan_result = scan(text, packs=DEFAULT_PACKS, ner=NullNer())
+        try:
+            result = redact(text, scan_result.findings)
+        except TokenCollision as error:
+            detail = str(error)
+            if _COLLISION.fullmatch(detail):
+                raise UsageError(detail) from None
+            raise UsageError("token collision") from None
+        counts.update(scan_result.counts)
+        mapping = MapFile(format=_MAP_FORMAT, tokens=result.token_map.tokens)
+        _publish_pair(args, mapping, result.text)
+        _print_output(
+            "the map file holds the original values: keep it on this machine "
+            "and delete it when done. Use a private directory.",
+            file=sys.stderr,
+        )
+    else:
+        try:
+            mapping = MapFile.model_validate_json(Path(args.map_file).read_bytes())
+        except OSError as error:
+            raise UsageError(f"{type(error).__name__}: map file") from None
+        restored_counts: dict[str, int] = {}
+        _fit_restored_output(text, mapping, restored_counts)
+        restored = rehydrate(text, mapping)
+        counts.update(restored_counts)
+        target = Path(args.out)
+        with _staged(target, restored.text.encode("utf-8")) as staged:
+            staged.replace(target)
+    _receipt(args.receipt, run_id, policy, counts, command)
+
+
 def _verify(args: VerifyArgs) -> int:
     _check_local_paths(args.path)
     result = verify_lines(
@@ -306,6 +522,8 @@ def main(argv: list[str] | None = None) -> int:
             "scan": ": scan input",
             "demo": ": demo output",
             "verify-receipt": ": receipt file",
+            "redact": ": redact input or output",
+            "rehydrate": ": rehydrate input or output",
         }[args.command]
         start: int | None = None
         counts: dict[str, int] = {}
@@ -327,6 +545,19 @@ def main(argv: list[str] | None = None) -> int:
                 return _verify(VerifyArgs(path=args.path))
             options: ScanArgs | DemoArgs
             receipt = _selected_path(args.receipt, DEFAULT_RECEIPT)
+            if args.command in ("redact", "rehydrate"):
+                transform = TransformArgs.model_validate(
+                    dict(
+                        path=args.path,
+                        out=_selected_path(args.out),
+                        map_file=_selected_path(args.map),
+                        force=getattr(args, "force", False),
+                        receipt=receipt,
+                    )
+                )
+                _check_local_paths(transform.path)
+                _transform(transform, args.command, run_id, policy, counts)
+                return 0
             if args.command == "demo":
                 options = DemoArgs(
                     seed=args.seed,
