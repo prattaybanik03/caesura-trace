@@ -1,0 +1,80 @@
+"""SYNTHETIC: exercise CLI failure paths with generated values."""
+
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from caesura_trace import cli
+from caesura_trace.adapters.audit_jsonl import JsonlAuditSink
+from tests.trace.test_receipt import synthetic_run_id
+from tests.trace.test_recognizers import written_forms
+
+
+def test_scan_outputs_and_errors_hold_no_source(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, value = written_forms(31)["EMAIL"][0]
+    canary = "source-" + synthetic_run_id(31)
+    path = tmp_path / f"{canary}.txt"
+    receipt = tmp_path / f"{canary}.jsonl"
+    path.write_bytes(f"{canary}\r\n{value}".encode())
+    args = ["scan", str(path), "--receipt", str(receipt), "--format", "json"]
+    assert cli.main(args) == 0
+    raw = receipt.read_bytes()
+    assert value.encode() not in raw
+    assert canary.encode() not in raw
+    assert cli.main(["scan", str(path), "--format", value]) == 2
+    path.write_bytes(path.read_bytes() + b"\xff")
+    assert cli.main(args) == 2
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError(f"{canary} {value}")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cli, "scan", fail)
+        path.write_bytes(value.encode())
+        assert cli.main(args) == 2
+        patch.setattr(cli, "verify_lines", fail)
+        assert cli.main(["verify-receipt", str(receipt)]) == 2
+
+    def reject_receipt(*args: object, **kwargs: object) -> None:
+        cli.VerifyArgs.model_validate({"path": str(path), canary: value})
+
+    with monkeypatch.context() as patch:
+        patch.setattr(JsonlAuditSink, "last", reject_receipt)
+        assert cli.main(args) == 2
+    broken = raw + raw.replace(b'"sig":null', f'"sig":"{canary}" '.encode())
+    receipt.write_bytes(broken)
+    assert cli.main(args) == 2
+    assert receipt.read_bytes() == broken
+    assert cli.main(["verify-receipt", str(receipt)]) == 1
+    output = capsys.readouterr()
+    assert output.err.count("RuntimeError") == 2
+    assert "VerifyArgs: <key>: extra_forbidden" in output.err
+    assert "receipt preparation failed; line 2: canonical JSON" in output.err
+    logs = [
+        json.loads(line) for line in output.err.splitlines() if line.startswith("{")
+    ]
+    assert [item["command"] for item in logs] == [
+        "scan",
+        "scan",
+        "scan",
+        "verify-receipt",
+        "scan",
+        "scan",
+        "verify-receipt",
+    ]
+    for stream in (output.out, output.err):
+        assert all(term not in stream for term in (value, canary, "Traceback"))
+
+
+def test_failed_stderr_does_not_escape_main(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BrokenStream(io.StringIO):
+        def write(self, text: str) -> int:
+            raise OSError("synthetic unavailable stderr")
+
+    monkeypatch.setattr(sys, "stderr", BrokenStream())
+    assert cli.main(["scan", "--format", "invalid"]) == 2
