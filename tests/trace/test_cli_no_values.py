@@ -78,3 +78,33 @@ def test_failed_stderr_does_not_escape_main(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(sys, "stderr", BrokenStream())
     assert cli.main(["scan", "--format", "invalid"]) == 2
+
+
+def test_demo_keeps_values_in_sample_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canary = "private-" + synthetic_run_id(41)
+    sample = tmp_path / f"{canary}.txt"
+    receipt = tmp_path / f"{canary}.jsonl"
+    args = ["demo", "--receipt", str(receipt)]
+    assert cli.main([*args, "--out", str(sample), "--format", "json"]) == 0
+    values = [line.split(": ")[1] for line in sample.read_text().splitlines()[1:]]
+    assert len(values) == 6
+    assert cli.main(args) == 0
+    before = receipt.read_bytes()
+    assert cli.main([*args, "--out", str(sample)]) == 2
+    assert cli.main([*args, "--seed", canary]) == 2
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError(f"{canary} {values[-1]}")
+
+    monkeypatch.setattr(cli, "scan", fail)
+    assert cli.main(args) == 2
+    assert receipt.read_bytes() == before
+    output = capsys.readouterr()
+    assert "RuntimeError" in output.err
+    assert "receipt: file selected by --receipt" in output.err
+    logs = [json.loads(s) for s in output.err.splitlines() if s.startswith("{")]
+    assert [log["command"] for log in logs] == ["demo"] * 4
+    for stream in (output.out, output.err, before.decode()):
+        assert all(term not in stream for term in (*values, canary, "Traceback"))

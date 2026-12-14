@@ -72,7 +72,9 @@ def test_scan_stdin_and_directory(
     [r"\\host\share\f.txt", "//host/share/f.txt", r"\\?\C:\f.txt", r"/\host/share"],
     ids=["unc", "slash", "device", "mixed"],
 )
-@pytest.mark.parametrize("command", ["scan", "verify-receipt", "receipt-option"])
+@pytest.mark.parametrize(
+    "command", ["scan", "verify-receipt", "receipt-option", "demo-out", "demo-receipt"]
+)
 def test_paths_refused_before_file_access(
     path: str,
     command: str,
@@ -82,16 +84,30 @@ def test_paths_refused_before_file_access(
     monkeypatch.setattr("builtins.open", forbid_io)
     monkeypatch.setattr(Path, "open", forbid_io)
     monkeypatch.setattr(Path, "is_dir", forbid_io)
-    args = (
-        ["scan", "input.txt", "--receipt", path]
-        if command == "receipt-option"
-        else [command, path]
-    )
+    args = {
+        "receipt-option": ["scan", "input.txt", "--receipt", path],
+        "demo-out": ["demo", "--out", path],
+        "demo-receipt": ["demo", "--out", "sample.txt", "--receipt", path],
+    }.get(command, [command, path])
     assert main(args) == 2
     assert "network and device paths are refused" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["scan", "verify-receipt"])
+@pytest.mark.parametrize("option", ["--out", "--receipt"])
+def test_demo_checks_every_path_option(
+    option: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("builtins.open", forbid_io)
+    monkeypatch.setattr(Path, "open", forbid_io)
+    assert main(["demo", option, "//host/share/a", option, "local"]) == 2
+    assert "network and device paths are refused" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["scan", "verify-receipt", "demo"])
 @pytest.mark.parametrize("setup", ["uuid.uuid4", "SystemClock.monotonic_ns"])
 def test_failing_setup_keeps_one_log(
     command: str,
@@ -103,7 +119,7 @@ def test_failing_setup_keeps_one_log(
         raise OSError("synthetic setup failure")
 
     monkeypatch.setattr(f"caesura_trace.cli.{setup}", fail)
-    assert main([command, "input.txt"]) == 2
+    assert main([command] if command == "demo" else [command, "input.txt"]) == 2
     output = capsys.readouterr()
     assert "synthetic setup failure" not in output.err
     (log,) = [

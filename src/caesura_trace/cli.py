@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 import uuid
 from contextlib import suppress
@@ -16,6 +17,7 @@ from pydantic import ValidationError
 from caesura_trace import __version__
 from caesura_trace.adapters.audit_jsonl import JsonlAuditSink
 from caesura_trace.adapters.clock import SystemClock
+from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import Finding, Frozen
@@ -55,9 +57,18 @@ class VerifyArgs(Frozen):
     path: str
 
 
-class ScanArgs(VerifyArgs):
+class ScanOptions(Frozen):
     format: Literal["json", "text"]
     receipt: str | None
+
+
+class ScanArgs(ScanOptions):
+    path: str
+
+
+class DemoArgs(ScanOptions):
+    seed: int
+    out: str | None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -75,12 +86,28 @@ def build_parser() -> argparse.ArgumentParser:
         description=f"{LOCAL_FILES} Use one writer per receipt file.",
     )
     scan_parser.add_argument("path", metavar="PATH|-")
-    scan_parser.add_argument("--format", choices=("json", "text"), default="text")
-    receipt = scan_parser.add_mutually_exclusive_group()
-    receipt.add_argument("--receipt", default=DEFAULT_RECEIPT, metavar="PATH")
-    receipt.add_argument(
-        "--no-receipt", dest="receipt", action="store_const", const=None
+    demo_parser = commands.add_parser(
+        "demo",
+        allow_abbrev=False,
+        help="scan a seeded synthetic sample offline",
+        description=f"{LOCAL_FILES} Use one writer per receipt file.",
     )
+    demo_parser.add_argument(
+        "--seed", type=int, default=1, help="sample seed (default 1)"
+    )
+    demo_parser.add_argument(
+        "--out",
+        action="append",
+        metavar="PATH",
+        help="save to a new file, which may remain after a failure",
+    )
+    for command in (scan_parser, demo_parser):
+        command.add_argument("--format", choices=("json", "text"), default="text")
+        receipt = command.add_mutually_exclusive_group()
+        receipt.add_argument("--receipt", action="append", default=[], metavar="PATH")
+        receipt.add_argument(
+            "--no-receipt", dest="receipt", action="store_const", const=None
+        )
     verify_parser = commands.add_parser(
         "verify-receipt", allow_abbrev=False, description=LOCAL_FILES
     )
@@ -93,6 +120,14 @@ def _check_local_paths(*paths: str | None) -> None:
         path is not None and path.replace("\\", "/").startswith("//") for path in paths
     ):
         raise UsageError("network and device paths are refused")
+
+
+def _selected_path(paths: list[str] | None, default: str | None = None) -> str | None:
+    # Validate repeated options before applying argparse's usual last-value rule.
+    if paths is None:
+        return None
+    _check_local_paths(*paths)
+    return paths[-1] if paths else default
 
 
 def _print_output(text: str, *, file: TextIO | None = None, end: str = "\n") -> None:
@@ -123,7 +158,7 @@ def _print_findings(text: str, findings: tuple[Finding, ...]) -> None:
 
 
 def _receipt(
-    path: str | None, run_id: str, policy: str, counts: dict[str, int]
+    path: str | None, run_id: str, policy: str, counts: dict[str, int], command: str
 ) -> None:
     if path is None:
         _print_output("receipt: none (--no-receipt)", file=sys.stderr)
@@ -137,7 +172,7 @@ def _receipt(
             run_id=run_id,
             now=SystemClock().now(),
             policy_version=policy,
-            command="scan",
+            command=command,
             counts=counts,
         )
         guidance = "keep the receipt and verify it before retrying"
@@ -164,8 +199,8 @@ def _receipt(
     )
 
 
-def _scan(args: ScanArgs, run_id: str, policy: str, counts: dict[str, int]) -> None:
-    _check_local_paths(args.path, args.receipt)
+def _read_input(args: ScanArgs) -> str:
+    _check_local_paths(args.path)
     path = Path(args.path)
     if args.path == "-":
         data = sys.stdin.buffer.read()
@@ -185,13 +220,57 @@ def _scan(args: ScanArgs, run_id: str, policy: str, counts: dict[str, int]) -> N
             raise UsageError("scan input and receipt must be different files")
         data = path.read_bytes()
     try:
-        text = data.decode("utf-8", errors="strict")
+        return data.decode("utf-8", errors="strict")
     except UnicodeDecodeError as error:
         line = data.count(b"\n", 0, error.start) + 1
         raise UsageError(f"UnicodeDecodeError: scan input, line {line}") from None
+
+
+def _check_sample_path(path: Path, receipt: str | None, *, created: bool) -> None:
+    if receipt is None:
+        return
+    try:
+        if created:
+            # Some aliases only resolve after the new file exists.
+            try:
+                same = path.samefile(receipt)
+            except FileNotFoundError:
+                return
+        else:
+            same = path.resolve() == Path(receipt).resolve()
+    except (OSError, ValueError, RuntimeError) as error:
+        raise UsageError(
+            f"{type(error).__name__}: demo output or receipt file; "
+            "could not check that the files are different"
+        ) from None
+    if same:
+        raise UsageError("demo output and receipt must be different files")
+
+
+def _save_sample(out: str, receipt: str | None, text: str) -> None:
+    path = Path(out)
+    _check_sample_path(path, receipt, created=False)
+    with path.open("xb") as sample:
+        if not stat.S_ISREG(os.fstat(sample.fileno()).st_mode):
+            raise UsageError("demo output must be an ordinary file")
+        _check_sample_path(path, receipt, created=True)
+        sample.write(text.encode("utf-8"))
+
+
+def _scan(
+    args: ScanArgs | DemoArgs, run_id: str, policy: str, counts: dict[str, int]
+) -> None:
+    if isinstance(args, DemoArgs):
+        text = demo_text(args.seed)
+        command = "demo"
+    else:
+        text = _read_input(args)
+        command = "scan"
     result = scan(text, packs=DEFAULT_PACKS, ner=NullNer())
     counts.update(result.counts)
-    _receipt(args.receipt, run_id, policy, counts)
+    if isinstance(args, DemoArgs) and args.out is not None:
+        _save_sample(args.out, args.receipt, text)
+    _receipt(args.receipt, run_id, policy, counts, command)
     if args.format == "json":
         _print_output(
             json.dumps({**result.model_dump(mode="json"), "policy_version": policy})
@@ -223,7 +302,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command is None:
             _print_output(parser.format_help(), end="")
             return 0
-        where = ": scan input" if args.command == "scan" else ": receipt file"
+        where = {
+            "scan": ": scan input",
+            "demo": ": demo output",
+            "verify-receipt": ": receipt file",
+        }[args.command]
         start: int | None = None
         counts: dict[str, int] = {}
         log: dict[str, object] = {
@@ -240,15 +323,21 @@ def main(argv: list[str] | None = None) -> int:
             log["policy_version"] = policy
             run_id = uuid.uuid4().hex
             log["run_id"] = run_id
-            if args.command == "scan":
-                options = ScanArgs(
-                    path=args.path, format=args.format, receipt=args.receipt
+            if args.command == "verify-receipt":
+                return _verify(VerifyArgs(path=args.path))
+            options: ScanArgs | DemoArgs
+            receipt = _selected_path(args.receipt, DEFAULT_RECEIPT)
+            if args.command == "demo":
+                options = DemoArgs(
+                    seed=args.seed,
+                    out=_selected_path(args.out),
+                    format=args.format,
+                    receipt=receipt,
                 )
-                _scan(options, run_id, policy, counts)
-                status = 0
             else:
-                status = _verify(VerifyArgs(path=args.path))
-            return status
+                options = ScanArgs(path=args.path, format=args.format, receipt=receipt)
+            _scan(options, run_id, policy, counts)
+            return 0
         except OutputError as error:
             # The log write can also fail. Close off the original stream first.
             if argv is None:
