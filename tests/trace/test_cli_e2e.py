@@ -125,8 +125,14 @@ def test_closed_stderr_preserves_receipt_and_exits_cleanly(tmp_path: Path) -> No
 
 @pytest.mark.parametrize(
     "args",
-    [(), ("--version",), ("scan", "--help"), ("verify-receipt", "--help")],
-    ids=["empty", "version", "scan-help", "verify-help"],
+    [
+        (),
+        ("--version",),
+        ("scan", "--help"),
+        ("verify-receipt", "--help"),
+        ("bench", "--help"),
+    ],
+    ids=["empty", "version", "scan-help", "verify-help", "bench-help"],
 )
 def test_closed_stdout_for_parser_output(tmp_path: Path, args: tuple[str, ...]) -> None:
     status, errors = invoke_closed_pipe(tmp_path, *args, closed="stdout")

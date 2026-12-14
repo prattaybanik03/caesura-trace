@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from caesura_trace.cli import main
+from caesura_trace.cli import LocalParser, main
 from caesura_trace.core.packs import policy_version
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_recognizers import written_forms
@@ -259,3 +259,36 @@ def test_redact_output_failure_rolls_back_map(
     assert mapping.read_bytes() == b"original map"
     assert output.read_bytes() == b"original output"
     assert not list(tmp_path.glob(".caesura-*"))
+
+
+def test_bench_dispatches_to_runner(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from caesura_trace.benchmark import cli as benchmark
+
+    def run(argv: list[str], parser_type: type[LocalParser]) -> int:
+        assert argv == ["--allow-dirty", "--repeat", "3"]
+        assert parser_type is LocalParser
+        return 2
+
+    monkeypatch.setattr(benchmark, "main", run)
+    assert main(["bench", "--allow-dirty", "--repeat", "3"]) == 2
+    (line,) = capsys.readouterr().err.splitlines()
+    assert json.loads(line)["command"] == "bench"
+
+
+@pytest.mark.parametrize("role", ["--data", "--out"])
+@pytest.mark.parametrize(
+    "bad", [r"\\host\share\f.txt", "//host/share/f.txt", r"\\?\C:\f.txt"]
+)
+def test_bench_refuses_network_paths_before_git(
+    role: str,
+    bad: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("builtins.open", forbid_io)
+    monkeypatch.setattr(Path, "open", forbid_io)
+    monkeypatch.setattr("caesura_trace.benchmark.cli._provenance", forbid_io)
+    assert main(["bench", role, bad, "--data", "input", "--out", "output"]) == 2
+    assert "network and device paths are refused" in capsys.readouterr().err

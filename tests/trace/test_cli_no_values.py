@@ -149,3 +149,20 @@ def test_transform_diagnostics_and_receipt_exclude_values(
     assert "RuntimeError" in capture.err
     for stream in (capture.out, capture.err, saved):
         assert all(term not in stream for term in (value, canary, "Traceback"))
+
+
+def test_bench_failure_reports_type_only(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canary = "private-" + synthetic_run_id(41)
+
+    def fail() -> None:
+        raise RuntimeError(canary)
+
+    monkeypatch.setattr("caesura_trace.benchmark.cli._provenance", fail)
+    assert cli.main(["bench", "--data", canary, "--out", canary]) == 2
+    result = capsys.readouterr()
+    assert "RuntimeError: benchmark data or output" in result.err
+    assert canary not in result.err
+    assert "Traceback" not in result.err
+    assert not result.out

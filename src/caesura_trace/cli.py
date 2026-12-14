@@ -156,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
                 "--force", action="store_true", help="replace the map"
             )
         _add_receipt_options(transform)
+    commands.add_parser("bench", help="score the synthetic benchmark")
     verify_parser = commands.add_parser(
         "verify-receipt", allow_abbrev=False, description=LOCAL_FILES
     )
@@ -514,13 +515,16 @@ def main(argv: list[str] | None = None) -> int:
     where = ""
     try:
         parser = build_parser()
-        args = parser.parse_args(argv)
+        arguments = sys.argv[1:] if argv is None else argv
+        bench = arguments[:1] == ["bench"]
+        args = parser.parse_args(arguments[:1] if bench else arguments)
         if args.command is None:
             _print_output(parser.format_help(), end="")
             return 0
         where = {
             "scan": ": scan input",
             "demo": ": demo output",
+            "bench": ": benchmark",
             "verify-receipt": ": receipt file",
             "redact": ": redact input or output",
             "rehydrate": ": rehydrate input or output",
@@ -541,6 +545,10 @@ def main(argv: list[str] | None = None) -> int:
             log["policy_version"] = policy
             run_id = uuid.uuid4().hex
             log["run_id"] = run_id
+            if args.command == "bench":
+                from caesura_trace.benchmark.cli import main as benchmark
+
+                return benchmark(arguments[1:], LocalParser)
             if args.command == "verify-receipt":
                 return _verify(VerifyArgs(path=args.path))
             options: ScanArgs | DemoArgs
