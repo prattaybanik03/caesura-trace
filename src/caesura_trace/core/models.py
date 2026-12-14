@@ -99,7 +99,7 @@ class Redaction(Frozen):
 class Rehydration(Frozen):
     text: str = Field(repr=False)  # holds the restored values
     restored: int = Field(ge=0)  # tokens replaced
-    unknown_tokens: tuple[Token, ...]  # token-shaped strings not in the map, left as is
+    unknown_tokens: tuple[Token, ...] = Field(repr=False)  # tokens left as-is
 
 
 class ReceiptEntry(Frozen):
