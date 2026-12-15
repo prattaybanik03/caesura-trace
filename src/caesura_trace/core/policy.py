@@ -52,8 +52,14 @@ MONTHS = (
 _MONTH_NAMES = "|".join(
     name if len(name) == 3 else f"{name}|{name[:3]}" for name in MONTHS
 )
-_MOBILE = r"4[0-9]{2} ?[0-9]{3} ?[0-9]{3}"
-_LANDLINE = r"[0-9]{4} ?[0-9]{4}"
+# A space between groups may be a no-break, figure or narrow no-break space.
+_SP = r"[ \u00a0\u2007\u202f]"
+_JOIN = r"[ \u00a0\u2007\u202f-]"  # joins a grouped value to a digit before it
+_MOBILE = rf"4[0-9]{{2}}{_SP}?[0-9]{{3}}{_SP}?[0-9]{{3}}"
+_LANDLINE = rf"[0-9]{{4}}{_SP}?[0-9]{{4}}"
+_PLUS61 = rf"\+61{_SP}?(?:\(0\){_SP}?)?"  # +61, +61 (0)
+_MONTH = rf"(?i:{_MONTH_NAMES})\.?"
+_ORDINAL = r"(?i:st|nd|rd|th)?"
 _LOCAL_CHARS = r"A-Za-z0-9!#$%&'*+/=?^_{}|~\x60\-"
 _DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _G3 = r"[0-9]{3}"
@@ -71,31 +77,43 @@ def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
     alternatives = []
     for form, sep, size in grouped:
         after = "" if size is None else rf"(?!{sep}[0-9]{{{size}}}(?![^\W_]))"
-        alternatives.append(rf"(?!(?<=[0-9][ -])[0-9])(?:{form}){after}")
+        alternatives.append(rf"(?!(?<=[0-9]{_JOIN})[0-9])(?:{form}){after}")
     return "|".join((compact, *alternatives))
 
 
+_SPACED9 = f"{_G3}{_SP}{_G3}{_SP}{_G3}"
+_HYPHEN9 = f"{_G3}-{_G3}-{_G3}"
 _FORMS = {
-    "AU_TFN": _numeric(
-        r"[0-9]{9}", (f"{_G3} {_G3} {_G3}", " ", 3), (f"{_G3}-{_G3}-{_G3}", "-", 3)
+    "AU_TFN": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3), (_HYPHEN9, "-", 3)),
+    "AU_ABN": _numeric(
+        r"[0-9]{11}",
+        (rf"[0-9]{{2}}(?:{_SP}[0-9]{{3}}){{3}}", _SP, 3),
+        (r"[0-9]{2}(?:-[0-9]{3}){3}", "-", 3),
     ),
-    "AU_ABN": _numeric(r"[0-9]{11}", (r"[0-9]{2}(?: [0-9]{3}){3}", " ", 3)),
-    "AU_ACN": _numeric(r"[0-9]{9}", (f"{_G3} {_G3} {_G3}", " ", 3)),
+    "AU_ACN": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3), (_HYPHEN9, "-", 3)),
     # A lone digit after a grouped card is its reference number.
     "AU_MEDICARE": _numeric(
         r"[0-9]{10}(?:[/-]?[0-9])?",
-        (r"[0-9]{4} [0-9]{5} [0-9](?:[ /-][0-9](?![^\W_]))?", " ", None),
+        (
+            rf"[0-9]{{4}}{_SP}[0-9]{{5}}{_SP}[0-9]"
+            r"(?:[ \u00a0\u2007\u202f/-][0-9](?![^\W_]))?",
+            _SP,
+            None,
+        ),
     ),
-    "AU_IHI": _numeric(r"[0-9]{16}", (r"[0-9]{4}(?: [0-9]{4}){3}", " ", 4)),
+    "AU_IHI": _numeric(r"[0-9]{16}", (rf"[0-9]{{4}}(?:{_SP}[0-9]{{4}}){{3}}", _SP, 4)),
     "AU_DVA": (
         r"[NVQSWT](?:[A-Z][0-9]{6}|[A-Z]{2}[0-9]{5}|[A-Z]{3}[0-9]{4}| [0-9]{6})[A-Z]?"
     ),
-    "AU_BSB": _numeric(r"[0-9]{6}", (f"{_G3} {_G3}", " ", 3), (f"{_G3}-{_G3}", "-", 3)),
-    "AU_NDIS": _numeric(r"[0-9]{9}", (f"{_G3} {_G3} {_G3}", " ", 3)),
+    "AU_BSB": _numeric(
+        r"[0-9]{6}", (f"{_G3}{_SP}{_G3}", _SP, 3), (f"{_G3}-{_G3}", "-", 3)
+    ),
+    "AU_NDIS": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3)),
     "AU_PHONE": _numeric(
         r"(?:0|\+61)4[0-9]{8}|(?:\(0[2378]\)|0[2378]|\+61[2378])[0-9]{8}",
-        (rf"0{_MOBILE}|\+61 ?{_MOBILE}", " ", 3),
-        (rf"(?:\(0[2378]\)|0[2378]|\+61 ?[2378]) ?{_LANDLINE}", " ", 4),
+        (rf"0{_MOBILE}|{_PLUS61}{_MOBILE}", _SP, 3),
+        (rf"04[0-9]{{2}}-{_G3}-{_G3}", "-", 3),
+        (rf"(?:\(0[2378]\)|0[2378]|{_PLUS61}[2378]){_SP}?{_LANDLINE}", _SP, 4),
     ),
     "EMAIL": (
         rf"(?<![{_LOCAL_CHARS}.])"
@@ -106,7 +124,9 @@ _FORMS = {
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}|"
         r"[0-9]{2}-[0-9]{2}-[0-9]{4}|"
         r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|"
-        rf"[0-9]{{1,2}} (?i:{_MONTH_NAMES}) [0-9]{{4}}"
+        r"[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}|"
+        rf"[0-9]{{1,2}}{_ORDINAL}{_SP}{_MONTH}{_SP}[0-9]{{4}}|"
+        rf"{_MONTH}{_SP}[0-9]{{1,2}}{_ORDINAL},?{_SP}[0-9]{{4}}"
     ),
 }
 # No Unicode letter or digit touches a value. A digit after "+" belongs to an

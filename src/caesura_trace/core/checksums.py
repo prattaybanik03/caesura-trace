@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import re
 
-SEPARATORS = frozenset(" -./")
+# A space, a no-break, figure or narrow no-break space, a hyphen, a dot, a slash.
+SEPARATORS = frozenset(" \u00a0\u2007\u202f-./")
 
 _TFN_WEIGHTS = (1, 4, 3, 7, 5, 8, 6, 9, 10)
 _ABN_WEIGHTS = (10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19)
