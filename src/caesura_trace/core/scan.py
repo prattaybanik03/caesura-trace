@@ -9,7 +9,7 @@ from caesura_trace.core.models import Basis, Finding, ScanResult
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.policy import LabelIndex
 from caesura_trace.core.ports import NerPort
-from caesura_trace.core.recognizers import recognize
+from caesura_trace.core.recognizers import recognize, value_key
 
 _BASIS_ORDER: dict[Basis, int] = {"checksum": 0, "label": 1, "format": 2}
 
@@ -85,4 +85,21 @@ def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> Sca
     if ner is not None:
         candidates.extend(ner.find(text))
     findings = resolve_overlaps(candidates, packs=packs, text=text, labels=labels)
+    # A value found once is found wherever it repeats, label or not. The keys
+    # live only for this call, as the text does.
+    known: dict[str, set[str]] = {}
+    for finding in findings:
+        key = value_key(finding.kind, text[finding.start : finding.end])
+        known.setdefault(finding.kind, set()).add(key)
+    seen = {(f.kind, f.start, f.end) for f in candidates}
+    repeats = [
+        finding
+        for kind, keys in known.items()
+        for finding in recognize(text, kind, date_orders, labels, keys)
+        if (finding.kind, finding.start, finding.end) not in seen
+    ]
+    if repeats:
+        findings = resolve_overlaps(
+            [*candidates, *repeats], packs=packs, text=text, labels=labels
+        )
     return ScanResult(findings=findings, counts=dict(Counter(f.kind for f in findings)))

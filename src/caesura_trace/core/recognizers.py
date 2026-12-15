@@ -1,7 +1,7 @@
 """Find candidates by written form, then apply each kind's validation rules."""
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Set
 from datetime import date
 
 from caesura_trace.core import checksums
@@ -66,15 +66,29 @@ def _needs_label(kind: KindKey, value: str) -> bool:
     )
 
 
+def value_key(kind: KindKey, value: str) -> str:
+    """What makes two written values the same identifier of one kind."""
+    if kind == "EMAIL":
+        return value.lower()
+    if kind == "DOB":
+        return value
+    if kind == "AU_DVA":
+        return value.replace(" ", "").upper()
+    digits = checksums.digits_only(value)
+    return digits[:10] if kind == "AU_MEDICARE" else digits  # a card, with any IRN
+
+
 def recognize(
     text: str,
     kind: KindKey,
     date_orders: frozenset[str],
     labels: LabelIndex | None = None,
+    known: Set[str] = frozenset(),
 ) -> Iterator[Finding]:
     """Yield validated candidates of one enabled kind, with offsets only.
 
-    Pass one LabelIndex of the text when recognizing several kinds.
+    Pass one LabelIndex of the text when recognizing several kinds. A value
+    whose value_key is in known needs no label: it was found elsewhere.
     """
     pattern = FORMS.get(kind)
     if pattern is None:
@@ -85,7 +99,11 @@ def recognize(
     labelled_validator = _LABELLED.get(kind)
     for match in pattern.finditer(text):
         value = match[0]
-        if _needs_label(kind, value) and labels.distance(kind, match.start()) is None:
+        if (
+            _needs_label(kind, value)
+            and (not known or value_key(kind, value) not in known)
+            and labels.distance(kind, match.start()) is None
+        ):
             continue
         basis: Basis = "format"
         if validator is not None:
