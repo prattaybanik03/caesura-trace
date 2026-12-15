@@ -6,7 +6,7 @@ from datetime import date
 
 from caesura_trace.core import checksums
 from caesura_trace.core.models import Basis, Finding, KindKey
-from caesura_trace.core.policy import FORMS, MONTHS, label_distance
+from caesura_trace.core.policy import FORMS, MONTHS, LabelIndex
 
 _CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
     "AU_TFN": checksums.valid_tfn,
@@ -67,20 +67,25 @@ def _needs_label(kind: KindKey, value: str) -> bool:
 
 
 def recognize(
-    text: str, kind: KindKey, date_orders: frozenset[str]
+    text: str,
+    kind: KindKey,
+    date_orders: frozenset[str],
+    labels: LabelIndex | None = None,
 ) -> Iterator[Finding]:
-    """Yield validated candidates of one enabled kind, with offsets only."""
+    """Yield validated candidates of one enabled kind, with offsets only.
+
+    Pass one LabelIndex of the text when recognizing several kinds.
+    """
     pattern = FORMS.get(kind)
     if pattern is None:
         return
+    if labels is None:
+        labels = LabelIndex(text)
     validator = _CHECKSUMS.get(kind)
     labelled_validator = _LABELLED.get(kind)
     for match in pattern.finditer(text):
         value = match[0]
-        if (
-            _needs_label(kind, value)
-            and label_distance(kind, text, match.start()) is None
-        ):
+        if _needs_label(kind, value) and labels.distance(kind, match.start()) is None:
             continue
         basis: Basis = "format"
         if validator is not None:

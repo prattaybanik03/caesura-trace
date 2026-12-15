@@ -186,9 +186,10 @@ def test_boundary_matrix(kind: str, before: str, after: str) -> None:
     [
         pytest.param("tAx FiLe" + "." * 40, True, id="gap-40"),
         pytest.param("TFN" + "." * 41, False, id="gap-41"),
-        pytest.param("TFN:\n", False, id="new-line"),
-        pytest.param("TFN:\r", False, id="carriage-return"),
-        pytest.param("TFN:\u2028", False, id="unicode-line-break"),
+        pytest.param("TFN:\n", True, id="new-line"),
+        pytest.param("TFN:\r", True, id="carriage-return"),
+        pytest.param("TFN:\u2028", True, id="unicode-line-break"),
+        pytest.param("TFN:\nx ", False, id="value-not-first-on-its-line"),
         pytest.param("notTFN: ", False, id="embedded-label"),
         pytest.param("TFNs: ", False, id="label-suffix"),
         pytest.param("", False, id="unlabelled-compact"),
