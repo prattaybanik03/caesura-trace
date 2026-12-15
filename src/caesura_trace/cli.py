@@ -248,6 +248,33 @@ def _receipt(
     )
 
 
+def _check_receipt(path: str | None) -> None:
+    """Refuse an unusable receipt before a transform writes any file."""
+    if path is None:
+        return
+    target = Path(path)
+    if not target.parent.is_dir():
+        raise UsageError("receipt file: folder not found; nothing was written")
+    try:
+        JsonlAuditSink(target).last()
+    except (OSError, ValueError) as error:
+        detail = ""
+        if isinstance(error, ValueError):
+            # Ask the verifier for the location without rendering sink error text.
+            with suppress(Exception):
+                reason = verify_lines(target.read_bytes(), known_kinds=()).reason
+                if reason is not None:
+                    detail = f"; {reason}"
+        raise UsageError(
+            f"{type(error).__name__}: receipt file{detail}; "
+            "use verify-receipt to check the file; nothing was written"
+        ) from None
+
+
+def _tokens(count: int) -> str:
+    return f"{count} token" if count == 1 else f"{count} tokens"
+
+
 def _read_input(args: ScanArgs | TransformArgs, role: str = "scan input") -> str:
     _check_local_paths(args.path)
     path = Path(args.path)
@@ -464,7 +491,13 @@ def _transform(
 ) -> None:
     _check_distinct(args)
     text = _read_input(args, f"{command} input")
+    _check_receipt(args.receipt)
     if command == "redact":
+        if len(text.encode("utf-8")) > MAX_RESTORED_BYTES:
+            raise UsageError(
+                "input exceeds 16 MiB, the most rehydrate can restore; "
+                "nothing was written"
+            )
         scan_result = scan(text, packs=DEFAULT_PACKS, ner=NullNer())
         try:
             result = redact(text, scan_result.findings)
@@ -476,6 +509,11 @@ def _transform(
         counts.update(scan_result.counts)
         mapping = MapFile(format=_MAP_FORMAT, tokens=result.token_map.tokens)
         _publish_pair(args, mapping, result.text)
+        if not scan_result.findings:
+            _print_output(
+                "no identifiers found; the output is the same as the input",
+                file=sys.stderr,
+            )
         _print_output(
             "the map file holds the original values: keep it on this machine "
             "and delete it when done. Use a private directory.",
@@ -493,7 +531,17 @@ def _transform(
         target = Path(args.out)
         with _staged(target, restored.text.encode("utf-8")) as staged:
             staged.replace(target)
-    _receipt(args.receipt, run_id, policy, counts, command)
+        message = f"restored {_tokens(restored.restored)}"
+        if left := len(restored.unknown_tokens):
+            verb = "was" if left == 1 else "were"
+            message += f"; {_tokens(left)} {verb} not in the map, left as written"
+        _print_output(message, file=sys.stderr)
+    try:
+        _receipt(args.receipt, run_id, policy, counts, command)
+    except UsageError as error:
+        raise UsageError(
+            f"{error}; the output files were written; this run may not be recorded"
+        ) from None
 
 
 def _verify(args: VerifyArgs) -> int:
