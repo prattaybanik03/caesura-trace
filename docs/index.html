@@ -80,6 +80,8 @@
     <p>Install from a local checkout, then run the seeded demo. Commands run offline after installation.</p>
     <pre><code>python -m pip install .
 caesura-trace demo --out sample.txt
+caesura-trace redact sample.txt --out redacted.txt --map local-map.json
+caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
 caesura-trace verify-receipt caesura_audit.jsonl</code></pre>
   </section>
   <section id="workflow">
@@ -88,9 +90,10 @@ caesura-trace verify-receipt caesura_audit.jsonl</code></pre>
       <article><h3>Scan</h3><p>Rules find supported forms and apply Australian identifier
         checksums where available.</p></article>
       <article><h3>Redact</h3><p>Matches become tokens. The separate local map stores
-        originals for restoration. Review the redacted file before sharing.</p></article>
+        the originals, and rehydrate puts them back. Review the redacted file before sharing.</p></article>
       <article><h3>Verify</h3><p>Receipts record rule versions and counts. Verification
-        checks the hash chain. A separately trusted copy helps detect wholesale replacement.</p></article>
+        finds an entry changed or removed mid-chain. It does not detect deleted recent entries,
+        an emptied file or a rewritten chain: keep the last entry's hash elsewhere to catch those.</p></article>
     </div>
   </section>
   <section id="benchmark">

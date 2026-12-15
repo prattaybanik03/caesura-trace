@@ -19,8 +19,12 @@ caesura-trace --version
 caesura-trace demo --out sample.txt
 caesura-trace scan sample.txt --format json
 caesura-trace redact sample.txt --out redacted.txt --map local-map.json
+caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
 caesura-trace verify-receipt caesura_audit.jsonl
 ~~~
+
+`rehydrate` puts the original values back in place of the tokens, using the map
+from the same redaction, and prints how many tokens it restored.
 
 The offline demo creates a seeded synthetic sample. This separate example is the
 redacted output from the first case in the synthetic benchmark dataset, using
@@ -36,9 +40,13 @@ ending: `rehydrate` refuses a file from another redaction and writes nothing.
 
 Review redacted text before sharing it. Scanner rules cover supported identifier
 forms and can miss others. The local map holds the original values. Keep it on
-your machine and delete it when done. Use one writer per receipt file. Receipt
-verification checks the recorded chain for inconsistencies. Keep a separate
-trusted copy if you need to detect replacement of the whole chain.
+your machine and delete it when done. Use one writer per receipt file.
+
+Receipt verification finds an entry that was changed, or removed from the
+middle of the chain. It does not detect the most recent entries being deleted,
+the file being emptied, or the whole chain being rewritten with new hashes:
+each of these still verifies as intact. To catch them, keep a copy of the last
+entry's hash where the receipt's writer cannot change it, and compare.
 
 ## Benchmark
 
