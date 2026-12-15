@@ -45,6 +45,20 @@ allow-direct-references = true
 [tool.hatch.build.targets.wheel]
 packages = ["src/caesura_trace"]
 
+# An allow-list: a checkout can hold local files that must never be packaged.
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src",
+    "tests",
+    "bench",
+    "docs",
+    "scripts",
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+    "uv.lock",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-q", "--strict-markers", "--strict-config"]

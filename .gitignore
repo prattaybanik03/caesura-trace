@@ -1,6 +1,13 @@
 # The CLI's default receipt (written in the current folder)
 caesura_audit.jsonl
 
+# Files the README examples create. A map holds the original values.
+*-map.json
+sample.txt
+redacted.txt
+restored.txt
+.caesura-*
+
 # Environment files
 .env
 .env.*
