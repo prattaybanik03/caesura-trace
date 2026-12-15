@@ -70,7 +70,7 @@ files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ['presidio_analyzer.*', 'spacy.*']
+module = ['presidio_analyzer.*', 'spacy.*', 'tldextract.*']
 ignore_missing_imports = true
 
 [tool.ruff]
