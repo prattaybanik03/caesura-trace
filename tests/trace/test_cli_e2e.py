@@ -159,9 +159,9 @@ def test_transform_crlf_and_unicode_round_trip(tmp_path: Path) -> None:
         tmp_path, "redact", "source.txt", "--out", "redacted.txt", "--map", "map.json"
     )
     assert result.returncode == 0
-    assert (
-        tmp_path / "redacted.txt"
-    ).read_bytes() == b"\xc3\xa9\r\nEmail: [EMAIL_1]\r\n"
+    tag = json.loads((tmp_path / "map.json").read_bytes())["tag"]
+    expected = f"\u00e9\r\nEmail: [EMAIL_1_{tag}]\r\n".encode()
+    assert (tmp_path / "redacted.txt").read_bytes() == expected
     assert (
         invoke(
             tmp_path,

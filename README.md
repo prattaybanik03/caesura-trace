@@ -27,8 +27,12 @@ redacted output from the first case in the synthetic benchmark dataset, using
 `caesura-trace redact case.txt --out redacted.txt --map local-map.json --no-receipt`:
 
 ~~~text
-Referral [wexnu] | NDIS: [AU_NDIS_1] | DOB: [DOB_1] | DVA: [AU_DVA_1]
+Referral [wexnu] | NDIS: [AU_NDIS_1_XM3SZT] | DOB: [DOB_1_XM3SZT] | DVA: [AU_DVA_1_XM3SZT]
 ~~~
+
+The six characters at the end of each token are drawn fresh for every
+redaction, so yours will differ. A map restores only tokens with its own
+ending: `rehydrate` refuses a file from another redaction and writes nothing.
 
 Review redacted text before sharing it. Scanner rules cover supported identifier
 forms and can miss others. The local map holds the original values. Keep it on

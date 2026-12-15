@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import socket
 import sys
 from pathlib import Path
@@ -198,12 +199,15 @@ def test_restore_inclusive_utf8_size_limit(
     monkeypatch.setattr(socket, "socket", forbid_io)
     monkeypatch.setattr(socket, "create_connection", forbid_io)
     source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
-    token = "[EMAIL_1]"
+    tag = "K7QW2M"
+    token = f"[EMAIL_1_{tag}]"
     value = "\u00e9" * 2048
     repeated = token * (16 * 1024 * 1024 // len(value.encode()))
     source.write_text(repeated, encoding="utf-8")
     mapping.write_text(
-        json.dumps({"format": "caesura-trace-map/1", "tokens": {token: value}})
+        json.dumps(
+            {"format": "caesura-trace-map/2", "tag": tag, "tokens": {token: value}}
+        )
     )
     destinations = ["--map", str(mapping), "--out", str(output), "--no-receipt"]
     args = ["rehydrate", str(source), *destinations]
@@ -230,10 +234,10 @@ def test_redact_aliases_and_map_overwrite_guard(
     assert mapping.read_bytes() == b"preserve me"
     assert not output.exists()
     assert main([*args, "--out", str(output), "--force"]) == 0
-    assert json.loads(mapping.read_bytes()) == {
-        "format": "caesura-trace-map/1",
-        "tokens": {},
-    }
+    written = json.loads(mapping.read_bytes())
+    assert written["format"] == "caesura-trace-map/2"
+    assert re.fullmatch("[A-Z2-7]{6}", written["tag"])
+    assert written["tokens"] == {}
 
 
 def test_redact_output_failure_rolls_back_map(

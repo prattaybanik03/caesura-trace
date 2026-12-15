@@ -27,7 +27,8 @@ def test_rehydrate_reports_counts_only(
 ) -> None:
     value = email(31)
     redacted, mapping = redact_pair(tmp_path, f"to {value}")
-    redacted.write_text(redacted.read_text() + " [EMAIL_9] [EMAIL_9]")
+    unknown = f"[EMAIL_9_{json.loads(mapping.read_bytes())['tag']}]"
+    redacted.write_text(f"{redacted.read_text()} {unknown} {unknown}")
     capsys.readouterr()
     restored = tmp_path / "back.txt"
     args = ["rehydrate", str(redacted), "--map", str(mapping), "--out", str(restored)]
@@ -35,7 +36,44 @@ def test_rehydrate_reports_counts_only(
     err = capsys.readouterr().err
     assert "restored 1 token; 2 tokens were not in the map" in err
     assert value not in err
-    assert "[EMAIL_9]" not in err
+    assert unknown not in err
+
+
+def test_rehydrate_refuses_a_file_from_another_redaction(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    value = email(32)
+    _, mapping = redact_pair(first, f"to {value}")
+    redacted, _ = redact_pair(second, f"to {value}")
+    tag = json.loads(mapping.read_bytes())["tag"]
+    capsys.readouterr()
+    restored = tmp_path / "back.txt"
+    args = ["rehydrate", str(redacted), "--map", str(mapping), "--out", str(restored)]
+    assert cli.main([*args, "--no-receipt"]) == 2
+    assert not restored.exists()
+    err = capsys.readouterr().err
+    assert "1 token is from another redaction" in err
+    assert "nothing was written" in err
+    assert value not in err
+    assert tag not in err
+
+
+def test_rehydrate_refuses_a_map_in_the_old_format(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    value = email(33)
+    redacted, mapping = redact_pair(tmp_path, f"to {value}")
+    tokens = json.loads(mapping.read_bytes())["tokens"]
+    mapping.write_text(json.dumps({"format": "caesura-trace-map/1", "tokens": tokens}))
+    capsys.readouterr()
+    restored = tmp_path / "back.txt"
+    args = ["rehydrate", str(redacted), "--map", str(mapping), "--out", str(restored)]
+    assert cli.main([*args, "--no-receipt"]) == 2
+    assert not restored.exists()
+    assert value not in capsys.readouterr().err
 
 
 def test_redact_says_when_nothing_was_found(

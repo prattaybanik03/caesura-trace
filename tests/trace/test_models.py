@@ -26,6 +26,7 @@ from caesura_trace.core.models import (
     Token,
     TokenMap,
     VerifyResult,
+    token_parts,
 )
 
 RNG = random.Random(11)
@@ -85,8 +86,8 @@ def test_finding_has_no_field_that_could_hold_a_value() -> None:
 
 def test_token_map_repr_shows_no_value() -> None:
     value = secret()
-    token_map = TokenMap(tokens={"[AU_TFN_1]": value})
-    assert token_map.tokens["[AU_TFN_1]"] == value
+    token_map = TokenMap(tag="K7QW2M", tokens={"[AU_TFN_1_K7QW2M]": value})
+    assert token_map.tokens["[AU_TFN_1_K7QW2M]"] == value
     assert value not in repr(token_map)
     assert value not in str(token_map)
 
@@ -200,10 +201,12 @@ def test_verify_result_unknown_defaults_to_empty() -> None:
     "build",
     [
         lambda v: Redaction.model_validate(
-            {"token_map": {"tokens": {"[AU_TFN_1]": v}}}
+            {"token_map": {"tag": "K7QW2M", "tokens": {"[AU_TFN_1_K7QW2M]": v}}}
         ),
-        lambda v: TokenMap.model_validate({"tokens": {"[AU_TFN_1]": int(v)}}),
-        lambda v: TokenMap.model_validate({"tokens": {}, "extra": v}),
+        lambda v: TokenMap.model_validate(
+            {"tag": "K7QW2M", "tokens": {"[AU_TFN_1_K7QW2M]": int(v)}}
+        ),
+        lambda v: TokenMap.model_validate({"tag": "K7QW2M", "tokens": {}, "extra": v}),
     ],
     ids=["missing-field", "wrong-type", "extra-field"],
 )
@@ -298,19 +301,27 @@ def test_verify_result_fields_hold_no_value() -> None:
 def test_token_shapes_are_enforced() -> None:
     value = secret()
     with pytest.raises(ValidationError):
-        TokenMap(tokens={value: "x"})
+        TokenMap(tag="K7QW2M", tokens={value: "x"})
+    with pytest.raises(ValidationError):
+        TokenMap(tag="K7QW2M", tokens={"[AU_TFN_1_B3XZ5P]": "x"})
+    with pytest.raises(ValidationError):
+        TokenMap(tag="K7QW21", tokens={})
     with pytest.raises(ValidationError):
         Rehydration(text="", restored=0, unknown_tokens=(value,))
     with pytest.raises(ValidationError):
         Rehydration(text="", restored=-1, unknown_tokens=())
     assert (
-        Rehydration(text="", restored=0, unknown_tokens=("[ZZ_TEST_3]",)).restored == 0
+        Rehydration(
+            text="", restored=0, unknown_tokens=("[ZZ_TEST_3_K7QW2M]",)
+        ).restored
+        == 0
     )
 
 
 def test_redaction_repr_shows_no_text() -> None:
     value = secret()
-    redaction = Redaction(text=f"missed {value}", token_map=TokenMap(tokens={}))
+    empty = TokenMap(tag="K7QW2M", tokens={})
+    redaction = Redaction(text=f"missed {value}", token_map=empty)
     assert value not in repr(redaction)
 
 
@@ -318,10 +329,13 @@ def test_the_token_pattern_is_shared_with_the_token_type() -> None:
     constraint = next(m for m in get_args(Token)[1:] if hasattr(m, "pattern"))
     assert constraint.pattern is TOKEN_PATTERN
     assert f"^{TOKEN_BODY}$" == TOKEN_PATTERN
-    found = re.findall(TOKEN_BODY, "see [AU_TFN_1] and [EMAIL_2], not [x_3]")
-    assert found == ["[AU_TFN_1]", "[EMAIL_2]"]
-    assert re.fullmatch(TOKEN_PATTERN, "[AU_TFN_1]")
-    assert not re.fullmatch(TOKEN_PATTERN, "[au_tfn_1]")
-    too_long = "[" + "A" * TOKEN_MAX_LENGTH + "_1]"
+    text = "see [AU_TFN_1_K7QW2M] and [EMAIL_2_K7QW2M], not [x_3_K7QW2M] or [X_1]"
+    found = re.findall(TOKEN_BODY, text)
+    assert found == ["[AU_TFN_1_K7QW2M]", "[EMAIL_2_K7QW2M]"]
+    assert re.fullmatch(TOKEN_PATTERN, "[AU_TFN_1_K7QW2M]")
+    assert not re.fullmatch(TOKEN_PATTERN, "[au_tfn_1_K7QW2M]")
+    assert not re.fullmatch(TOKEN_PATTERN, "[AU_TFN_1_K7QW21]")
+    assert token_parts("[X_1_2_K7QW2M]") == ("X_1", 2, "K7QW2M")
+    too_long = "[" + "A" * TOKEN_MAX_LENGTH + "_1_K7QW2M]"
     with pytest.raises(ValidationError):
         Rehydration(text="", restored=0, unknown_tokens=(too_long,))

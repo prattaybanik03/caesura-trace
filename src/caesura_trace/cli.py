@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import stat
 import sys
 import uuid
@@ -31,15 +32,21 @@ from caesura_trace.core.models import (
     Finding,
     Frozen,
     TokenMap,
+    token_parts,
 )
 from caesura_trace.core.packs import kind_order, policy_version
 from caesura_trace.core.receipt import next_entry, verify_lines
-from caesura_trace.core.redact import TokenCollision, redact, rehydrate
+from caesura_trace.core.redact import (
+    TokenCollision,
+    TokenMismatch,
+    redact,
+    rehydrate,
+)
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 
 MAX_RESTORED_BYTES = 16 * 1024 * 1024
-_MAP_FORMAT = "caesura-trace-map/1"
+_MAP_FORMAT = "caesura-trace-map/2"
 _MAP_TOKEN = re.compile(TOKEN_BODY)
 _COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
 DEFAULT_RECEIPT = "caesura_audit.jsonl"
@@ -100,7 +107,13 @@ class TransformArgs(Frozen):
 
 
 class MapFile(TokenMap):
-    format: Literal["caesura-trace-map/1"]
+    format: Literal["caesura-trace-map/2"]
+
+
+def _new_tag() -> str:
+    """Six base32 characters, drawn fresh for each redaction."""
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    return "".join(secrets.choice(alphabet) for _ in range(6))
 
 
 def _add_receipt_options(command: argparse.ArgumentParser) -> None:
@@ -401,7 +414,10 @@ def _fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) -
     known_kinds = set(kind_order(DEFAULT_PACKS))
     for match in _MAP_TOKEN.finditer(text):
         token = match[0]
-        if len(token) > TOKEN_MAX_LENGTH or token.endswith("_0]"):
+        if len(token) > TOKEN_MAX_LENGTH:
+            continue
+        kind, number, _ = token_parts(token)
+        if number == 0:
             continue
         original = mapping.tokens.get(token)
         if original is None:
@@ -416,7 +432,6 @@ def _fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) -
         remaining -= encoded_sizes[token]
         if remaining < 0:
             raise UsageError("restored output exceeds 16 MiB")
-        kind = token[1:].rsplit("_", 1)[0]
         if kind in known_kinds:
             counts[kind] = counts.get(kind, 0) + 1
         cursor = match.end()
@@ -500,14 +515,18 @@ def _transform(
             )
         scan_result = scan(text, packs=DEFAULT_PACKS, ner=NullNer())
         try:
-            result = redact(text, scan_result.findings)
+            result = redact(text, scan_result.findings, _new_tag())
         except TokenCollision as error:
             detail = str(error)
             if _COLLISION.fullmatch(detail):
                 raise UsageError(detail) from None
             raise UsageError("token collision") from None
         counts.update(scan_result.counts)
-        mapping = MapFile(format=_MAP_FORMAT, tokens=result.token_map.tokens)
+        mapping = MapFile(
+            format=_MAP_FORMAT,
+            tag=result.token_map.tag,
+            tokens=result.token_map.tokens,
+        )
         _publish_pair(args, mapping, result.text)
         if not scan_result.findings:
             _print_output(
@@ -526,7 +545,13 @@ def _transform(
             raise UsageError(f"{type(error).__name__}: map file") from None
         restored_counts: dict[str, int] = {}
         _fit_restored_output(text, mapping, restored_counts)
-        restored = rehydrate(text, mapping)
+        try:
+            restored = rehydrate(text, mapping)
+        except TokenMismatch as error:
+            raise UsageError(
+                f"{error}: this map belongs to a different redaction; "
+                "nothing was written"
+            ) from None
         counts.update(restored_counts)
         target = Path(args.out)
         with _staged(target, restored.text.encode("utf-8")) as staged:

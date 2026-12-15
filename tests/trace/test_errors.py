@@ -16,6 +16,7 @@ from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import ReceiptEntry, ScanResult, TokenMap
 
 RNG = random.Random(17)
+TAG = "K7QW2M"
 
 
 def secret() -> str:
@@ -27,8 +28,11 @@ def lower_secret() -> str:
 
 
 CASES: list[tuple[Callable[[str], object], str]] = [
-    (lambda v: TokenMap.model_validate({"tokens": {v: "x"}}), "tokens.<key>.[key]"),
-    (lambda v: TokenMap.model_validate({"tokens": {}, v: 1}), "<key>"),
+    (
+        lambda v: TokenMap.model_validate({"tag": TAG, "tokens": {v: "x"}}),
+        "tokens.<key>.[key]",
+    ),
+    (lambda v: TokenMap.model_validate({"tag": TAG, "tokens": {}, v: 1}), "<key>"),
     (
         lambda v: ReceiptEntry.model_validate_json(json.dumps({"counts": {v: 1}})),
         "counts.<key>.[key]",
@@ -60,7 +64,7 @@ def test_str_of_the_error_does_leak_a_key() -> None:
     # and hide_input_in_errors does not hide a location.
     value = lower_secret()
     with pytest.raises(ValidationError) as caught:
-        TokenMap.model_validate({"tokens": {value: "x"}})
+        TokenMap.model_validate({"tag": TAG, "tokens": {value: "x"}})
     assert value in str(caught.value)
 
 

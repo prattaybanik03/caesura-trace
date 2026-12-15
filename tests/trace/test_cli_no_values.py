@@ -129,10 +129,16 @@ def test_transform_diagnostics_and_receipt_exclude_values(
     saved = receipt.read_text()
     valid_map = token_map.read_bytes()
     token_map.write_text(
-        json.dumps({"format": "caesura-trace-map/1", "tokens": {canary: value}})
+        json.dumps(
+            {
+                "format": "caesura-trace-map/2",
+                "tag": "K7QW2M",
+                "tokens": {canary: value},
+            }
+        )
     )
     assert cli.main(rehydrate + common) == 2
-    source.write_text(f"{canary}\n[EMAIL_1]\n{value}", encoding="utf-8")
+    source.write_text(f"{canary}\n[EMAIL_1_K7QW2M]\n{value}", encoding="utf-8")
     assert cli.main([*redact, *common, "--force"]) == 2
 
     def fail(*args: object, **kwargs: object) -> None:
