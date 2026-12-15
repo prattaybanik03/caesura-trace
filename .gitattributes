@@ -1,0 +1,2 @@
+# Keep line endings identical on every platform, so recorded hashes match.
+* text=auto eol=lf

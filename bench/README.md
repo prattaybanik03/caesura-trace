@@ -17,5 +17,16 @@ It checks numeric candidates independently of the scanner. Some commercial
 references pass a checksum by design. Others carry a misleading label and a
 damaged check digit. Both groups have empty entity lists.
 
+After the original cases come five layouts that real documents use, 24 cases
+each: tables (comma, tab, semicolon and pipe, some with headers that name no
+identifier), forms (the label on the line above, the label after the value),
+JSON records (snake_case and camelCase keys), prose (sentences, repeated values,
+an unlabelled number), and pasted text (no-break spaces, hyphen groups,
+`+61 (0)` phones, a number after the value, new date spellings). Thirty more
+negative cases hold order numbers, references, appointment dates, invoices and
+version strings. Some planted values are ones a rule-based scanner is expected
+to miss. The cases were written from document shapes, not from any scanner's
+rules.
+
 Generated numbers can coincide with issued identifiers. The cases exercise
 specific formats and ambiguities. They cannot establish real-world accuracy.

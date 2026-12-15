@@ -24,7 +24,7 @@ class Header(Record):
     note: str = (
         "SYNTHETIC: every value is computed by bench/generate.py; no one's data."
     )
-    schema_id: str = Field(default="caesura-bench-case/1", alias="schema")
+    schema_id: str = Field(default="caesura-bench-case/2", alias="schema")
     seed: int
     generator: str = "bench/generate.py"
 
@@ -35,9 +35,23 @@ class Span(Record):
     end: int
 
 
+Category = Literal[
+    "clinical",
+    "tax",
+    "legal",
+    "retail",
+    "table",
+    "form",
+    "json",
+    "prose",
+    "noisy",
+    "negative",
+]
+
+
 class Case(Record):
     id: str
-    category: Literal["clinical", "tax", "legal", "retail", "negative"]
+    category: Category
     text: str = Field(repr=False)
     entities: tuple[Span, ...]
 
@@ -161,6 +175,225 @@ def negatives(rng: Random) -> Iterator[str]:
             yield f"{label}: {v[:8]}{(int(v[8]) + 1) % 10}{v[9:]}"
 
 
+class Text:
+    """A case's text, built in order, with the span of each planted value."""
+
+    def __init__(self) -> None:
+        self.text = ""
+        self.spans: list[Span] = []
+
+    def add(self, *parts: str) -> "Text":
+        self.text += "".join(parts)
+        return self
+
+    def value(self, kind: str, value: str) -> "Text":
+        end = len(self.text) + len(value)
+        self.spans.append(Span(kind=kind, start=len(self.text), end=end))
+        self.text += value
+        return self
+
+
+# How people label a value in documents, and how systems name it in JSON.
+WORDS = {
+    "AU_TFN": ("TFN", "Tax file number", "Tax File No."),
+    "AU_ABN": ("ABN", "Australian Business Number"),
+    "AU_ACN": ("ACN", "Company ACN"),
+    "AU_MEDICARE": ("Medicare", "Medicare card number"),
+    "AU_NDIS": ("NDIS", "NDIS number"),
+    "AU_PHONE": ("Phone", "Mobile"),
+    "EMAIL": ("Email", "E-mail"),
+    "DOB": ("DOB", "Date of birth"),
+}
+KEYS = {
+    "AU_TFN": ("tfn", "tax_file_number", "clientTfn"),
+    "AU_ABN": ("abn", "business_abn", "supplierAbn"),
+    "AU_ACN": ("acn", "company_acn"),
+    "AU_MEDICARE": ("medicare_no", "medicareNumber"),
+    "AU_NDIS": ("ndis_number", "ndisParticipant"),
+    "AU_PHONE": ("mobile", "phone_number"),
+    "EMAIL": ("email", "contactEmail"),
+    "DOB": ("dob", "dateOfBirth"),
+}
+PAIRS = (
+    ("AU_TFN", "EMAIL"),
+    ("AU_ABN", "AU_PHONE"),
+    ("AU_MEDICARE", "DOB"),
+    ("AU_NDIS", "EMAIL"),
+    ("AU_ACN", "AU_PHONE"),
+    ("AU_TFN", "DOB"),
+)
+NBSP = "\u00a0"
+
+
+def mobile(rng: Random) -> str:
+    return f"0491570{rng.randrange(156, 160)}"
+
+
+def later_date(rng: Random) -> str:
+    """An appointment or invoice date: not a date of birth."""
+    return f"{rng.randint(1, 28)}/{rng.randint(1, 12)}/2025"
+
+
+def birth_date(rng: Random, n: int) -> str:
+    day, year = rng.randint(1, 28), rng.randint(1940, 2000)
+    month = rng.choice(("January", "February", "March", "April", "May", "June"))
+    ordinal = (
+        "th" if 4 <= day <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+    )
+    forms = (
+        f"{day}.{rng.randint(1, 12)}.{year}",
+        f"{day}{ordinal} {month} {year}",
+        f"{month} {day}, {year}",
+        f"{day} {month[:3]}. {year}",
+    )
+    return forms[n % len(forms)]
+
+
+def table(rng: Random, i: int, seen: Counter[str]) -> Text:
+    kinds = PAIRS[i % len(PAIRS)]
+    delimiter = (",", "\t", ";", " | ")[i % 4]
+    generic = i % 5 == 4  # headers that name no identifier
+    names = [
+        ("ID", "Number")[j] if generic else rng.choice(WORDS[k])
+        for j, k in enumerate(kinds)
+    ]
+    out = Text().add(delimiter.join(("Name", *names, "Order ref")))
+    for row in range(3):
+        out.add("\n", rng.choice(("qevix", "zunlo", "xyvri")), str(row), delimiter)
+        for kind in kinds:
+            out.value(kind, field(rng, kind, seen[kind], "row")).add(delimiter)
+            seen[kind] += 1
+        out.add(str(rng.randrange(10**8, 10**9)))
+    return out
+
+
+def form_layout(rng: Random, i: int, seen: Counter[str]) -> Text:
+    out = Text().add(rng.choice(("Client details", "Intake form", "Claim form")))
+    for j, kind in enumerate(PAIRS[i % len(PAIRS)]):
+        label = rng.choice(WORDS[kind])
+        value = field(rng, kind, seen[kind], "form")
+        seen[kind] += 1
+        style = (i + j) % 4
+        if style == 0:
+            out.add("\n\n", label, ":\n").value(kind, value)
+        elif style == 1:
+            out.add("\n\n", label, "\n    ").value(kind, value)
+        elif style == 2:
+            out.add("\n\n", label, " (as shown on the card):\n").value(kind, value)
+        else:
+            out.add("\n\n").value(kind, value).add(" (", label, ")")
+    return out
+
+
+def json_layout(rng: Random, i: int, seen: Counter[str]) -> Text:
+    out = Text().add('{\n  "name": "', rng.choice(("qevix", "wexnu")), '",')
+    for kind in PAIRS[i % len(PAIRS)]:
+        out.add('\n  "', rng.choice(KEYS[kind]), '": "')
+        out.value(kind, field(rng, kind, seen[kind], "json")).add('",')
+        seen[kind] += 1
+    return out.add('\n  "order_ref": "', str(rng.randrange(10**8, 10**9)), '"\n}')
+
+
+def prose(rng: Random, i: int, seen: Counter[str]) -> Text:
+    tfn, abn = number(rng, "AU_TFN"), number(rng, "AU_ABN")
+    spaced = f"{tfn[:3]} {tfn[3:6]} {tfn[6:]}"
+    out = Text()
+    match i % 6:
+        case 0:
+            out.add("Hi, my tax file number is ").value("AU_TFN", tfn)
+            out.add(" and I was born on ").value("DOB", birth_date(rng, i)).add(".")
+        case 1:
+            out.add("Please call me on ").value("AU_PHONE", "0" + mobile(rng)[1:])
+            email = field(rng, "EMAIL", seen["EMAIL"], "prose")
+            seen["EMAIL"] += 1
+            out.add(" or write to ").value("EMAIL", email)
+            out.add(" before the appointment on ", later_date(rng), ".")
+        case 2:
+            out.add("TFN: ").value("AU_TFN", spaced)
+            out.add("\nThanks. To confirm, the number I gave you was ")
+            out.value("AU_TFN", spaced).add(".")
+        case 3:
+            out.add("The ATO needs ").value("AU_TFN", tfn).add(" on the form.")
+        case 4:
+            out.value("AU_TFN", spaced).add(" is the number I gave the agent.")
+        case _:
+            out.add("My business ABN ").value("AU_ABN", abn)
+            out.add(" was registered in ", str(rng.randint(1995, 2020)), ".")
+    return out
+
+
+def noisy(rng: Random, i: int, seen: Counter[str]) -> Text:
+    out = Text().add(rng.choice(("Note", "Pasted from PDF", "Email body")))
+    for item in (i % 8, (i + 4) % 8):
+        tfn, abn, acn = (number(rng, k) for k in ("AU_TFN", "AU_ABN", "AU_ACN"))
+        card, phone_number = number(rng, "AU_MEDICARE"), mobile(rng)
+        out.add("\n")
+        match item:
+            case 0:
+                written = NBSP.join((tfn[:3], tfn[3:6], tfn[6:]))
+                out.add("TFN: ").value("AU_TFN", written)
+            case 1:
+                out.add("ABN: ").value(
+                    "AU_ABN", f"{abn[:2]}-{abn[2:5]}-{abn[5:8]}-{abn[8:]}"
+                )
+                out.add("; ACN ").value("AU_ACN", f"{acn[:3]}-{acn[3:6]}-{acn[6:]}")
+            case 2:
+                local = phone_number[1:]
+                written = f"+61 (0){local[:3]} {local[3:6]} {local[6:]}"
+                out.add("Mobile: ").value("AU_PHONE", written)
+            case 3:
+                out.add("Phone: ").value(
+                    "AU_PHONE", f"04 {phone_number[2:6]} {phone_number[6:]}"
+                )
+            case 4:
+                out.add("TFN: ").value("AU_TFN", f"{tfn[:3]} {tfn[3:6]} {tfn[6:]}")
+                out.add(" 2 dependants")
+            case 5:
+                written = f"{card[:4]} {card[4:9]} {card[9]} {rng.randrange(1, 10)}"
+                out.add("Medicare: ").value("AU_MEDICARE", written)
+            case 6:
+                bsb = field(rng, "AU_BSB", 2, "noisy")  # the hyphenated form
+                out.add("BSB: ").value("AU_BSB", bsb)
+                out.add(
+                    " Account: ",
+                    f"{rng.randrange(10**3):03d} {rng.randrange(10**3):03d}",
+                )
+            case _:
+                out.add("DOB: ").value("DOB", birth_date(rng, i))
+    return out
+
+
+LAYOUTS = (
+    ("table", table),
+    ("form", form_layout),
+    ("json", json_layout),
+    ("prose", prose),
+    ("noisy", noisy),
+)
+
+
+def hard_negatives(rng: Random) -> Iterator[str]:
+    def digits(width: int) -> str:
+        return f"{rng.randrange(10**width):0{width}d}"
+
+    for _ in range(10):
+        yield f"Order ID: {digits(3)} {digits(3)} {digits(3)}"
+    for _ in range(6):
+        yield f"Ref: 0{digits(9)}"
+    for _ in range(4):
+        yield f"Appointment: {later_date(rng)} at 10am"
+    for _ in range(4):
+        yield f"Tracking: {digits(3)}-{digits(3)}-{digits(3)}"
+    for _ in range(4):
+        rows = (
+            f"INV{digits(5)},{rng.randint(10, 999)}.00,{later_date(rng)}"
+            for _ in range(3)
+        )
+        yield "\n".join(("Invoice,Amount,Date", *rows))
+    for _ in range(2):
+        yield f"Version {rng.randint(1, 9)}.{rng.randint(1, 12)}.2024 released"
+
+
 def cases(seed: int) -> Iterator[Case]:
     rng = Random(seed)
     seen: Counter[str] = Counter()
@@ -213,6 +446,21 @@ def cases(seed: int) -> Iterator[Case]:
                 entities=tuple(spans),
             )
     for text in negatives(rng):
+        index += 1
+        yield Case(id=f"case-{index:04d}", category="negative", text=text, entities=())
+    # Layouts and written forms seen in real documents, added after the cases
+    # above so those stay as they were.
+    for i in range(24):
+        for category, layout in LAYOUTS:
+            built = layout(rng, i, seen)
+            index += 1
+            yield Case(
+                id=f"case-{index:04d}",
+                category=category,
+                text=built.text,
+                entities=tuple(built.spans),
+            )
+    for text in hard_negatives(rng):
         index += 1
         yield Case(id=f"case-{index:04d}", category="negative", text=text, entities=())
 
