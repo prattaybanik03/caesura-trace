@@ -116,18 +116,34 @@ def _new_tag() -> str:
     return "".join(secrets.choice(alphabet) for _ in range(6))
 
 
+_INPUT_HELP = "input text file, or - to read standard input"
+
+
 def _add_receipt_options(command: argparse.ArgumentParser) -> None:
     receipt = command.add_mutually_exclusive_group()
-    receipt.add_argument("--receipt", action="append", default=[], metavar="PATH")
     receipt.add_argument(
-        "--no-receipt", dest="receipt", action="store_const", const=None
+        "--receipt",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="add a record of the run to this file (default: caesura_audit.jsonl here)",
+    )
+    receipt.add_argument(
+        "--no-receipt",
+        dest="receipt",
+        action="store_const",
+        const=None,
+        help="do not record the run",
     )
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = LocalParser(
         prog="caesura-trace",
-        description="Find identifiers in text files and verify local receipts.",
+        description=(
+            "Find Australian identifiers in text files, replace them with "
+            "reversible tokens and verify local receipts."
+        ),
         epilog=LOCAL_FILES,
         allow_abbrev=False,
     )
@@ -136,9 +152,10 @@ def build_parser() -> argparse.ArgumentParser:
     scan_parser = commands.add_parser(
         "scan",
         allow_abbrev=False,
+        help="report where identifiers are, by kind, without their values",
         description=f"{LOCAL_FILES} Use one writer per receipt file.",
     )
-    scan_parser.add_argument("path", metavar="PATH|-")
+    scan_parser.add_argument("path", metavar="PATH|-", help=_INPUT_HELP)
     demo_parser = commands.add_parser(
         "demo",
         allow_abbrev=False,
@@ -155,15 +172,46 @@ def build_parser() -> argparse.ArgumentParser:
         help="save to a new file, which may remain after a failure",
     )
     for command in (scan_parser, demo_parser):
-        command.add_argument("--format", choices=("json", "text"), default="text")
+        command.add_argument(
+            "--format",
+            choices=("json", "text"),
+            default="text",
+            help="output format (default text)",
+        )
         _add_receipt_options(command)
     for name in ("redact", "rehydrate"):
+        redacting = name == "redact"
         transform = commands.add_parser(
-            name, allow_abbrev=False, description=LOCAL_FILES
+            name,
+            allow_abbrev=False,
+            help=(
+                "replace identifiers with tokens and save the originals in a map"
+                if redacting
+                else "put the original values back, using the map from redact"
+            ),
+            description=LOCAL_FILES,
         )
-        transform.add_argument("path", metavar="PATH|-")
-        transform.add_argument("--out", required=True, action="append", metavar="PATH")
-        transform.add_argument("--map", required=True, action="append", metavar="PATH")
+        transform.add_argument("path", metavar="PATH|-", help=_INPUT_HELP)
+        transform.add_argument(
+            "--out",
+            required=True,
+            action="append",
+            metavar="PATH",
+            help="file for the redacted text"
+            if redacting
+            else "file for the restored text",
+        )
+        transform.add_argument(
+            "--map",
+            required=True,
+            action="append",
+            metavar="PATH",
+            help=(
+                "new map file; it holds the original values"
+                if redacting
+                else "the map file that redact wrote for this text"
+            ),
+        )
         if name == "redact":
             transform.add_argument(
                 "--force", action="store_true", help="replace the map"
@@ -171,9 +219,12 @@ def build_parser() -> argparse.ArgumentParser:
         _add_receipt_options(transform)
     commands.add_parser("bench", help="score the synthetic benchmark")
     verify_parser = commands.add_parser(
-        "verify-receipt", allow_abbrev=False, description=LOCAL_FILES
+        "verify-receipt",
+        allow_abbrev=False,
+        help="check a receipt file's hash chain",
+        description=LOCAL_FILES,
     )
-    verify_parser.add_argument("path", metavar="PATH")
+    verify_parser.add_argument("path", metavar="PATH", help="the receipt file")
     return parser
 
 

@@ -42,13 +42,37 @@ class Parser(argparse.ArgumentParser):
 
 
 def add_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--data", action="append", required=True, metavar="PATH")
-    parser.add_argument("--out", action="append", required=True, metavar="PATH")
     parser.add_argument(
-        "--baseline", choices=("naive", "presidio", "all"), default="naive"
+        "--data",
+        action="append",
+        required=True,
+        metavar="PATH",
+        help="the labelled synthetic cases (JSON Lines)",
     )
-    parser.add_argument("--repeat", default=_DEFAULT_REPEAT, type=int)
-    parser.add_argument("--allow-dirty", action="store_true")
+    parser.add_argument(
+        "--out",
+        action="append",
+        required=True,
+        metavar="PATH",
+        help="file for the result (JSON)",
+    )
+    parser.add_argument(
+        "--baseline",
+        choices=("naive", "presidio", "all"),
+        default="naive",
+        help="systems to compare with (default naive)",
+    )
+    parser.add_argument(
+        "--repeat",
+        default=_DEFAULT_REPEAT,
+        type=int,
+        help=f"timed passes over the cases (default {_DEFAULT_REPEAT})",
+    )
+    parser.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="run with uncommitted changes, and record that in the result",
+    )
 
 
 def _options(args: argparse.Namespace) -> Options:

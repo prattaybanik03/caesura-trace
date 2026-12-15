@@ -296,3 +296,21 @@ def test_bench_refuses_network_paths_before_git(
     monkeypatch.setattr("caesura_trace.benchmark.cli._provenance", forbid_io)
     assert main(["bench", role, bad, "--data", "input", "--out", "output"]) == 2
     assert "network and device paths are refused" in capsys.readouterr().err
+
+
+COMMAND_NAMES = ("scan", "demo", "redact", "rehydrate", "bench", "verify-receipt")
+
+
+def test_help_describes_every_command_and_argument(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["--help"]) == 0
+    top = capsys.readouterr().out
+    for name in COMMAND_NAMES:
+        assert re.search(rf"^    {re.escape(name)}\s+\w", top, re.MULTILINE), name
+    for name in COMMAND_NAMES:
+        assert main([name, "--help"]) == 0
+        text = capsys.readouterr().out
+        # An argument printed alone on its line, at the first indent, has no help.
+        bare = re.findall(r"^  [^ ]+(?: [A-Z|-]+)?$", text, re.MULTILINE)
+        assert bare == [], name
