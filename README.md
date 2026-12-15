@@ -48,6 +48,40 @@ the file being emptied, or the whole chain being rewritten with new hashes:
 each of these still verifies as intact. To catch them, keep a copy of the last
 entry's hash where the receipt's writer cannot change it, and compare.
 
+## What it finds and what it misses
+
+It looks for Australian tax file numbers (TFN), ABNs, ACNs, Medicare card
+numbers (with or without the reference number), IHIs, DVA file numbers, BSBs,
+NDIS numbers, Australian phone numbers, email addresses and dates of birth. It
+does not look for names, street addresses, passport numbers or anything else.
+
+How it decides:
+
+- A TFN, ABN, ACN, Medicare number or IHI must pass its checksum. Written in
+  groups, with spaces, no-break spaces or hyphens, it is found without a label.
+  Written as one run of digits, a TFN, ABN, ACN or Medicare number also needs a
+  label.
+- A DVA file number, BSB, NDIS number or date of birth always needs a label.
+  Phone numbers and email addresses need none.
+- A label counts shortly before the value on the same line, at the end of the
+  line directly above a value that starts its line, or at the head of the
+  value's column in a table. Labels inside keys such as `tax_file_number` or
+  `client_tfn` count.
+- Once a value is found, every other copy of it in the text is found too.
+
+What it misses or gets wrong:
+
+- A label written after the value, as in "(TFN)", two or more lines above it,
+  or followed by other words on the line above.
+- A table column whose header names no identifier, such as "ID".
+- A camelCase key such as `clientTfn`.
+- A TFN, ABN, ACN or Medicare number written as one run of digits in a sentence
+  with no label.
+- Some grouped numbers that are not identifiers, such as order numbers, pass a
+  checksum and are masked as a TFN or ACN. A ten-digit number that starts with
+  a zero can be masked as a phone number, and a number beside a BSB label, such
+  as an account number, as a BSB.
+
 ## Benchmark
 
 The comparison uses labelled spans in synthetic text: fielded records, tables,
