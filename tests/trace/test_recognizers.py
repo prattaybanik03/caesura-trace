@@ -128,8 +128,9 @@ def expected_end(kind: str, value: str, before: str, after: str) -> int | None:
     """The written boundary rule, restated as an oracle for one planted value."""
     end = len(value)
     if kind == "AU_MEDICARE":  # the IRN is optional
-        continued = " " in value and re.match(r" [0-9]+(?![^\W_])", after)
-        if value[-2] in "/-" and (after[:1].isalnum() or continued):
+        if " " in value and value[-2] == " " and re.match(r" [0-9](?![^\W_])", after):
+            end, after = end + 2, after[2:]  # the IRN, written after a space
+        elif value[-2] in "/-" and after[:1].isalnum():
             end, after = end - 2, value[-2:] + after  # an IRN it cannot take is dropped
         elif len(value) == 10 and after[:1].isdigit() and not after[1:2].isalnum():
             end, after = end + 1, after[1:]  # the written 11-digit form
@@ -146,7 +147,12 @@ def expected_end(kind: str, value: str, before: str, after: str) -> int | None:
         return None
     if grouped and value[0].isdigit() and re.search(rf"[0-9][{own}]$", before):
         return None
-    if grouped and re.match(rf"[{own}][0-9]+(?![^\W_])", after):
+    last = len(re.split(r"[ -]", value)[-1])  # the size another group would have
+    if (
+        grouped
+        and kind != "AU_MEDICARE"
+        and re.match(rf"[{own}][0-9]{{{last}}}(?![^\W_])", after)
+    ):
         return None
     if kind == "EMAIL" and after[:1] == "-":
         return None
@@ -155,7 +161,11 @@ def expected_end(kind: str, value: str, before: str, after: str) -> int | None:
 
 @pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("before", ["a", "7", "7 ", "7-", "+", "(", "x ", "\u0663 "])
-@pytest.mark.parametrize("after", ["a", "7", " 7", "-7", " 7am", ";", " x", " 7_"])
+@pytest.mark.parametrize(
+    "after",
+    ["a", "7", " 7", "-7", " 7am", ";", " x", " 7_", " 777", "-777", " 7777", " 77/7"],
+    ids=lambda after: "then-" + re.sub("[0-9]", "d", after).replace(" ", "_"),
+)
 def test_boundary_matrix(kind: str, before: str, after: str) -> None:
     for label, value in written_forms(7)[kind]:
         start = len(label) + len(before)
@@ -163,7 +173,9 @@ def test_boundary_matrix(kind: str, before: str, after: str) -> None:
         found = spans(f"{label}{before}{value}{after}", kind)
         if end is not None:
             assert found == [(start, start + end)]
-        elif kind == "EMAIL":  # touching address characters make a longer address
+        elif kind == "EMAIL" or (kind == "AU_BSB" and after[1:] == "777"):
+            # Touching address characters make a longer address, and a BSB's last
+            # group and the next group can be another written BSB.
             assert (start, start + len(value)) not in found
         else:
             assert found == []
@@ -220,7 +232,10 @@ def test_invalid_tfn_and_calendar_date() -> None:
     [
         ("", "0", False),
         ("0", "", False),
-        ("", " 0", False),
+        ("", " 0", True),
+        ("", " 00/00", True),
+        ("", " 000", False),
+        ("", " 0000", True),
         ("0 ", "", False),
         ("0-", "", True),
         ("+", "", False),
@@ -236,6 +251,29 @@ def test_invalid_tfn_and_calendar_date() -> None:
 def test_numeric_boundaries(before: str, after: str, found: bool) -> None:
     value = grouped(make_tfn(random.Random(7)), 3, 3, 3)
     assert bool(spans(f"TFN: {before}{value}{after}", "AU_TFN")) is found
+
+
+@pytest.mark.parametrize(
+    "after",
+    [" 2 dependants", " 12/3/2024", " 2000", " 10 am"],
+    ids=["count", "date", "postcode", "time"],
+)
+def test_a_separate_number_does_not_hide_a_grouped_value(after: str) -> None:
+    for kind in ("AU_TFN", "AU_ABN", "AU_ACN", "AU_MEDICARE", "AU_NDIS", "AU_PHONE"):
+        label, value = next(
+            (label, value) for label, value in written_forms(7)[kind] if " " in value
+        )
+        start = len(label)
+        found = spans(f"{label}{value}{after}", kind)
+        assert [s for s, _ in found] == [start], kind
+        assert found[0][1] >= start + len(value), kind
+
+
+def test_medicare_reference_number_after_a_space() -> None:
+    value = grouped(make_medicare(random.Random(7)), 4, 5, 1)
+    assert spans(f"{value} 1", "AU_MEDICARE") == [(0, len(value) + 2)]
+    assert spans(f"{value} 12", "AU_MEDICARE") == [(0, len(value))]
+    assert spans(f"{value} 1 2", "AU_MEDICARE") == [(0, len(value) + 2)]
 
 
 @pytest.mark.parametrize("kind", ["AU_DVA", "AU_BSB", "AU_NDIS", "DOB"])

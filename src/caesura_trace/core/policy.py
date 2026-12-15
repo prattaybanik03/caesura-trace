@@ -47,38 +47,42 @@ _DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _G3 = r"[0-9]{3}"
 
 
-def _numeric(compact: str, *grouped: str, sep: str = " ") -> str:
+def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
     """Compact digits, or a grouped form that does not continue a longer number.
 
-    Each grouped form uses one separator. It is not taken after a digit and that
-    separator, nor before that separator and another standalone run of digits.
+    Each grouped form comes with its separator and the size of its last group.
+    It is not taken after a digit and that separator, nor before that separator
+    and another standalone group of that size. A separate number of any other
+    size, such as a count or a date, does not hide the value before it.
     """
-    alternatives = [
-        rf"(?!(?<=[0-9]{s})[0-9])(?:{form})(?!{s}[0-9]+(?![^\W_]))"
-        for form, s in zip(grouped, sep, strict=True)
-    ]
+    alternatives = []
+    for form, sep, size in grouped:
+        after = "" if size is None else rf"(?!{sep}[0-9]{{{size}}}(?![^\W_]))"
+        alternatives.append(rf"(?!(?<=[0-9]{sep})[0-9])(?:{form}){after}")
     return "|".join((compact, *alternatives))
 
 
 _FORMS = {
     "AU_TFN": _numeric(
-        r"[0-9]{9}", f"{_G3} {_G3} {_G3}", f"{_G3}-{_G3}-{_G3}", sep=" -"
+        r"[0-9]{9}", (f"{_G3} {_G3} {_G3}", " ", 3), (f"{_G3}-{_G3}-{_G3}", "-", 3)
     ),
-    "AU_ABN": _numeric(r"[0-9]{11}", r"[0-9]{2}(?: [0-9]{3}){3}"),
-    "AU_ACN": _numeric(r"[0-9]{9}", f"{_G3} {_G3} {_G3}"),
+    "AU_ABN": _numeric(r"[0-9]{11}", (r"[0-9]{2}(?: [0-9]{3}){3}", " ", 3)),
+    "AU_ACN": _numeric(r"[0-9]{9}", (f"{_G3} {_G3} {_G3}", " ", 3)),
+    # A lone digit after a grouped card is its reference number.
     "AU_MEDICARE": _numeric(
-        r"[0-9]{10}(?:[/-]?[0-9])?", r"[0-9]{4} [0-9]{5} [0-9](?:[/-][0-9])?"
+        r"[0-9]{10}(?:[/-]?[0-9])?",
+        (r"[0-9]{4} [0-9]{5} [0-9](?:[ /-][0-9](?![^\W_]))?", " ", None),
     ),
-    "AU_IHI": _numeric(r"[0-9]{16}", r"[0-9]{4}(?: [0-9]{4}){3}"),
+    "AU_IHI": _numeric(r"[0-9]{16}", (r"[0-9]{4}(?: [0-9]{4}){3}", " ", 4)),
     "AU_DVA": (
         r"[NVQSWT](?:[A-Z][0-9]{6}|[A-Z]{2}[0-9]{5}|[A-Z]{3}[0-9]{4}| [0-9]{6})[A-Z]?"
     ),
-    "AU_BSB": _numeric(r"[0-9]{6}", f"{_G3} {_G3}", f"{_G3}-{_G3}", sep=" -"),
-    "AU_NDIS": _numeric(r"[0-9]{9}", f"{_G3} {_G3} {_G3}"),
+    "AU_BSB": _numeric(r"[0-9]{6}", (f"{_G3} {_G3}", " ", 3), (f"{_G3}-{_G3}", "-", 3)),
+    "AU_NDIS": _numeric(r"[0-9]{9}", (f"{_G3} {_G3} {_G3}", " ", 3)),
     "AU_PHONE": _numeric(
         r"(?:0|\+61)4[0-9]{8}|(?:\(0[2378]\)|0[2378]|\+61[2378])[0-9]{8}",
-        rf"0{_MOBILE}|\+61 ?{_MOBILE}|"
-        rf"(?:\(0[2378]\)|0[2378]|\+61 ?[2378]) ?{_LANDLINE}",
+        (rf"0{_MOBILE}|\+61 ?{_MOBILE}", " ", 3),
+        (rf"(?:\(0[2378]\)|0[2378]|\+61 ?[2378]) ?{_LANDLINE}", " ", 4),
     ),
     "EMAIL": (
         rf"(?<![{_LOCAL_CHARS}.])"
