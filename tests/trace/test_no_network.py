@@ -7,9 +7,6 @@ name, call C, a log handler that connects) are refused, and so are calls
 that run code from a string, load a module by name or start a program.
 Then each command runs in a fresh, isolated process under an audit hook,
 which records every socket event and every program start in that process.
-
-The private kit holds the minimum of each list here: narrowing one is the
-owner's decision.
 """
 
 from __future__ import annotations
