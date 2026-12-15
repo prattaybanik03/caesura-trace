@@ -145,7 +145,8 @@ def expected_end(kind: str, value: str, before: str, after: str) -> int | None:
         return None
     if kind == "EMAIL" and before[-1:] in "+-":  # address characters
         return None
-    if grouped and value[0].isdigit() and re.search(rf"[0-9][{own}]$", before):
+    # A digit and a space or hyphen join a grouped value to the number before.
+    if grouped and value[0].isdigit() and re.search(r"[0-9][ -]$", before):
         return None
     last = len(re.split(r"[ -]", value)[-1])  # the size another group would have
     if (
@@ -238,7 +239,7 @@ def test_invalid_tfn_and_calendar_date() -> None:
         ("", " 000", False),
         ("", " 0000", True),
         ("0 ", "", False),
-        ("0-", "", True),
+        ("0-", "", False),
         ("+", "", False),
         ("\u00e9", "", False),
         ("", "\u0663", False),

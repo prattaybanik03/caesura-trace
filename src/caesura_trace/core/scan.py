@@ -30,11 +30,14 @@ def resolve_overlaps(
     if text is not None and labels is None:
         labels = LabelIndex(text)
 
-    def rank(finding: Finding) -> tuple[int, float, int, int, int]:
+    # A kind whose own label is in reach comes first, then the stronger basis:
+    # an NDIS number beside its label stays NDIS though it passes a checksum.
+    def rank(finding: Finding) -> tuple[bool, int, float, int, int, int]:
         distance = (
             None if labels is None else labels.distance(finding.kind, finding.start)
         )
         return (
+            distance is None,
             _BASIS_ORDER[finding.basis],
             inf if distance is None else distance,
             finding.start - finding.end,

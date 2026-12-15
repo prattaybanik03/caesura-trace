@@ -63,14 +63,15 @@ def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
     """Compact digits, or a grouped form that does not continue a longer number.
 
     Each grouped form comes with its separator and the size of its last group.
-    It is not taken after a digit and that separator, nor before that separator
-    and another standalone group of that size. A separate number of any other
-    size, such as a count or a date, does not hide the value before it.
+    It is not taken after a digit and a space or hyphen, which join it to the
+    number before, nor before its separator and another standalone group of
+    that size. A separate number of any other size, such as a count or a date,
+    does not hide the value before it.
     """
     alternatives = []
     for form, sep, size in grouped:
         after = "" if size is None else rf"(?!{sep}[0-9]{{{size}}}(?![^\W_]))"
-        alternatives.append(rf"(?!(?<=[0-9]{sep})[0-9])(?:{form}){after}")
+        alternatives.append(rf"(?!(?<=[0-9][ -])[0-9])(?:{form}){after}")
     return "|".join((compact, *alternatives))
 
 
