@@ -465,6 +465,14 @@ def cases(seed: int) -> Iterator[Case]:
         yield Case(id=f"case-{index:04d}", category="negative", text=text, entities=())
 
 
+def json_line(case: Case) -> str:
+    """One case as a JSON line. A tab is written \\u0009, not \\t, so no escape
+    letter runs into the digits of a table cell after it."""
+    if "\\" in case.text:
+        raise ValueError("a case text holds a backslash")
+    return case.model_dump_json().replace("\\t", "\\u0009")
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message: str) -> Never:
         self.exit(2, "Expected --seed INTEGER --out FILE\n")
@@ -476,7 +484,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     args = Options.model_validate(vars(parser.parse_args()))
     lines = [Header(seed=args.seed).model_dump_json(by_alias=True)]
-    lines.extend(case.model_dump_json() for case in cases(args.seed))
+    lines.extend(json_line(case) for case in cases(args.seed))
     try:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_bytes(("\n".join(lines) + "\n").encode())

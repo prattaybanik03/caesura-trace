@@ -32,7 +32,7 @@ class Span(Frozen):
 
 class BenchHeader(Frozen):
     model_config = ConfigDict(strict=True)
-    schema_id: Literal["caesura-bench-case/1"] = Field(alias="schema")
+    schema_id: Literal["caesura-bench-case/2"] = Field(alias="schema")
     synthetic: Literal[True]
     seed: int
     note: str = Field(repr=False)
@@ -42,7 +42,18 @@ class BenchHeader(Frozen):
 class BenchCase(Frozen):
     model_config = ConfigDict(strict=True)
     id: str = Field(min_length=1, repr=False)
-    category: Literal["clinical", "tax", "legal", "retail", "negative"]
+    category: Literal[
+        "clinical",
+        "tax",
+        "legal",
+        "retail",
+        "table",
+        "form",
+        "json",
+        "prose",
+        "noisy",
+        "negative",
+    ]
     text: str = Field(repr=False)
     entities: tuple[Span, ...]
 

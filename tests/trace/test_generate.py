@@ -109,6 +109,7 @@ def check_cases(lines: list[bytes]) -> None:
     later: dict[str, Counter[str]] = defaultdict(Counter)
     for i, line in enumerate(lines[1:], 1):
         case = Case.model_validate_json(line)
+        assert rb"\t" not in line  # tabs are written \u0009
         assert case.id == f"case-{i:04d}"
         counts[case.category] += 1
         assert bool(case.entities) == (case.category != "negative")

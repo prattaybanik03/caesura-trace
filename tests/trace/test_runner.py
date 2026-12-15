@@ -37,9 +37,9 @@ def test_real_dataset_and_deterministic_rerun(
         exclude={"generated_at"}
     )
     assert (first.dataset.cases, first.dataset.negatives, first.dataset.spans) == (
-        232,
-        40,
-        528,
+        382,
+        70,
+        858,
     )
     assert first.commit == COMMIT
     assert first.command.startswith("caesura-trace bench")
