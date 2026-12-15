@@ -1,17 +1,17 @@
 {
   "command": "caesura-trace bench --data bench/data/cases.jsonl --out bench/results/latest.json --baseline all --repeat 3",
-  "commit": "dcbfbcb96a61a7869ec4c95bc6cd52e282ecefaa",
+  "commit": "8561dfa98a024eeff017d8162e60d2f096604302",
   "dirty": false,
-  "generated_at": "2026-12-14T22:07:43.890545Z",
-  "policy_version": "trace-0.1+AU-1+COMMON-1",
+  "generated_at": "2026-12-15T22:01:43.836664Z",
+  "policy_version": "trace-0.2+AU-2+COMMON-2",
   "repeat": 3,
   "dataset": {
     "path": "bench/data/cases.jsonl",
-    "sha256": "a5f9e55f972139813c63415c153c1bf83fe481f4c6af2844b1462aec6c515d7e",
+    "sha256": "43a518d52ea073df1c0d810beadbb9b9f88053a3a55adf0f1b0812950f15a895",
     "seed": 1,
-    "cases": 232,
-    "negatives": 40,
-    "spans": 528
+    "cases": 382,
+    "negatives": 70,
+    "spans": 858
   },
   "environment": {
     "python": "3.14.3",
@@ -19,7 +19,9 @@
     "presidio": "2.2.366",
     "spacy": "3.8.21",
     "model": "en_core_web_lg 3.8.0",
-    "presidio_recognizers": "AuAbnRecognizer, AuAcnRecognizer, AuMedicareRecognizer, AuTfnRecognizer"
+    "presidio_email_suffixes": "tldextract bundled snapshot, no fetch",
+    "presidio_phone_regions": "AU",
+    "presidio_recognizers": "AuAbnRecognizer, AuAcnRecognizer, AuMedicareRecognizer, AuTfnRecognizer, EmailRecognizer, PhoneRecognizer, SpacyRecognizer"
   },
   "systems": {
     "presidio": {
@@ -27,48 +29,66 @@
         "AU_ABN",
         "AU_ACN",
         "AU_MEDICARE",
-        "AU_TFN"
+        "AU_PHONE",
+        "AU_TFN",
+        "EMAIL"
       ],
-      "precision": 0.7218045112781954,
-      "recall": 0.8,
-      "f1": 0.758893280632411,
-      "false_positive_rate": 0.25,
+      "precision": 0.839527027027027,
+      "recall": 0.8780918727915195,
+      "f1": 0.8583765112262521,
+      "false_positive_rate": 0.2,
       "latency_ms": {
-        "p50": 7.7727,
-        "p95": 9.6492
+        "p50": 8.0731,
+        "p95": 12.3216
       },
       "per_kind": {
         "AU_ABN": {
-          "precision": 0.9230769230769231,
+          "precision": 0.9473684210526315,
+          "recall": 0.9230769230769231,
+          "f1": 0.935064935064935,
+          "true_positives": 72,
+          "false_positives": 4,
+          "false_negatives": 6
+        },
+        "AU_ACN": {
+          "precision": 0.5789473684210527,
+          "recall": 0.88,
+          "f1": 0.6984126984126984,
+          "true_positives": 44,
+          "false_positives": 32,
+          "false_negatives": 6
+        },
+        "AU_MEDICARE": {
+          "precision": 0.3181818181818182,
+          "recall": 0.28,
+          "f1": 0.2978723404255319,
+          "true_positives": 14,
+          "false_positives": 30,
+          "false_negatives": 36
+        },
+        "AU_PHONE": {
+          "precision": 0.9696969696969697,
           "recall": 1.0,
-          "f1": 0.96,
-          "true_positives": 48,
+          "f1": 0.9846153846153847,
+          "true_positives": 128,
           "false_positives": 4,
           "false_negatives": 0
         },
-        "AU_ACN": {
-          "precision": 0.75,
-          "recall": 1.0,
-          "f1": 0.8571428571428571,
-          "true_positives": 24,
-          "false_positives": 8,
-          "false_negatives": 0
-        },
-        "AU_MEDICARE": {
-          "precision": 0.4,
-          "recall": 0.3333333333333333,
-          "f1": 0.36363636363636365,
-          "true_positives": 8,
-          "false_positives": 12,
-          "false_negatives": 16
-        },
         "AU_TFN": {
-          "precision": 0.5517241379310345,
-          "recall": 0.6666666666666666,
-          "f1": 0.6037735849056604,
-          "true_positives": 16,
-          "false_positives": 13,
-          "false_negatives": 8
+          "precision": 0.75,
+          "recall": 0.78125,
+          "f1": 0.7653061224489796,
+          "true_positives": 75,
+          "false_positives": 25,
+          "false_negatives": 21
+        },
+        "EMAIL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "true_positives": 164,
+          "false_positives": 0,
+          "false_negatives": 0
         }
       },
       "ignored_entity_types": [
@@ -77,7 +97,6 @@
         "CRYPTO",
         "DATE_TIME",
         "EMAIL",
-        "EMAIL_ADDRESS",
         "IBAN_CODE",
         "ID",
         "IP_ADDRESS",
@@ -87,7 +106,6 @@
         "NRP",
         "ORGANIZATION",
         "PERSON",
-        "PHONE_NUMBER",
         "UK_NHS",
         "URL",
         "US_BANK_NUMBER",
@@ -112,45 +130,45 @@
         "DOB",
         "EMAIL"
       ],
-      "precision": 0.5426515930113053,
-      "recall": 1.0,
-      "f1": 0.703530979347102,
-      "false_positive_rate": 1.0,
+      "precision": 0.3978599221789883,
+      "recall": 0.9533799533799534,
+      "f1": 0.5614275909402883,
+      "false_positive_rate": 0.9714285714285714,
       "latency_ms": {
-        "p50": 0.0312,
-        "p95": 0.0493
+        "p50": 0.0321,
+        "p95": 0.0826
       },
       "per_kind": {
         "AU_ABN": {
-          "precision": 0.5647058823529412,
-          "recall": 1.0,
-          "f1": 0.7218045112781954,
-          "true_positives": 48,
-          "false_positives": 37,
-          "false_negatives": 0
+          "precision": 0.5853658536585366,
+          "recall": 0.9230769230769231,
+          "f1": 0.7164179104477612,
+          "true_positives": 72,
+          "false_positives": 51,
+          "false_negatives": 6
         },
         "AU_ACN": {
-          "precision": 0.23300970873786409,
-          "recall": 1.0,
-          "f1": 0.3779527559055118,
-          "true_positives": 24,
-          "false_positives": 79,
-          "false_negatives": 0
+          "precision": 0.13664596273291926,
+          "recall": 0.88,
+          "f1": 0.23655913978494625,
+          "true_positives": 44,
+          "false_positives": 278,
+          "false_negatives": 6
         },
         "AU_BSB": {
-          "precision": 0.38095238095238093,
+          "precision": 0.21428571428571427,
           "recall": 1.0,
-          "f1": 0.5517241379310345,
-          "true_positives": 48,
-          "false_positives": 78,
+          "f1": 0.35294117647058826,
+          "true_positives": 54,
+          "false_positives": 198,
           "false_negatives": 0
         },
         "AU_DVA": {
-          "precision": 1.0,
+          "precision": 0.6666666666666666,
           "recall": 1.0,
-          "f1": 1.0,
+          "f1": 0.8,
           "true_positives": 24,
-          "false_positives": 0,
+          "false_positives": 12,
           "false_negatives": 0
         },
         "AU_IHI": {
@@ -162,50 +180,50 @@
           "false_negatives": 0
         },
         "AU_MEDICARE": {
-          "precision": 0.2376237623762376,
-          "recall": 1.0,
-          "f1": 0.384,
-          "true_positives": 24,
-          "false_positives": 77,
-          "false_negatives": 0
+          "precision": 0.2634730538922156,
+          "recall": 0.88,
+          "f1": 0.4055299539170507,
+          "true_positives": 44,
+          "false_positives": 123,
+          "false_negatives": 6
         },
         "AU_NDIS": {
-          "precision": 0.1553398058252427,
+          "precision": 0.11180124223602485,
           "recall": 1.0,
-          "f1": 0.2689075630252101,
-          "true_positives": 16,
-          "false_positives": 87,
+          "f1": 0.2011173184357542,
+          "true_positives": 36,
+          "false_positives": 286,
           "false_negatives": 0
         },
         "AU_PHONE": {
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 72,
-          "false_positives": 0,
-          "false_negatives": 0
+          "precision": 0.991869918699187,
+          "recall": 0.953125,
+          "f1": 0.9721115537848606,
+          "true_positives": 122,
+          "false_positives": 1,
+          "false_negatives": 6
         },
         "AU_TFN": {
-          "precision": 0.21621621621621623,
-          "recall": 1.0,
-          "f1": 0.35555555555555557,
-          "true_positives": 24,
-          "false_positives": 87,
-          "false_negatives": 0
+          "precision": 0.25069637883008355,
+          "recall": 0.9375,
+          "f1": 0.3956043956043956,
+          "true_positives": 90,
+          "false_positives": 269,
+          "false_negatives": 6
         },
         "DOB": {
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 96,
-          "false_positives": 0,
-          "false_negatives": 0
+          "precision": 0.8717948717948718,
+          "recall": 0.9315068493150684,
+          "f1": 0.9006622516556292,
+          "true_positives": 136,
+          "false_positives": 20,
+          "false_negatives": 10
         },
         "EMAIL": {
           "precision": 1.0,
           "recall": 1.0,
           "f1": 1.0,
-          "true_positives": 120,
+          "true_positives": 164,
           "false_positives": 0,
           "false_negatives": 0
         }
@@ -226,46 +244,46 @@
         "EMAIL",
         "DOB"
       ],
-      "precision": 0.9962121212121212,
-      "recall": 0.9962121212121212,
-      "f1": 0.9962121212121212,
-      "false_positive_rate": 0.0,
+      "precision": 0.9845605700712589,
+      "recall": 0.9662004662004662,
+      "f1": 0.9752941176470589,
+      "false_positive_rate": 0.07142857142857142,
       "latency_ms": {
-        "p50": 0.1003,
-        "p95": 0.1459
+        "p50": 0.1607,
+        "p95": 0.3836
       },
       "per_kind": {
         "AU_TFN": {
-          "precision": 0.9230769230769231,
-          "recall": 1.0,
-          "f1": 0.96,
-          "true_positives": 24,
-          "false_positives": 2,
-          "false_negatives": 0
+          "precision": 0.967741935483871,
+          "recall": 0.9375,
+          "f1": 0.9523809523809523,
+          "true_positives": 90,
+          "false_positives": 3,
+          "false_negatives": 6
         },
         "AU_ABN": {
           "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 48,
+          "recall": 0.9743589743589743,
+          "f1": 0.987012987012987,
+          "true_positives": 76,
           "false_positives": 0,
-          "false_negatives": 0
+          "false_negatives": 2
         },
         "AU_ACN": {
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 24,
-          "false_positives": 0,
-          "false_negatives": 0
+          "precision": 0.9387755102040817,
+          "recall": 0.92,
+          "f1": 0.9292929292929293,
+          "true_positives": 46,
+          "false_positives": 3,
+          "false_negatives": 4
         },
         "AU_MEDICARE": {
           "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 24,
+          "recall": 0.94,
+          "f1": 0.9690721649484536,
+          "true_positives": 47,
           "false_positives": 0,
-          "false_negatives": 0
+          "false_negatives": 3
         },
         "AU_IHI": {
           "precision": 1.0,
@@ -284,44 +302,44 @@
           "false_negatives": 0
         },
         "AU_BSB": {
-          "precision": 1.0,
+          "precision": 0.9,
           "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 48,
-          "false_positives": 0,
+          "f1": 0.9473684210526315,
+          "true_positives": 54,
+          "false_positives": 6,
           "false_negatives": 0
         },
         "AU_NDIS": {
           "precision": 1.0,
-          "recall": 0.875,
-          "f1": 0.9333333333333333,
-          "true_positives": 14,
+          "recall": 0.8333333333333334,
+          "f1": 0.9090909090909091,
+          "true_positives": 30,
           "false_positives": 0,
-          "false_negatives": 2
+          "false_negatives": 6
         },
         "AU_PHONE": {
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 72,
-          "false_positives": 0,
-          "false_negatives": 0
+          "precision": 0.9921875,
+          "recall": 0.9921875,
+          "f1": 0.9921875,
+          "true_positives": 127,
+          "false_positives": 1,
+          "false_negatives": 1
         },
         "EMAIL": {
           "precision": 1.0,
           "recall": 1.0,
           "f1": 1.0,
-          "true_positives": 120,
+          "true_positives": 164,
           "false_positives": 0,
           "false_negatives": 0
         },
         "DOB": {
           "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "true_positives": 96,
+          "recall": 0.952054794520548,
+          "f1": 0.9754385964912281,
+          "true_positives": 139,
           "false_positives": 0,
-          "false_negatives": 0
+          "false_negatives": 7
         }
       },
       "ignored_entity_types": []
