@@ -3,4 +3,4 @@ date orders."""
 
 from caesura_trace.core.packs import Pack
 
-COMMON = Pack(name="COMMON", version=1, prefixed=False, kinds=("EMAIL", "DOB"))
+COMMON = Pack(name="COMMON", version=2, prefixed=False, kinds=("EMAIL", "DOB"))
