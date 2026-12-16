@@ -169,6 +169,17 @@ def test_not_found_before_a_space_and_a_plain_number(after: str) -> None:
     assert found(f"Licence number: {number(22)} {plain[after]}") == []
 
 
+@pytest.mark.parametrize("joiner", ["/", ".", ":"], ids=["slash", "dot", "colon"])
+@pytest.mark.parametrize("shape", ["eight-digits", "spaced-three-three-four"])
+def test_not_masked_in_part_where_a_date_or_time_goes_on(
+    shape: str, joiner: str
+) -> None:
+    # The digits after the joiner would be left in clear beside the mask.
+    value = number(23, shape)
+    assert found(f"Licence number: {value} {value[:2]}{joiner}{value[-2:]}") == []
+    assert found(f"Licence number: {value}{joiner}{value[-2:]}") == []
+
+
 UNLABELLED = {
     "no-label": "Ref {v} today.",
     "order-number": "Order {v} shipped.",
