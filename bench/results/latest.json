@@ -1,9 +1,9 @@
 {
   "command": "caesura-trace bench --data bench/data/cases.jsonl --out bench/results/latest.json --baseline all --repeat 3",
-  "commit": "8561dfa98a024eeff017d8162e60d2f096604302",
+  "commit": "d10783ecef7b10a3fff8094d4b79f0b3ec3d6703",
   "dirty": false,
-  "generated_at": "2026-12-15T22:01:43.836664Z",
-  "policy_version": "trace-0.2+AU-2+COMMON-2",
+  "generated_at": "2026-12-16T00:26:22.656195Z",
+  "policy_version": "trace-0.3+AU-2+COMMON-2",
   "repeat": 3,
   "dataset": {
     "path": "bench/data/cases.jsonl",
@@ -38,8 +38,8 @@
       "f1": 0.8583765112262521,
       "false_positive_rate": 0.2,
       "latency_ms": {
-        "p50": 8.0731,
-        "p95": 12.3216
+        "p50": 7.5011,
+        "p95": 11.2132
       },
       "per_kind": {
         "AU_ABN": {
@@ -135,8 +135,8 @@
       "f1": 0.5614275909402883,
       "false_positive_rate": 0.9714285714285714,
       "latency_ms": {
-        "p50": 0.0321,
-        "p95": 0.0826
+        "p50": 0.0314,
+        "p95": 0.0804
       },
       "per_kind": {
         "AU_ABN": {
@@ -249,8 +249,8 @@
       "f1": 0.9752941176470589,
       "false_positive_rate": 0.07142857142857142,
       "latency_ms": {
-        "p50": 0.1607,
-        "p95": 0.3836
+        "p50": 0.1487,
+        "p95": 0.3519
       },
       "per_kind": {
         "AU_TFN": {

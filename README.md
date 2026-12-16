@@ -41,6 +41,8 @@ ending: `rehydrate` refuses a file from another redaction and writes nothing.
 Review redacted text before sharing it. Scanner rules cover supported identifier
 forms and can miss others. The local map holds the original values. Keep it on
 your machine and delete it when done. Use one writer per receipt file.
+Choose distinct local filenames for the input, output, map and receipt. Names
+that differ only in case or Unicode normalization are treated as the same.
 
 Receipt verification finds an entry that was changed, or removed from the
 middle of the chain. It does not detect the most recent entries being deleted,
@@ -57,17 +59,21 @@ does not look for names, street addresses, passport numbers or anything else.
 
 How it decides:
 
-- A TFN, ABN, ACN, Medicare number or IHI must pass its checksum. Written in
-  groups, with spaces, no-break spaces or hyphens, it is found without a label.
-  Written as one run of digits, a TFN, ABN, ACN or Medicare number also needs a
-  label.
-- A DVA file number, BSB, NDIS number or date of birth always needs a label.
+- TFNs, ABNs, ACNs, Medicare numbers and IHIs must pass their checksums.
+  Supported groups separated by spaces or no-break spaces can match without
+  a label. TFNs, ABNs and ACNs also support hyphens between groups.
+  A TFN, ABN, ACN or Medicare number written as one run of digits needs a label
+  unless it matches a value already identified in the document.
+- A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
 - A label counts shortly before the value on the same line, at the end of the
   line directly above a value that starts its line, or at the head of the
   value's column in a table. Labels inside keys such as `tax_file_number` or
   `client_tfn` count.
-- Once a value is found, every other copy of it in the text is found too.
+- The scanner checks for repeats of identified values even without another
+  label. Each copy still needs a supported format and clear boundaries. For
+  example, a digit followed by a space before a grouped number can make it
+  look like part of a longer number. Dates must repeat in the same spelling.
 
 What it misses or gets wrong:
 
@@ -91,14 +97,14 @@ Results are scoped to the identifier kinds each system supports. Presidio is
 scored on ABN, ACN, Medicare, TFN, email and phone, with its phone recognizer set
 to region AU and its email check reading a bundled suffix list, so the run stays
 offline. The negative-case rate is the share of negative cases with any finding.
-The data is synthetic: these figures describe this dataset, not accuracy on real
-documents.
+The figures measure performance on this synthetic dataset. Accuracy on real
+documents may differ.
 
 | System | Precision | Recall | F1 | Negative-case rate | p50 latency | p95 latency |
 |---|---:|---:|---:|---:|---:|---:|
-| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->98.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->96.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->97.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->7.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.161 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.384 ms<!-- /result --> |
-| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->39.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->95.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->56.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->97.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.032 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.083 ms<!-- /result --> |
-| Presidio | <!-- result: bench/results/latest.json#systems.presidio.precision\|.1% -->84.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.recall\|.1% -->87.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.f1\|.1% -->85.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.false_positive_rate\|.1% -->20.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p50\|.3f ms -->8.073 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p95\|.3f ms -->12.322 ms<!-- /result --> |
+| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->98.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->96.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->97.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->7.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.149 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.352 ms<!-- /result --> |
+| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->39.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->95.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->56.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->97.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.031 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.080 ms<!-- /result --> |
+| Presidio | <!-- result: bench/results/latest.json#systems.presidio.precision\|.1% -->84.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.recall\|.1% -->87.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.f1\|.1% -->85.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.false_positive_rate\|.1% -->20.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p50\|.3f ms -->7.501 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p95\|.3f ms -->11.213 ms<!-- /result --> |
 
 Latency was measured on one machine (platform win-amd64). See the [saved result](bench/results/latest.json)
 for each system's supported kinds, per-kind scores and run provenance.
