@@ -25,8 +25,11 @@ an unlabelled number), and pasted text (no-break spaces, hyphen groups,
 `+61 (0)` phones, a number after the value, new date spellings). Thirty more
 negative cases hold order numbers, references, appointment dates, invoices and
 version strings. Some planted values are ones a rule-based scanner is expected
-to miss. The cases were written from document shapes, not from any scanner's
-rules.
+to miss.
+
+The same maintainers wrote these cases and Caesura Trace's rules, and revised
+the rules while the cases existed. This is a development set, not a held-out
+test, so its figures favour Caesura Trace.
 
 Generated numbers can coincide with issued identifiers. The cases exercise
 specific formats and ambiguities. They cannot establish real-world accuracy.
