@@ -6,7 +6,7 @@ from datetime import date
 
 from caesura_trace.core import checksums
 from caesura_trace.core.models import Basis, Finding, KindKey
-from caesura_trace.core.policy import FORMS, MONTHS, LabelIndex
+from caesura_trace.core.policy import FORMS, MONTH_SPELLINGS, LabelIndex
 
 _CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
     "AU_TFN": checksums.valid_tfn,
@@ -23,48 +23,61 @@ _LABELLED: dict[KindKey, Callable[[str], bool]] = {
 }
 _ORDINALS = frozenset({"st", "nd", "rd", "th"})
 _GROUPED = re.compile(r"[ \u00a0\u2007\u202f]")
-_MONTH_NUMBERS = {
-    spelling: number
-    for number, name in enumerate(MONTHS, 1)
-    for spelling in (name, name[:3])
+_ISO_DATE_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?=T)")
+# The eight-digit spellings, each a slice of the digits for year, month and day.
+_COMPACT = {
+    "DMY": (slice(4, 8), slice(2, 4), slice(0, 2)),
+    "MDY": (slice(4, 8), slice(0, 2), slice(2, 4)),
+    "YMD": (slice(0, 4), slice(4, 6), slice(6, 8)),
 }
 
 
-def _calendar_date(year: int, month: int, day: int) -> bool:
-    try:
-        date(year, month, day)
-    except ValueError:
-        return False
-    return True
+def _calendar_date(year: str, month: int, day: int) -> bool:
+    """Whether the date exists. A two-digit year may be of either century."""
+    number = int(year)
+    for candidate in (1900 + number, 2000 + number) if len(year) == 2 else (number,):
+        try:
+            date(candidate, month, day)
+        except ValueError:
+            continue
+        return True
+    return False
 
 
 def _valid_dob(value: str, date_orders: frozenset[str]) -> bool:
+    iso = _ISO_DATE_TIME.match(value)
+    if iso is not None:  # the time was checked by its written form
+        value = iso[0]
+    if len(value) == 8 and value.isdigit():
+        return any(
+            _calendar_date(value[year], int(value[month]), int(value[day]))
+            for order, (year, month, day) in _COMPACT.items()
+            if order in date_orders
+        )
     first, second, third = (
         part
         for part in re.findall(r"[0-9]+|[^\W\d_]+", value)
         if part.lower() not in _ORDINALS
     )
     if len(first) == 4 and first.isdigit():
-        return "YMD" in date_orders and _calendar_date(
-            int(first), int(second), int(third)
-        )
+        return "YMD" in date_orders and _calendar_date(first, int(second), int(third))
     if first.isalpha():  # February 3, 1990: the month name makes it unambiguous
-        month = _MONTH_NUMBERS.get(first.lower())
+        month = MONTH_SPELLINGS.get(first.lower())
         return (
             bool(date_orders & {"DMY", "MDY"})
             and month is not None
-            and _calendar_date(int(third), month, int(second))
+            and _calendar_date(third, month, int(second))
         )
     if second.isalpha():
-        month = _MONTH_NUMBERS.get(second.lower())
+        month = MONTH_SPELLINGS.get(second.lower())
         return (
             "DMY" in date_orders
             and month is not None
-            and _calendar_date(int(third), month, int(first))
+            and _calendar_date(third, month, int(first))
         )
-    a, b, year = int(first), int(second), int(third)
-    return ("DMY" in date_orders and _calendar_date(year, b, a)) or (
-        "MDY" in date_orders and _calendar_date(year, a, b)
+    a, b = int(first), int(second)
+    return ("DMY" in date_orders and _calendar_date(third, b, a)) or (
+        "MDY" in date_orders and _calendar_date(third, a, b)
     )
 
 

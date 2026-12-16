@@ -58,9 +58,13 @@ MONTHS = (
     "november",
     "december",
 )
-_MONTH_NAMES = "|".join(
-    name if len(name) == 3 else f"{name}|{name[:3]}" for name in MONTHS
-)
+# Each month's name and its three-letter abbreviation, and "sept".
+MONTH_SPELLINGS = {
+    spelling: number
+    for number, name in enumerate(MONTHS, 1)
+    for spelling in (name, name[:3])
+} | {"sept": 9}
+_MONTH_NAMES = "|".join(sorted(MONTH_SPELLINGS, key=len, reverse=True))
 # A space between groups may be a no-break, figure or narrow no-break space.
 _SP = r"[ \u00a0\u2007\u202f]"
 _JOIN = r"[ \u00a0\u2007\u202f-]"  # joins a grouped value to a digit before it
@@ -69,6 +73,13 @@ _LANDLINE = rf"[0-9]{{4}}{_SP}?[0-9]{{4}}"
 _PLUS61 = rf"\+61{_SP}?(?:\(0\){_SP}?)?"  # +61, +61 (0)
 _MONTH = rf"(?i:{_MONTH_NAMES})\.?"
 _ORDINAL = r"(?i:st|nd|rd|th)?"
+_YEAR = r"(?:[0-9]{4}|[0-9]{2})"  # a two-digit year may be of either century
+# A time after an ISO date: Thh:mm, then :ss and a fraction, then Z or an offset.
+_HOURS = r"(?:[01][0-9]|2[0-3])"
+_TIME = (
+    rf"T{_HOURS}:[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{{1,9}})?)?"
+    rf"(?:Z|[+-]{_HOURS}:[0-5][0-9])?"
+)
 _LOCAL_CHARS = r"A-Za-z0-9!#$%&'*+/=?^_{}|~\x60\-"
 _DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _G3 = r"[0-9]{3}"
@@ -132,11 +143,14 @@ _FORMS = {
         rf"@(?:{_DOMAIN_LABEL}\.)+[A-Za-z]{{2,63}}(?!-|\.[^\W_])"
     ),
     "DOB": (
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}|"
-        r"[0-9]{2}-[0-9]{2}-[0-9]{4}|"
-        r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|"
-        r"[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}|"
-        rf"[0-9]{{1,2}}{_ORDINAL}{_SP}{_MONTH}{_SP}[0-9]{{4}}|"
+        rf"[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}(?:{_TIME})?|"
+        r"[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}|"
+        r"[0-9]{8}|"  # DDMMYYYY or YYYYMMDD, as the date orders allow
+        rf"[0-9]{{2}}-[0-9]{{2}}-{_YEAR}|"
+        rf"[0-9]{{1,2}}/[0-9]{{1,2}}/{_YEAR}|"
+        rf"[0-9]{{1,2}}\.[0-9]{{1,2}}\.{_YEAR}|"
+        rf"[0-9]{{1,2}}-{_MONTH}-{_YEAR}|"
+        rf"[0-9]{{1,2}}{_ORDINAL}{_SP}{_MONTH}(?:,?{_SP}[0-9]{{4}}|{_SP}[0-9]{{2}})|"
         rf"{_MONTH}{_SP}[0-9]{{1,2}}{_ORDINAL},?{_SP}[0-9]{{4}}"
     ),
 }
