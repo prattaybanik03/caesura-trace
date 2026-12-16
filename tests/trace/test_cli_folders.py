@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from random import Random
 
 import pytest
 
 from caesura_trace.adapters import folders
-from caesura_trace.cli import main
+from caesura_trace.cli import NAMES_NOTE, main
 from caesura_trace.core.packs import policy_version
 from caesura_trace.packs import DEFAULT_PACKS
+from tests.trace import synthetic_names
 from tests.trace.test_folders import numbered
 from tests.trace.test_recognizers import written_forms
 
@@ -165,3 +167,25 @@ def test_transforms_refuse_a_folder(
         in capsys.readouterr().err
     )
     assert not any(path.exists() for path in (out, mapping, receipt))
+
+
+@pytest.mark.parametrize("fmt", ["text", "json"])
+def test_folder_scan_says_names_are_found_only_where_labelled(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], fmt: str
+) -> None:
+    root = sample_folder(tmp_path / "root")
+    name = synthetic_names.full(Random(29))
+    (root / "notes" / "c.txt").write_text(f"Name: {name}\n", encoding="utf-8")
+    assert main(["scan", str(root), "--format", fmt, "--no-receipt"]) == 0
+    output = capsys.readouterr()
+    assert NAMES_NOTE in output.err
+    assert NAMES_NOTE not in output.out
+    json.loads(output.err.splitlines()[-1])
+
+
+def test_folder_scan_without_names_adds_no_names_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = sample_folder(tmp_path / "root")
+    assert main(["scan", str(root), "--no-receipt"]) == 0
+    assert NAMES_NOTE not in capsys.readouterr().err

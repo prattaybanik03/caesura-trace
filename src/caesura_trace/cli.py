@@ -344,6 +344,8 @@ def _scan_folder(
             for found in item.findings:
                 _print_output(f"{item.path}:{found.line}:{found.column} {found.kind}")
     _print_output(folder_summary(report), file=sys.stderr)
+    if report.counts.get(NAME_KIND):
+        _print_output(NAMES_NOTE, file=sys.stderr)
 
 
 def _scan(
