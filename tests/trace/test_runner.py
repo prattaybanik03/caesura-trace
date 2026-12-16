@@ -1,13 +1,16 @@
 """SYNTHETIC dataset and benchmark boundary checks."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import get_args
 
 import pytest
+from bench.generate import Category
 from pydantic import ValidationError
 
 from caesura_trace.benchmark import cli, runner
-from caesura_trace.benchmark.models import BenchResult, SystemScore
+from caesura_trace.benchmark.models import BenchCase, BenchResult, SystemScore
 from tests.trace.fakes import FixedClock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +55,13 @@ def test_real_dataset_and_deterministic_rerun(
     del broken["latency_ms"]["p95"]
     with pytest.raises(ValidationError):
         SystemScore.model_validate(broken)
+
+
+@pytest.mark.parametrize("category", get_args(Category))
+def test_reads_every_category_the_generator_writes(category: str) -> None:
+    span = [] if category == "negative" else [{"kind": "EMAIL", "start": 0, "end": 1}]
+    row = {"id": "case-0001", "category": category, "text": "x", "entities": span}
+    assert BenchCase.model_validate_json(json.dumps(row)).category == category
 
 
 def test_dirty_refused_before_output(
