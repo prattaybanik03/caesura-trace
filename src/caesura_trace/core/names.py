@@ -111,12 +111,21 @@ def _is_name_word(word: str, any_case: bool) -> bool:
     )
 
 
+# Quotes that, straight after a letter, belong to the word: Hit 'n' Miss.
+_WORD_QUOTES = "'\"\u2018\u2019\u201c\u201d"
+
+
+def _in_word(char: str) -> bool:
+    """A letter, or a combining mark that belongs to the letter before it."""
+    return char.isalpha() or unicodedata.category(char).startswith("M")
+
+
 def _word_before(text: str, index: int) -> str:
     """The word that ends at index, past spaces, "_" and "-": one camelCase hump."""
     while index and text[index - 1] in " \t\u00a0_-":
         index -= 1
     end = index
-    while index and text[index - 1].isalpha():
+    while index and _in_word(text[index - 1]):
         index -= 1
         if text[index].isupper() and index and text[index - 1].islower():
             break
@@ -237,8 +246,10 @@ def _name_can_start(text: str, index: int, stops: Set[int]) -> bool:
     spaces between. So can it after a greeting or sentence opener, and after
     a word that ends another name ("Ms A Miss B"). It cannot after an
     ordinary word or a digit ("Top 10 Miss"), nor after a word and a hyphen
-    ("Near-Miss"). "And" counts only where a name could start before it:
-    "Mr A and Miss B", but not "Hit And Miss".
+    ("Near-Miss"). A combining mark belongs to the word before it, and so
+    does a quote straight after a letter ("Hit 'n' Miss"). "And" counts only
+    where a name could start before it: "Mr A and Miss B", but not
+    "Hit And Miss".
     """
     while True:
         while index and text[index - 1] in " \u00a0":
@@ -246,9 +257,12 @@ def _name_can_start(text: str, index: int, stops: Set[int]) -> bool:
         if not index or index in stops:
             return True
         char = text[index - 1]
-        if char.isdigit() or (char == "-" and index > 1 and text[index - 2].isalpha()):
+        joined = index > 1 and _in_word(text[index - 2])
+        if char.isdigit() or (char == "-" and joined):
             return False
-        if not char.isalpha():
+        if char in _WORD_QUOTES and joined:
+            index -= 1  # a quote straight after a letter ends that word
+        elif not _in_word(char):
             return True
         word = _word_before(text, index)
         if word.casefold() != "and":

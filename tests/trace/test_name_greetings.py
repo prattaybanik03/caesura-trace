@@ -5,6 +5,7 @@ Test IDs name the greeting, title or refusal, never a name.
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable
 from random import Random
 
@@ -120,6 +121,10 @@ def test_a_title_that_is_not_a_street_word_is_a_title_after_any_word(
         "Top 10 Miss Universe finalists",
         "2019 Miss World Winner",
         "Hit And Miss Results",
+        "Hit 'n' Miss {} Today",
+        "Hit \u2019n\u2019 Miss {} Today",
+        'Hit "n" Miss {} Today',
+        unicodedata.normalize("NFD", "Caf\u00e9 Miss {} today"),
     ],
     ids=[
         "after-a-word",
@@ -131,6 +136,10 @@ def test_a_title_that_is_not_a_street_word_is_a_title_after_any_word(
         "after-a-count",
         "after-a-year",
         "after-and-in-a-heading",
+        "after-a-word-in-apostrophes",
+        "after-a-word-in-curly-apostrophes",
+        "after-a-word-in-quotes",
+        "after-a-word-ending-in-a-combining-accent",
     ],
 )
 def test_miss_after_an_ordinary_word_is_not_a_title(text: str) -> None:
