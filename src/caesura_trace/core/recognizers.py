@@ -6,7 +6,7 @@ from datetime import date
 
 from caesura_trace.core import checksums
 from caesura_trace.core.models import Basis, Finding, KindKey
-from caesura_trace.core.names import NAME_KIND, find_names
+from caesura_trace.core.names import NAME_KIND, find_names, name_key
 from caesura_trace.core.policy import FORMS, MONTH_SPELLINGS, LabelIndex
 
 _CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
@@ -102,6 +102,8 @@ def value_key(kind: KindKey, value: str) -> str:
     """What makes two written values the same identifier of one kind."""
     if kind == "EMAIL":
         return value.lower()
+    if kind == NAME_KIND:
+        return name_key(value)
     if kind == "DOB":
         return value
     if kind == "AU_DVA":
@@ -133,7 +135,7 @@ def recognize(
     if labels is None:
         labels = LabelIndex(text)
     if kind == NAME_KIND:
-        yield from find_names(text, labels, span=span)
+        yield from find_names(text, labels, known, span)
         return
     pattern = FORMS.get(kind)
     if pattern is None:

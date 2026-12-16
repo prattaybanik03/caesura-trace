@@ -2,7 +2,8 @@
 
 A name is found straight after a field label and its separator ("Name:",
 "first_name =", '"fullName": "'), after "Dear" or a title (Mr, Mrs, Ms, Miss,
-Mx, Dr, Prof), and in a table cell under a header that is a name label.
+Mx, Dr, Prof), and in a table cell under a header that is a name label. A
+labelled name of two or more words is also found where it appears again.
 Nothing else: a name in prose with no label is not found.
 
 A name is one to five name words on one line. A name word starts with an
@@ -23,7 +24,8 @@ of the text.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+import unicodedata
+from collections.abc import Iterator, Set
 
 from caesura_trace.core.models import Finding
 from caesura_trace.core.policy import LABEL_GAP, LabelIndex, key_label, starts_label
@@ -76,6 +78,7 @@ _PARTICLES = frozenset(_PARTICLE_WORDS.split())
 _MARKS = r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]"
 _LETTERS = rf"(?:[^\W\d_]{_MARKS}*)+"
 _WORD = re.compile(rf"{_LETTERS}(?:['\u2019-]{_LETTERS})*")
+_WORD_START = re.compile(rf"(?<![\w@.'\u2019-]|{_MARKS})[^\W\d_]")
 _TWO_LETTERS = re.compile(rf"[^\W\d_]{_MARKS}*[^\W\d_]")
 _GAP = re.compile(rf"{_SP}+")
 _CELL_EDGE = re.compile(r"[ \t\u00a0\"']*")
@@ -214,18 +217,47 @@ def _in_columns(
             yield value, stop
 
 
+def name_key(value: str) -> str:
+    """What makes two written names the same: case, spacing and order aside."""
+    value = unicodedata.normalize("NFC", value).replace("\u2019", "'")
+    if "," in value:
+        surname, given = value.split(",", 1)
+        value = f"{given} {surname}"
+    return " ".join(value.split()).casefold()
+
+
+def _repeats(
+    text: str, known: Set[str], start: int, end: int
+) -> Iterator[tuple[int, int]]:
+    """Names of two or more words whose key is known, wherever they stand."""
+    cursor = start
+    for match in _WORD_START.finditer(text, start, end):
+        if match.start() < cursor or not match[0].isupper():
+            continue
+        ends, name = _name_ends(text, match.start(), end, True)
+        if not name:
+            continue
+        for stop in reversed(ends[1:MAX_WORDS]):
+            if name_key(text[match.start() : stop]) in known:
+                yield match.start(), stop
+                cursor = stop
+                break
+
+
 def find_names(
     text: str,
     labels: LabelIndex,
+    known: Set[str] = frozenset(),
     span: tuple[int, int] | None = None,
 ) -> Iterator[Finding]:
-    """Yield the labelled names in text[start:end], once each."""
+    """Yield the names in text[start:end], labelled or known, once each."""
     start, end = span or (0, len(text))
     seen: set[tuple[int, int]] = set()
     found = [
         *_labelled(text, labels, start, end),
         *_greeted(text, start, end),
         *_in_columns(text, labels, start, end),
+        *(_repeats(text, known, start, end) if known else ()),
     ]
     for first, last in found:
         if (first, last) not in seen:
