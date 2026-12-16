@@ -6,12 +6,14 @@ import re
 import socket
 import sys
 from pathlib import Path
+from random import Random
 
 import pytest
 
 from caesura_trace.cli import LocalParser, main
 from caesura_trace.core.packs import policy_version
 from caesura_trace.packs import DEFAULT_PACKS
+from tests.trace import synthetic_names
 from tests.trace.test_recognizers import written_forms
 
 
@@ -66,6 +68,31 @@ def test_scan_stdin_and_directory(
     assert not Path("caesura_audit.jsonl").exists()
     assert main(["scan", str(tmp_path)]) == 2
     assert "scan takes one file; folders arrive in v0.2" in capsys.readouterr().err
+
+
+NAMES_NOTE = "note: names are found only where the text labels them"
+
+
+@pytest.mark.parametrize("fmt", ["text", "json"])
+def test_scan_says_names_are_found_only_where_labelled(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], fmt: str
+) -> None:
+    path = tmp_path / "input.txt"
+    path.write_text(f"Name: {synthetic_names.full(Random(27))}\n", encoding="utf-8")
+    assert main(["scan", str(path), "--format", fmt, "--no-receipt"]) == 0
+    output = capsys.readouterr()
+    assert NAMES_NOTE in output.err
+    assert NAMES_NOTE not in output.out
+    json.loads(output.err.splitlines()[-1])
+
+
+def test_scan_without_names_adds_no_names_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "input.txt"
+    path.write_text(written_forms(31)["EMAIL"][0][1], encoding="utf-8")
+    assert main(["scan", str(path), "--no-receipt"]) == 0
+    assert NAMES_NOTE not in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

@@ -35,6 +35,19 @@ def make_tfn(rng: random.Random) -> str:
             return _text([*body, check])
 
 
+TFN8_WEIGHTS = (1, 4, 3, 7, 5, 8, 6, 9)
+
+
+def make_tfn8(rng: random.Random) -> str:
+    """An older 8-digit TFN: draw 7 digits, solve the 8th (weight 9) mod 11."""
+    while True:
+        body = _digits(rng, 7)
+        total = sum(d * w for d, w in zip(body, TFN8_WEIGHTS[:7], strict=True))
+        last = (-total * 5) % 11  # 5 is the inverse of 9 mod 11
+        if last < 10:
+            return _text([*body, last])
+
+
 def make_abn(rng: random.Random) -> str:
     """Draw the last 9 digits; pick the first two so the sum is 0 mod 89."""
     while True:
@@ -57,7 +70,8 @@ def make_acn(rng: random.Random) -> str:
 def make_medicare(rng: random.Random, irn: bool = False, first: int = -1) -> str:
     body = [rng.randrange(2, 7) if first < 0 else first, *_digits(rng, 7)]
     check = sum(d * w for d, w in zip(body, (1, 3, 7, 9, 1, 3, 7, 9), strict=True)) % 10
-    return _text([*body, check, *_digits(rng, 2 if irn else 1)])
+    issue = rng.randrange(1, 10)
+    return _text([*body, check, issue, *_digits(rng, 1 if irn else 0)])
 
 
 IHI_PREFIX = [8, 0, 0, 3, 6, 0]
@@ -100,8 +114,8 @@ def _allowed_change(kind: str, value: str, i: int, digit: int) -> bool:
     if kind == "acn":  # weights 8..1 and the check digit: w * delta can be 0 mod 10
         weight = 8 - i if i < 8 else 1
         return (weight * delta) % 10 == 0
-    if kind.startswith("medicare"):  # issue number and IRN carry no check
-        return i >= 9
+    if kind.startswith("medicare"):  # any issue number but 0, and any IRN
+        return i > 9 or (i == 9 and digit != 0)
     return False  # TFN (mod 11), ABN (mod 89) and IHI (Luhn) catch every one
 
 
@@ -141,10 +155,26 @@ def test_wrong_length_non_digits_and_empty(kind: str) -> None:
     assert not valid(value[:-1] + "٣")  # an Arabic-Indic digit is not 0-9
 
 
-def test_eight_digit_tfn_is_refused() -> None:
+def test_eight_digit_tfn_follows_its_weighted_sum() -> None:
     rng = random.Random(SEED)
-    for _ in range(200):
-        assert not cs.valid_tfn(_text(_digits(rng, 8)))
+    accepted = 0
+    for _ in range(2000):
+        value = _digits(rng, 8)
+        total = sum(d * w for d, w in zip(value, TFN8_WEIGHTS, strict=True))
+        assert cs.valid_tfn(_text(value)) is (total % 11 == 0)
+        accepted += total % 11 == 0
+    assert 0 < accepted < 400  # about one in eleven
+
+
+def test_eight_digit_tfn_catches_each_single_digit_change() -> None:
+    rng = random.Random(SEED)
+    for _ in range(20):
+        value = make_tfn8(rng)
+        assert cs.valid_tfn(value)
+        for i in range(8):
+            for digit in range(10):
+                if str(digit) != value[i]:
+                    assert not cs.valid_tfn(_changed(value, i, digit))
 
 
 def test_medicare_first_digit_range() -> None:
@@ -153,6 +183,16 @@ def test_medicare_first_digit_range() -> None:
     for first in (0, 1, 7, 8, 9):
         for irn in (False, True):
             assert not cs.valid_medicare(make_medicare(rng, irn=irn, first=first))
+
+
+def test_medicare_issue_number_zero_is_refused() -> None:
+    # The check digit is right, so only the issue number rule rejects it.
+    rng = random.Random(SEED)
+    for _ in range(50):
+        card = make_medicare(rng, irn=True)
+        assert not cs.valid_medicare(card[:9] + "0")
+        assert not cs.valid_medicare(card[:9] + "0" + card[10])
+        assert cs.valid_medicare(card[:10] + "0")  # an IRN of 0 is still taken
 
 
 def _luhn_ok(value: str) -> bool:
@@ -196,10 +236,28 @@ def test_dva_refusals() -> None:
     value = make_dva(random.Random(SEED), 2, True)
     assert not cs.valid_dva("A" + value[1:])  # not a state letter
     assert not cs.valid_dva(value + "X")  # too long
-    assert not cs.valid_dva(value.lower())
     assert not cs.valid_dva(value[:3] + value[4:])  # a digit short
     assert not cs.valid_dva(value[0] + value[3:])  # digits where the war code goes
     assert not cs.valid_dva("")
+
+
+@pytest.mark.parametrize(
+    "war_letters", [0, 1, 2, 3], ids=["none", "one", "two", "three"]
+)
+def test_dva_any_letter_case(war_letters: int) -> None:
+    rng = random.Random(SEED)
+    for _ in range(20):
+        value = make_dva(rng, war_letters, True)
+        assert cs.valid_dva(value.lower())
+        assert cs.valid_dva(value[0].lower() + value[1:-1] + value[-1].lower())
+
+
+def test_dva_letters_are_ascii() -> None:
+    # A long s and a Kelvin sign match "s" and "k" when case is ignored in
+    # Unicode; they are not the letters of a file number.
+    value = make_dva(random.Random(SEED), 1, False)
+    assert not cs.valid_dva("\u017f" + value[1:])
+    assert not cs.valid_dva(value[0] + "\u212a" + value[2:])
 
 
 def test_bsb_and_ndis() -> None:

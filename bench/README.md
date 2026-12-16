@@ -27,6 +27,26 @@ negative cases hold order numbers, references, appointment dates, invoices and
 version strings. Some planted values are ones a rule-based scanner is expected
 to miss.
 
+Last come 24 cases with names where the document labels them: field labels,
+JSON keys, greetings, titles, table columns, a `SURNAME, Given` field and a
+labelled name that appears again. One puts the name on the line below its
+label, which the scanner is expected to miss. Twelve more negative cases hold
+greetings and fields with no name (`Dear Sir/Madam`, `N/A`), a file or company
+name, a street ending "Dr" and names in sentences with no label. The names are
+drawn from short lists of common given and family names from many
+backgrounds. A drawn combination is not a person.
+
+After them come 24 cases with passport and driver licence numbers beside
+their labels: form fields, JSON keys, a table column, a document number on a
+line that says "passport", a licence card number on a line that says
+"licence", an expiry date after a licence number and a repeated value. The
+numbers are drawn at random in the shapes that identity verification
+providers and state agencies describe; neither has a check digit. Twelve
+more negative cases hold product codes shaped like passport numbers,
+payment card numbers after "card number", a card number with no licence on
+its line, an order number, a CRN and a document number with no passport on
+its line.
+
 The same maintainers wrote these cases and Caesura Trace's rules, and revised
 the rules while the cases existed. This is a development set, not a held-out
 test, so its figures favour Caesura Trace.

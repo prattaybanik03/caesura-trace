@@ -31,7 +31,7 @@ def grouped(value: str, *widths: int, sep: str = " ") -> str:
 def written_forms(seed: int) -> dict[str, list[tuple[str, str]]]:
     rng = random.Random(seed)
     tfn, abn, acn = make_tfn(rng), make_abn(rng), make_acn(rng)
-    medicare = make_medicare(rng, irn=True)[:9] + str(0) * 2
+    medicare = make_medicare(rng, irn=True)[:10] + str(0)  # an IRN of 0
     card, irn = medicare[:-1], medicare[-1]
     grouped_card = grouped(card, 4, 5, 1)
     ihi = make_ihi(rng)
@@ -136,6 +136,8 @@ def expected_end(kind: str, value: str, before: str, after: str) -> int | None:
             end, after = end + 1, after[1:]  # the written 11-digit form
         elif len(digits_only(value)) == 10 and after == "-7":
             end += 2  # a following "-d" is the card's IRN
+    if kind == "AU_DVA" and value[-1].isdigit() and re.match(r"[A-Za-z](?!\w)", after):
+        end, after = end + 1, after[1:]  # a letter in either case is a dependant's
     hyphen_grouped = kind in {"AU_TFN", "AU_BSB"} and "-" in value
     grouped = kind in CONTINUES and (" " in value or hyphen_grouped)
     own = "-" if hyphen_grouped else " "
@@ -191,7 +193,7 @@ def test_boundary_matrix(kind: str, before: str, after: str) -> None:
         pytest.param("TFN:\r", True, id="carriage-return"),
         pytest.param("TFN:\u2028", True, id="unicode-line-break"),
         pytest.param("TFN:\nx ", False, id="value-not-first-on-its-line"),
-        pytest.param("notTFN: ", False, id="embedded-label"),
+        pytest.param("nottfn: ", False, id="embedded-label"),
         pytest.param("TFNs: ", False, id="label-suffix"),
         pytest.param("", False, id="unlabelled-compact"),
     ],
@@ -276,6 +278,16 @@ def test_medicare_reference_number_after_a_space() -> None:
     assert spans(f"{value} 1", "AU_MEDICARE") == [(0, len(value) + 2)]
     assert spans(f"{value} 12", "AU_MEDICARE") == [(0, len(value))]
     assert spans(f"{value} 1 2", "AU_MEDICARE") == [(0, len(value) + 2)]
+
+
+@pytest.mark.parametrize("dependant", [False, True], ids=["veteran", "dependant"])
+def test_dva_in_lower_case(dependant: bool) -> None:
+    rng = random.Random(7)
+    for letters in range(4):
+        value = make_dva(rng, letters, dependant)
+        for written in (value.lower(), value[0] + value[1:].lower()):
+            assert spans(f"DVA: {written}.", "AU_DVA") == [(5, 5 + len(written))]
+            assert spans(f"{written}.", "AU_DVA") == []  # still needs its label
 
 
 @pytest.mark.parametrize("kind", ["AU_DVA", "AU_BSB", "AU_NDIS", "DOB"])

@@ -4,7 +4,7 @@ from caesura_trace.core.packs import Pack
 
 AU = Pack(
     name="AU",
-    version=2,
+    version=3,
     date_orders=("DMY", "YMD"),
     kinds=(
         "AU_TFN",
@@ -16,5 +16,7 @@ AU = Pack(
         "AU_BSB",
         "AU_NDIS",
         "AU_PHONE",  # mobile and landline
+        "AU_PASSPORT",  # found only beside a label
+        "AU_DRIVER_LICENCE",  # a licence or licence card number, beside a label
     ),
 )
