@@ -47,6 +47,9 @@ from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 
 MAX_RESTORED_BYTES = 16 * 1024 * 1024
+# Tokens can be longer than the values they replace, so a redacted file may be
+# larger than the text it restores to.
+_READ_LIMITS = {"rehydrate input": 64 * 1024 * 1024}
 _MAP_FORMAT = "caesura-trace-map/2"
 _MAP_TOKEN = re.compile(TOKEN_BODY)
 _COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
@@ -213,10 +216,15 @@ def build_parser() -> argparse.ArgumentParser:
                 else "the map file that redact wrote for this text"
             ),
         )
-        if name == "redact":
-            transform.add_argument(
-                "--force", action="store_true", help="replace the map"
-            )
+        transform.add_argument(
+            "--force",
+            action="store_true",
+            help=(
+                "replace an existing output file and map"
+                if redacting
+                else "replace an existing output file"
+            ),
+        )
         _add_receipt_options(transform)
     commands.add_parser("bench", help="score the synthetic benchmark")
     verify_parser = commands.add_parser(
@@ -313,6 +321,23 @@ def _receipt(
     )
 
 
+def _warn_leftovers(*paths: Path) -> None:
+    """Report staging files an interrupted run left behind, by count only."""
+    folders = {path.resolve().parent for path in paths}
+    count = 0
+    for folder in folders:
+        with suppress(OSError):
+            count += sum(1 for item in folder.glob(".caesura-*") if item.is_file())
+    if count:
+        noun = "file" if count == 1 else "files"
+        _print_output(
+            f"found {count} leftover .caesura- {noun} next to the output or map "
+            "from an interrupted run; they may hold original values: "
+            "delete them",
+            file=sys.stderr,
+        )
+
+
 def _check_receipt(path: str | None) -> None:
     """Refuse an unusable receipt before a transform writes any file."""
     if path is None:
@@ -343,8 +368,9 @@ def _tokens(count: int) -> str:
 def _read_input(args: ScanArgs | TransformArgs, role: str = "scan input") -> str:
     _check_local_paths(args.path)
     path = Path(args.path)
+    limit = _READ_LIMITS.get(role, MAX_RESTORED_BYTES)
     if args.path == "-":
-        data = sys.stdin.buffer.read()
+        data = sys.stdin.buffer.read(limit + 1)
     else:
         if path.is_dir():
             raise UsageError(
@@ -363,12 +389,23 @@ def _read_input(args: ScanArgs | TransformArgs, role: str = "scan input") -> str
             ) from None
         if same_file:
             raise UsageError("scan input and receipt must be different files")
-        data = path.read_bytes()
+        with path.open("rb") as stream:
+            data = stream.read(limit + 1)
+    if len(data) > limit:
+        if role == "redact input":
+            raise UsageError(
+                "input exceeds 16 MiB, the most rehydrate can restore; "
+                "nothing was written"
+            )
+        size = f"{limit // (1024 * 1024)} MiB"
+        raise UsageError(f"{role} exceeds {size}; split it into smaller files")
     try:
         return data.decode("utf-8", errors="strict")
     except UnicodeDecodeError as error:
         line = data.count(b"\n", 0, error.start) + 1
-        raise UsageError(f"UnicodeDecodeError: {role}, line {line}") from None
+        raise UsageError(
+            f"UnicodeDecodeError: {role}, line {line}; save the file as UTF-8 text"
+        ) from None
 
 
 def _check_sample_path(path: Path, receipt: str | None, *, created: bool) -> None:
@@ -582,6 +619,11 @@ def _transform(
     args: TransformArgs, command: str, run_id: str, policy: str, counts: dict[str, int]
 ) -> None:
     _check_distinct(args)
+    if Path(args.out).exists() and not args.force:
+        raise UsageError(
+            "output file already exists; use --force to replace it; nothing was written"
+        )
+    _warn_leftovers(Path(args.out), Path(args.map_file))
     text = _read_input(args, f"{command} input")
     _check_receipt(args.receipt)
     if command == "redact":
@@ -650,13 +692,16 @@ def _transform(
 
 def _verify(args: VerifyArgs) -> int:
     _check_local_paths(args.path)
-    result = verify_lines(
-        Path(args.path).read_bytes(), known_kinds=kind_order(DEFAULT_PACKS)
-    )
+    data = Path(args.path).read_bytes()
+    result = verify_lines(data, known_kinds=kind_order(DEFAULT_PACKS))
     if not result.ok:
         _print_output(f"receipt file: {result.reason}", file=sys.stderr)
         return 1
     _print_output(f"intact: {result.entries} entries")
+    if result.entries:
+        # The chain verified, so its last line is a canonical JSON entry.
+        last = json.loads(data[:-1].rsplit(b"\n", 1)[-1])["entry_hash"]
+        _print_output(f"last entry hash: {last}")
     if result.unknown:
         _print_output(f"unknown to this build: {len(result.unknown)}")
     return 0
@@ -669,6 +714,10 @@ def main(argv: list[str] | None = None) -> int:
         parser = build_parser()
         arguments = sys.argv[1:] if argv is None else argv
         bench = arguments[:1] == ["bench"]
+        if bench and {"-h", "--help"} & set(arguments[1:]):
+            from caesura_trace.benchmark.cli import main as benchmark
+
+            return benchmark(arguments[1:], LocalParser)
         args = parser.parse_args(arguments[:1] if bench else arguments)
         if args.command is None:
             _print_output(parser.format_help(), end="")

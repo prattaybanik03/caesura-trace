@@ -48,7 +48,7 @@ def test_scan_receipt_and_verify_offline(
     assert set(log) == {"run_id", "command", "counts", "policy_version", "elapsed_ms"}
     assert log["counts"] == result["counts"]
     assert main(["verify-receipt", str(receipt)]) == 0
-    assert capsys.readouterr().out == "intact: 1 entries\n"
+    assert capsys.readouterr().out.startswith("intact: 1 entries\nlast entry hash: ")
 
 
 def test_scan_stdin_and_directory(
@@ -189,7 +189,7 @@ def test_interrupted_sync_keeps_receipt_and_run_id(
     data = receipt.read_bytes()
     assert log["run_id"] == json.loads(data)["run_id"]
     assert main(["verify-receipt", str(receipt)]) == 0
-    assert capsys.readouterr().out == "intact: 1 entries\n"
+    assert capsys.readouterr().out.startswith("intact: 1 entries\nlast entry hash: ")
     assert receipt.read_bytes() == data
 
 

@@ -52,7 +52,7 @@ def test_demo_offline(
     assert main([*args, "other.txt", "--seed", "2"]) == 0
     assert Path("other.txt").read_bytes() != sample
     assert main(["verify-receipt", str(receipt)]) == 0
-    assert capsys.readouterr().out.endswith("intact: 1 entries\n")
+    assert "intact: 1 entries\nlast entry hash: " in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("seed", [0, 1, 17, 91])

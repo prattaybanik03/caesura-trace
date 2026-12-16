@@ -35,7 +35,7 @@ def test_scan_chain_and_tamper_detection(tmp_path: Path) -> None:
     verify = ("verify-receipt", path.name)
     result = invoke(tmp_path, *verify)
     assert result.returncode == 0
-    assert result.stdout == "intact: 3 entries\n"
+    assert result.stdout.startswith("intact: 3 entries\nlast entry hash: ")
     original = path.read_bytes()
     assert invoke(tmp_path, "scan", path.name).returncode == 2
     assert path.read_bytes() == original
@@ -72,10 +72,9 @@ def test_verify_receipt_from_another_pack(tmp_path: Path) -> None:
     path.write_bytes(entry_line(entry))
     result = invoke(tmp_path, "verify-receipt", path.name)
     assert result.returncode == 0
-    assert result.stdout.splitlines() == [
-        "intact: 1 entries",
-        "unknown to this build: 2",
-    ]
+    intact, last, unknown = result.stdout.splitlines()
+    assert (intact, unknown) == ("intact: 1 entries", "unknown to this build: 2")
+    assert last.startswith("last entry hash: ")
     assert ZZ.kinds[0] not in result.stderr
     assert private_name not in result.stderr
 
@@ -177,7 +176,7 @@ def test_transform_crlf_and_unicode_round_trip(tmp_path: Path) -> None:
     assert (tmp_path / "restored.txt").read_bytes() == original
     result = invoke(tmp_path, "verify-receipt", "caesura_audit.jsonl")
     assert result.returncode == 0
-    assert result.stdout == "intact: 2 entries\n"
+    assert result.stdout.startswith("intact: 2 entries\nlast entry hash: ")
 
 
 def test_redirected_stdin_cannot_also_be_output(tmp_path: Path) -> None:

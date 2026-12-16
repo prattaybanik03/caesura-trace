@@ -178,7 +178,15 @@ def run_options(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str], parser_type: type[argparse.ArgumentParser] = Parser) -> int:
-    parser = parser_type(prog="caesura-trace bench", allow_abbrev=False)
+    parser = parser_type(
+        prog="caesura-trace bench",
+        allow_abbrev=False,
+        description=(
+            "Score Caesura Trace and a simple regex baseline on the synthetic "
+            "cases. Run it from a source checkout: it reads bench/data and "
+            "records the checkout's commit."
+        ),
+    )
     add_options(parser)
     try:
         return run_options(parser.parse_args(argv))
