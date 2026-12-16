@@ -6,7 +6,14 @@ import unicodedata
 from hypothesis import given
 from hypothesis import strategies as st
 
-from caesura_trace.core.fold import DASHES, SPACES, ZERO_WIDTH, FoldedText
+from caesura_trace.core.fold import (
+    DASHES,
+    SIGNS,
+    SPACES,
+    ZERO_WIDTH,
+    FoldedText,
+    zero_width_at,
+)
 
 
 def expected(char: str) -> str:
@@ -16,6 +23,8 @@ def expected(char: str) -> str:
         return "-"
     if char in SPACES:
         return " "
+    if char in SIGNS:
+        return SIGNS[char]
     return str(unicodedata.decimal(char, char))
 
 
@@ -31,6 +40,15 @@ def test_every_character_folds_as_stated() -> None:
 def test_a_text_with_nothing_to_fold_is_used_as_it_is() -> None:
     text = "plain text, caf\u00e9 \U0001f642 - 0-9"
     assert FoldedText(text).text is text
+
+
+def test_the_aligned_view_keeps_every_offset_and_zero_width_character() -> None:
+    text = "\uff11\u200b\u2013\u3000\u00e9\ufeff"
+    folded = FoldedText(text)
+    assert folded.aligned == "1\u200b- \u00e9\ufeff"
+    assert folded.text == "1- \u00e9"
+    assert zero_width_at(text) == [1, 5]
+    assert zero_width_at("plain") == []
 
 
 TEXT = st.text(
@@ -71,3 +89,18 @@ def test_an_original_span_maps_to_its_folded_characters(
     folded = FoldedText(text)
     at = folded.to_folded(start, end)
     assert folded.text[at[0] : at[1]] == FoldedText(text[start:end]).text
+
+
+@given(text=TEXT)
+def test_break_lines_hold_every_join_on_whole_lines(text: str) -> None:
+    folded = FoldedText(text)
+    joined = folded.text
+    lines = folded.break_lines()
+    for start, end in lines:
+        assert start == 0 or joined[start - 1] == "\n"
+        assert end == len(joined) or joined[end] == "\n"
+    assert all(a[1] < b[0] for a, b in zip(lines, lines[1:], strict=False))
+    for at in zero_width_at(text):
+        joint = folded.to_folded(at, at)[0]
+        if 0 < joint < len(joined) and "\n" not in joined[joint - 1 : joint + 1]:
+            assert any(start < joint < end for start, end in lines)

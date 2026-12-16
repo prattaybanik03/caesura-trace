@@ -1,15 +1,20 @@
-"""Read text as it looks: a folded copy, with offsets back to the original.
+"""Read text as it looks: folded views, with offsets back to the original.
 
 The recognizers match ASCII forms. Folding rewrites what looks the same:
 
 - a decimal digit of any script (fullwidth, Arabic-Indic, ...) becomes 0-9;
 - a Unicode dash or minus sign becomes "-";
 - a Unicode space between words becomes " ";
-- a zero-width character is dropped, so the characters either side meet.
+- a fullwidth plus sign, solidus or commercial at becomes "+", "/" or "@".
 
-Every rewrite is one character for one, so only a dropped character moves
-the offsets after it. The folded copy is made in one pass, and a text with
-nothing to fold is used as it is.
+Each of these rewrites is one character for one, so the aligned view has
+the original's offsets. Zero-width characters stay in it, where they part
+a value from the word or number beside it.
+
+The joined view also drops every zero-width character, so the characters
+either side meet: a value with one inside it reads whole. Only a dropped
+character moves the offsets after it. Both views take linear time, and a
+text with nothing to fold is used as it is.
 """
 
 from __future__ import annotations
@@ -21,58 +26,93 @@ from bisect import bisect_right
 DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"
 SPACES = "\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
 SPACES += "\u202f\u205f\u3000"
+SIGNS = {"\uff0b": "+", "\uff0f": "/", "\uff20": "@"}
 ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff"
+
+_TABLE = {ord(char): "-" for char in DASHES}
+_TABLE |= {ord(char): " " for char in SPACES}
+_TABLE |= {ord(char): sign for char, sign in SIGNS.items()}
 # \d is every decimal digit (category Nd); [^\D0-9] is those outside ASCII.
-_FOLD = re.compile(rf"[^\D0-9]|[{DASHES}]|[{SPACES}]|[{ZERO_WIDTH}]+")
+_OTHER_DIGIT = re.compile(r"[^\D0-9]")
+_ZERO_WIDTH = re.compile(f"[{ZERO_WIDTH}]")
+_ZERO_WIDTH_RUN = re.compile(f"[{ZERO_WIDTH}]+")
 
 
-def _folded(char: str) -> str:
-    if char[0] in ZERO_WIDTH:
-        return ""
-    if char in DASHES:
-        return "-"
-    if char in SPACES:
-        return " "
-    return str(unicodedata.decimal(char))
+def aligned(text: str) -> str:
+    """The text with each character folded one for one; text itself if none is."""
+    if text.isascii():
+        return text
+    table = _TABLE | {
+        ord(digit): str(unicodedata.decimal(digit))
+        for digit in set(_OTHER_DIGIT.findall(text))
+    }
+    folded = text.translate(table)
+    return text if folded == text else folded
+
+
+def zero_width_at(text: str) -> list[int]:
+    """The offset of each zero-width character in text, in order."""
+    if text.isascii():
+        return []
+    return [match.start() for match in _ZERO_WIDTH.finditer(text)]
 
 
 class FoldedText:
-    """A text's folded copy and the way back to the original's offsets.
+    """A text's aligned and joined views, and the joined view's way back.
 
-    A run of zero-width characters dropped before folded offset p is a
+    A run of zero-width characters dropped before joined offset p is a
     break: p, the run's start in the original, and the characters dropped
     up to and including it.
     """
 
     def __init__(self, text: str) -> None:
         self.original = text
-        self._at: list[int] = []  # folded offset of each break
+        self.aligned = aligned(text)
+        self._at: list[int] = []  # joined offset of each break
         self._from: list[int] = []  # original offset of each break's run
         self._dropped: list[int] = []  # characters dropped through each break
         parts: list[str] = []
         cursor = dropped = 0
-        for match in _FOLD.finditer(text):
-            folded = _folded(match[0])
-            parts.extend((text[cursor : match.start()], folded))
+        for match in _ZERO_WIDTH_RUN.finditer(self.aligned):
+            parts.append(self.aligned[cursor : match.start()])
             cursor = match.end()
-            if not folded:
-                self._at.append(match.start() - dropped)
-                self._from.append(match.start())
-                dropped += len(match[0])
-                self._dropped.append(dropped)
-        self.text = "".join((*parts, text[cursor:])) if parts else text
+            self._at.append(match.start() - dropped)
+            self._from.append(match.start())
+            dropped += len(match[0])
+            self._dropped.append(dropped)
+        self.text = self.aligned
+        if parts:
+            self.text = "".join((*parts, self.aligned[cursor:]))
+
+    def break_lines(self) -> list[tuple[int, int]]:
+        """The joined text's lines that hold a dropped run, as merged spans.
+
+        A value read across a dropped run lies on its line, as no value
+        crosses a line. Each line is searched once, so this is linear.
+        """
+        lines: list[tuple[int, int]] = []
+        for at in self._at:
+            if lines and at <= lines[-1][1]:
+                continue
+            start = self.text.rfind("\n", 0, at) + 1
+            end = self.text.find("\n", at)
+            end = len(self.text) if end < 0 else end
+            if lines and start == lines[-1][1] + 1:
+                start = lines.pop()[0]
+            lines.append((start, end))
+        return lines
 
     def _original(self, offset: int) -> int:
-        """The original offset of the folded character at offset."""
+        """The original offset of the joined character at offset."""
         index = bisect_right(self._at, offset) - 1
         return offset + (self._dropped[index] if index >= 0 else 0)
 
     def to_original(self, start: int, end: int) -> tuple[int, int]:
-        """A folded span's original span, with the characters dropped inside it."""
+        """A joined span's original span, with the characters dropped inside it."""
         return self._original(start), self._original(end - 1) + 1
 
     def to_folded(self, start: int, end: int) -> tuple[int, int]:
-        """An original span's folded span. Dropped characters at its edges fall out."""
+        """An original span's joined span. Dropped characters at its edges fall out."""
         return self._folded(start), self._folded(end)
 
     def _folded(self, offset: int) -> int:

@@ -138,6 +138,78 @@ def test_zero_width_characters_inside_a_value(kind: str, mark: str) -> None:
         assert_found_as_ascii(label, value, mark.join(value))
 
 
+# Thai and Chinese use a zero-width space between words.
+EDGES = {
+    "word-before": "note word{mark}{value} end",
+    "word-after": "note {value}{mark}word end",
+    "thai-around": "\u0e42\u0e17\u0e23{mark}{value}{mark}\u0e04\u0e23\u0e31\u0e1a",
+    "cjk-around": "\u7535\u8bdd{mark}{value}{mark}\u8c22\u8c22",
+    "label-before": "{label}{mark}{value} end",
+}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("edge", EDGES.values(), ids=EDGES.keys())
+@pytest.mark.parametrize("mark", ZERO_WIDTH.values(), ids=ZERO_WIDTH.keys())
+def test_a_zero_width_character_at_a_value_edge_separates_it(
+    kind: str, edge: str, mark: str
+) -> None:
+    """At a value's edge the character parts it from its neighbour, as a space.
+
+    An address can also be read across it, word and all, as it could be with
+    the character inside the address: that span covers the address.
+    """
+    for label, value in forms(kind):
+        text = edge.format(label=label.rstrip(": "), value=value, mark=mark)
+        spaced = findings(text.replace(mark, " "))
+        if kind != "EMAIL":
+            assert findings(text) == spaced
+            continue
+        assert spaced
+        assert all(
+            any(
+                (found, begin <= start, stop <= end) == (want, True, True)
+                for found, begin, end, _ in findings(text)
+            )
+            for want, start, stop, _ in spaced
+        )
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("mark", ZERO_WIDTH.values(), ids=ZERO_WIDTH.keys())
+def test_a_value_before_a_zero_width_character_and_a_digit_is_masked(
+    kind: str, mark: str
+) -> None:
+    for label, value in forms(kind):
+        text = f"x {label}{value}{mark}7 y"
+        start = text.index(value)
+        assert any(
+            found == kind and begin <= start and start + len(value) <= end
+            for found, begin, end, _ in findings(text)
+        )
+
+
+SIGNS = {
+    "fullwidth-plus": ("+", "\uff0b"),
+    "fullwidth-solidus": ("/", "\uff0f"),
+    "fullwidth-commercial-at": ("@", "\uff20"),
+}
+
+
+@pytest.mark.parametrize("sign", SIGNS.values(), ids=SIGNS.keys())
+def test_fullwidth_signs_read_as_ascii(sign: tuple[str, str]) -> None:
+    ascii_sign, wide = sign
+    applicable = [
+        (label, value)
+        for kind in KINDS
+        for label, value in forms(kind)
+        if ascii_sign in value
+    ]
+    assert applicable, "some form holds the sign"
+    for label, value in applicable:
+        assert_found_as_ascii(label, value, value.replace(ascii_sign, wide))
+
+
 def test_a_label_may_use_unicode_spaces_and_dashes() -> None:
     value = make_tfn(random.Random(11))
     for label in ("Tax\u3000file\u2011number:\u2003", "TFN\u2013"):
@@ -164,8 +236,8 @@ def test_a_repeat_is_matched_by_its_folded_value() -> None:
 def test_a_recogniser_span_stays_in_the_text_as_given() -> None:
     _, email = written_forms(7)["EMAIL"][0]
     text = f"\u200b\uff11\u2013 {email}\u200b \u3000marker\u200b"
-    start, end = text.index("marker"), len(text) - 1
-    found = scan(text, packs=DEFAULT_PACKS, ner=FakeNer(candidate(start, len(text))))
+    start, end = text.index("marker"), len(text)
+    found = scan(text, packs=DEFAULT_PACKS, ner=FakeNer(candidate(start, end)))
     assert [(f.kind, f.start, f.end) for f in found.findings] == [
         ("EMAIL", text.index(email), text.index(email) + len(email)),
         ("AU_ACN", start, end),
@@ -245,12 +317,18 @@ def mixed_megabyte() -> tuple[str, str]:
     return "".join(mixed) * repeat, "".join(plain) * repeat
 
 
-def test_scanning_unicode_text_costs_at_most_about_twice_ascii() -> None:
-    mixed, plain = mixed_megabyte()
-    assert len(mixed) >= 1_000_000
+def best_time(text: str) -> float:
+    """The faster of two scans, so one slow moment does not decide."""
     timings = []
-    for text in (plain, mixed):
+    for _ in range(2):
         started = time.perf_counter()
         scan(text, packs=DEFAULT_PACKS)
         timings.append(time.perf_counter() - started)
-    assert timings[1] <= 2 * timings[0]
+    return min(timings)
+
+
+def test_scanning_unicode_text_costs_at_most_about_twice_ascii() -> None:
+    """ASCII text skips folding, so its time stands in for the time before it."""
+    mixed, plain = mixed_megabyte()
+    assert len(mixed) >= 1_000_000
+    assert best_time(mixed) <= 2 * best_time(plain)

@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from math import inf
 
-from caesura_trace.core.fold import FoldedText
+from caesura_trace.core.fold import FoldedText, zero_width_at
 from caesura_trace.core.models import Basis, Finding, ScanResult
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.policy import LabelIndex
@@ -13,6 +13,14 @@ from caesura_trace.core.ports import NerPort
 from caesura_trace.core.recognizers import recognize, value_key
 
 _BASIS_ORDER: dict[Basis, int] = {"checksum": 0, "label": 1, "format": 2}
+# A view of the text, its labels, the spans to read (None for all of it) and
+# the way back to the text's own offsets (None when they are the same).
+_View = tuple[
+    str,
+    LabelIndex,
+    Sequence[tuple[int, int] | None],
+    Callable[[int, int], tuple[int, int]] | None,
+]
 
 
 def resolve_overlaps(
@@ -30,15 +38,20 @@ def resolve_overlaps(
     order = {kind: i for i, kind in enumerate(kind_order(packs))}
     if text is not None and labels is None:
         labels = LabelIndex(text)
+    marks = [] if text is None else zero_width_at(text)
 
-    # A kind whose own label is in reach comes first, then the stronger basis:
-    # an NDIS number beside its label stays NDIS though it passes a checksum.
-    def rank(finding: Finding) -> tuple[bool, int, float, int, int, int]:
+    # A kind whose own label is in reach comes first. Then a span read across
+    # a zero-width character outranks a part of it: the character sits inside
+    # a value. Then the stronger basis: an NDIS number beside its label stays
+    # NDIS though it passes a checksum.
+    def rank(finding: Finding) -> tuple[bool, bool, int, float, int, int, int]:
         distance = (
             None if labels is None else labels.distance(finding.kind, finding.start)
         )
+        index = bisect_left(marks, finding.start)
         return (
             distance is None,
+            index == len(marks) or marks[index] >= finding.end,
             _BASIS_ORDER[finding.basis],
             inf if distance is None else distance,
             finding.start - finding.end,
@@ -77,50 +90,69 @@ def resolve_overlaps(
 def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> ScanResult:
     """Find enabled identifiers and return winner offsets and counts by kind.
 
-    The recognizers read the folded text (see core/fold.py): a value written
-    with other digits, dashes or spaces, or with zero-width characters inside
-    it, is found as if written in ASCII. Offsets are into text as given.
+    The recognizers read the folded views of the text (see core/fold.py): a
+    value written with other digits, dashes or spaces is found as if written
+    in ASCII. When the text holds zero-width characters, both views are
+    read: the aligned one, where such a character beside a value parts it
+    from its neighbour, and the joined one, where one inside a value is
+    read as nothing. Offsets are into text as given.
     """
     folded = FoldedText(text)
     date_orders = frozenset(order for pack in packs for order in pack.date_orders)
-    labels = LabelIndex(folded.text)
-    candidates = [
-        finding
-        for kind in kind_order(packs)
-        for finding in recognize(folded.text, kind, date_orders, labels)
-    ]
+    labels = LabelIndex(folded.aligned)
+    # The joined view is read only on the lines that hold a zero-width
+    # character: elsewhere it is the aligned view.
+    views: list[_View] = [(folded.aligned, labels, [None], None)]
+    if folded.text is not folded.aligned:
+        lines = folded.break_lines()
+        views.append((folded.text, LabelIndex(folded.text), lines, folded.to_original))
+
+    def found(kinds: Iterable[str], known: dict[str, set[str]]) -> Iterator[Finding]:
+        for view, view_labels, spans, move in views:
+            hits = (
+                finding
+                for kind in kinds
+                for span in spans
+                for finding in recognize(
+                    view,
+                    kind,
+                    date_orders,
+                    view_labels,
+                    known.get(kind, frozenset()),
+                    span,
+                )
+            )
+            yield from hits if move is None else _moved(hits, move)
+
+    candidates = list(found(kind_order(packs), {}))
     if ner is not None:
-        candidates.extend(_moved(ner.find(text), folded.to_folded))
+        candidates.extend(ner.find(text))
     findings = resolve_overlaps(
-        candidates, packs=packs, text=folded.text, labels=labels
+        candidates, packs=packs, text=folded.aligned, labels=labels
     )
     # A value found once is found wherever it repeats, label or not. The keys
-    # live only for this call, as the text does.
+    # are of the folded value, and live only for this call, as the text does.
     known: dict[str, set[str]] = {}
     for finding in findings:
-        key = value_key(finding.kind, folded.text[finding.start : finding.end])
-        known.setdefault(finding.kind, set()).add(key)
+        value = FoldedText(text[finding.start : finding.end]).text
+        known.setdefault(finding.kind, set()).add(value_key(finding.kind, value))
     seen = {(f.kind, f.start, f.end) for f in candidates}
     repeats = [
         finding
-        for kind, keys in known.items()
-        for finding in recognize(folded.text, kind, date_orders, labels, keys)
+        for finding in found(known, known)
         if (finding.kind, finding.start, finding.end) not in seen
     ]
     if repeats:
         findings = resolve_overlaps(
-            [*candidates, *repeats], packs=packs, text=folded.text, labels=labels
+            [*candidates, *repeats], packs=packs, text=folded.aligned, labels=labels
         )
-    if folded.text is not text:
-        findings = tuple(_moved(findings, folded.to_original))
     return ScanResult(findings=findings, counts=dict(Counter(f.kind for f in findings)))
 
 
 def _moved(
     findings: Iterable[Finding], move: Callable[[int, int], tuple[int, int]]
 ) -> Iterator[Finding]:
-    """The findings at their spans in the other text; any left empty is dropped."""
+    """The findings at their spans in the original text."""
     for finding in findings:
         start, end = move(finding.start, finding.end)
-        if start < end:
-            yield finding.model_copy(update={"start": start, "end": end})
+        yield finding.model_copy(update={"start": start, "end": end})

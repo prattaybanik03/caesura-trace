@@ -97,11 +97,14 @@ def recognize(
     date_orders: frozenset[str],
     labels: LabelIndex | None = None,
     known: Set[str] = frozenset(),
+    span: tuple[int, int] | None = None,
 ) -> Iterator[Finding]:
     """Yield validated candidates of one enabled kind, with offsets only.
 
     Pass one LabelIndex of the text when recognizing several kinds. A value
-    whose value_key is in known needs no label: it was found elsewhere.
+    whose value_key is in known needs no label: it was found elsewhere. With
+    span, only text[start:end] is read for values: give whole lines, as no
+    value crosses a line. Labels may lie outside it.
     """
     pattern = FORMS.get(kind)
     if pattern is None:
@@ -110,7 +113,7 @@ def recognize(
         labels = LabelIndex(text)
     validator = _CHECKSUMS.get(kind)
     labelled_validator = _LABELLED.get(kind)
-    for match in pattern.finditer(text):
+    for match in pattern.finditer(text, *(span or (0, len(text)))):
         value = match[0]
         if (
             _needs_label(kind, value)

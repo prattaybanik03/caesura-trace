@@ -75,9 +75,12 @@ How it decides:
   example, a digit followed by a space before a grouped number can make it
   look like part of a longer number. Dates must repeat in the same spelling.
 - Digits from other scripts, such as fullwidth digits, are read as 0 to 9,
-  Unicode dashes and minus signs as hyphens, and Unicode spaces as spaces.
-  Zero-width characters are ignored, so one inside a value does not hide it.
-  The masked span still covers the characters as written.
+  Unicode dashes and minus signs as hyphens, Unicode spaces as spaces, and
+  fullwidth plus signs, slashes and at signs as their ASCII forms. A value is
+  read both with and without its zero-width characters, so one inside a value
+  does not hide it, and one between a value and a word or label separates
+  them as a space would. The masked span still covers the characters as
+  written.
 
 What it misses or gets wrong:
 
@@ -91,8 +94,11 @@ What it misses or gets wrong:
   checksum and are masked as a TFN or ACN. A ten-digit number that starts with
   a zero can be masked as a phone number, and a number beside a BSB label, such
   as an account number, as a BSB.
-- A value with only a zero-width character between it and its label or
-  another number: because that character is ignored, the two read as joined.
+- A value with only a zero-width character between it and another number,
+  or between an email address and a word, can be read as one longer value.
+  The mask then covers both.
+- A label with a zero-width character inside it counts only on the value's
+  own line.
 
 ## Benchmark
 
