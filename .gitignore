@@ -4,6 +4,7 @@ caesura_audit.jsonl
 # Files the README examples create. A map holds the original values.
 *-map.json
 sample.txt
+case.txt
 redacted.txt
 restored.txt
 .caesura-*
