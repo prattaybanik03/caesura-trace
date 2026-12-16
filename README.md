@@ -72,11 +72,12 @@ How it decides:
   always needs a label unless it matches a value already identified in the
   document. Its check uses weights given by secondary sources, not a
   published ATO specification. Eight digits followed by a space or hyphen and
-  one lone digit are not read as one, so a 9-digit value written 3-3-2-1 or
-  8-1 is never masked in part. Such a value is read whole as a 9-digit TFN
-  if it passes the 9-digit check, and also needs a label; if it fails, none
-  of it is masked. A separate longer number after the eight digits, such as
-  a year or a date, does not stop them being read.
+  a group of one to three digits are not read as one, so a longer value
+  written 3-3-2-1, 3-3-2-2 or 8-2 is never masked in part. A 9-digit value
+  written 3-3-2-1 or 8-1 is read whole as a 9-digit TFN if it passes the
+  9-digit check, and also needs a label; if it fails, none of it is masked.
+  A separate year, date or time after the eight digits does not stop them
+  being read.
 - A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
 - A label counts shortly before the value on the same line, alone in
@@ -143,6 +144,10 @@ What it misses or gets wrong:
   as an account number, as a BSB. Another 8-digit number beside a TFN label,
   such as a reference number, can pass the weak 8-digit check and be masked
   as a TFN.
+- A 9-digit TFN beside its label written in a rarer grouping, such as 4-4-1,
+  2-2-2-2-1, or 3-3-2-1 with both a space and a hyphen inside its first eight
+  digits, is not found. An 8-digit TFN followed by a short number of up to
+  three digits, such as a house number, is not found either.
 - A value with only a zero-width character between it and another number,
   or between an email address and a word, can be read as one longer value.
   The mask then covers both.

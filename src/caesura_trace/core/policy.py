@@ -138,14 +138,17 @@ def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
 
 _SPACED9 = f"{_G3}{_SP}{_G3}{_SP}{_G3}"
 _HYPHEN9 = f"{_G3}-{_G3}-{_G3}"
-# One digit on its own, as the last group of 3-3-2-1 or 8-1: not the start of
-# a longer number, a date (1/02/1980) or a time.
-_LONE = r"[0-9](?![^\W_]|[/.:-][0-9])"
-_NO_MORE = rf"(?!{_JOIN}{_LONE})"  # 3-3-2 is not 3-3-2-1 cut short
+# Digits that do not start a longer number, a date (1/02/1980, 5 March 1980,
+# 12-Mar-1980) or a time.
+_ENDS = rf"(?![^\W_]|[/.:-][0-9]|{_JOIN}{_MONTH}(?![^\W_]))"
+_LONE = rf"[0-9]{_ENDS}"  # the last group of 3-3-2-1 or 8-1
+_SHORT = rf"[0-9]{{1,3}}{_ENDS}"  # a group of one to three digits after eight
+_NO_MORE = rf"(?!{_JOIN}{_SHORT})"  # 3-3-2 is not 3-3-2-1 or 3-3-2-2 cut short
 _LAST = rf"(?:{_JOIN}{_LONE})?{_NO_MORE}"  # a lone ninth digit, if one follows
 _FORMS = {
     # An older TFN has 8 digits, grouped 3-3-2, and never ends where a space or
-    # hyphen and one lone digit follow, which would leave that digit in clear.
+    # hyphen and a group of one to three digits follow, which would leave the
+    # rest of a longer number in clear.
     # A 9-digit TFN written with a lone last digit (3-3-2-1, 8-1, either
     # separator) is read whole. A separate number after the eight digits, such
     # as a year or a date, does not hide them. See recognizers._needs_label.

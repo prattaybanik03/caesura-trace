@@ -10,6 +10,7 @@ from collections.abc import Callable
 import pytest
 
 from caesura_trace.core.checksums import valid_tfn
+from caesura_trace.core.policy import MONTHS
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_checksums import TFN8_WEIGHTS, make_tfn, make_tfn8
@@ -150,6 +151,9 @@ def separate_numbers() -> dict[str, str]:
         "year": f"{year}",
         "date": f"{day:02d}/{month:02d}/{year}",
         "one-digit-day-date": f"{day}/{month:02d}/{year}",
+        "spelled-date": f"{day} {MONTHS[month - 1].title()} {year}",
+        "two-digit-day-spelled-date": f"{day + 10} {MONTHS[month - 1][:3]} {year}",
+        "hyphenated-spelled-date": f"{day + 10}-{MONTHS[month - 1][:3]}-{year}",
     }
 
 
@@ -190,3 +194,29 @@ def test_an_unlabelled_nine_digit_tfn_with_a_last_lone_digit_is_not_found(
 ) -> None:
     written = NINE_SPLIT[form](nine_digit_tfn_on_an_eight_digit_one())
     assert found(f"Order {written} shipped.") == []
+
+
+def longer_value() -> str:
+    """An 8-digit TFN followed by six more digits, drawn from a seed."""
+    rng = random.Random(813)
+    return TFN8 + "".join(str(rng.randrange(10)) for _ in range(6))
+
+
+# A longer number whose first eight digits pass the 8-digit check, written
+# with a short group of one to three digits after them.
+LONGER_GROUPS = {
+    "spaced-3-3-2-2": lambda value: grouped(value, 3, 3, 2, 2),
+    "no-break-spaced-3-3-2-2": lambda value: grouped(value, 3, 3, 2, 2, sep="\u00a0"),
+    "hyphenated-3-3-2-2": lambda value: grouped(value, 3, 3, 2, 2, sep="-"),
+    "spaced-3-3-2-2-2": lambda value: grouped(value, 3, 3, 2, 2, 2),
+    "spaced-3-3-2-3": lambda value: grouped(value, 3, 3, 2, 3),
+    "compact-then-two": lambda value: grouped(value, 8, 2),
+    "compact-then-three": lambda value: grouped(value, 8, 3),
+    "compact-hyphen-two": lambda value: grouped(value, 8, 2, sep="-"),
+}
+
+
+@pytest.mark.parametrize("form", sorted(LONGER_GROUPS))
+def test_no_tfn_is_masked_in_part_of_a_longer_grouped_number(form: str) -> None:
+    # Masking the eight digits would leave the rest of the number in clear.
+    assert found(f"TFN: {LONGER_GROUPS[form](longer_value())} on file.") == []
