@@ -5,8 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
-import secrets
 import stat
 import sys
 import uuid
@@ -17,31 +15,38 @@ from typing import Literal, NoReturn, TextIO
 from pydantic import ValidationError
 
 from caesura_trace import __version__
-from caesura_trace.adapters.audit_jsonl import JsonlAuditSink
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.files import (
+    MAX_RESTORED_BYTES,
     MapExists,
+    append_receipt,
     check_distinct,
     check_local_paths,
     check_new_paths,
+    check_receipt,
+    collision_message,
+    decode_input,
+    fit_restored_output,
     leftover_warning,
+    map_data,
+    new_tag,
     publish,
     publish_pair,
+    read_input_file,
+    read_limit,
+    read_map,
+    restore_summary,
 )
 from caesura_trace.adapters.files import SafeError as UsageError
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import (
-    TOKEN_BODY,
-    TOKEN_MAX_LENGTH,
     Finding,
     Frozen,
-    TokenMap,
-    token_parts,
 )
 from caesura_trace.core.packs import kind_order, policy_version
-from caesura_trace.core.receipt import next_entry, verify_lines
+from caesura_trace.core.receipt import verify_lines
 from caesura_trace.core.redact import (
     TokenCollision,
     TokenMismatch,
@@ -51,13 +56,6 @@ from caesura_trace.core.redact import (
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 
-MAX_RESTORED_BYTES = 16 * 1024 * 1024
-# Tokens can be longer than the values they replace, so a redacted file may be
-# larger than the text it restores to.
-_READ_LIMITS = {"rehydrate input": 64 * 1024 * 1024}
-_MAP_FORMAT = "caesura-trace-map/2"
-_MAP_TOKEN = re.compile(TOKEN_BODY)
-_COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
 DEFAULT_RECEIPT = "caesura_audit.jsonl"
 LOCAL_FILES = "Use ordinary files in user-controlled local directories."
 
@@ -105,16 +103,6 @@ class TransformArgs(Frozen):
     map_file: str
     receipt: str | None
     force: bool = False
-
-
-class MapFile(TokenMap):
-    format: Literal["caesura-trace-map/2"]
-
-
-def _new_tag() -> str:
-    """Six base32 characters, drawn fresh for each redaction."""
-    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
-    return "".join(secrets.choice(alphabet) for _ in range(6))
 
 
 _INPUT_HELP = "input text file, or - to read standard input"
@@ -275,32 +263,7 @@ def _receipt(
     if path is None:
         _print_output("receipt: none (--no-receipt)", file=sys.stderr)
         return
-    target = Path(path)
-    sink = JsonlAuditSink(target)
-    guidance = "receipt preparation failed"
-    try:
-        entry = next_entry(
-            sink.last(),
-            run_id=run_id,
-            now=SystemClock().now(),
-            policy_version=policy,
-            command=command,
-            counts=counts,
-        )
-        guidance = "keep the receipt and verify it before retrying"
-        sink.append(entry)
-    except ValidationError as error:
-        raise UsageError("\n".join(safe_errors(error))) from None
-    except (OSError, ValueError, KeyboardInterrupt) as error:
-        if guidance == "receipt preparation failed":
-            if isinstance(error, ValueError):
-                # Ask the verifier for the location without rendering sink error text.
-                with suppress(Exception, KeyboardInterrupt):
-                    reason = verify_lines(target.read_bytes(), known_kinds=()).reason
-                    if reason is not None:
-                        guidance = f"{guidance}; {reason}"
-            guidance += "; use verify-receipt to check the file"
-        raise UsageError(f"{type(error).__name__}: receipt file; {guidance}") from None
+    append_receipt(Path(path), run_id, policy, counts, command)
     location = (
         f"{DEFAULT_RECEIPT} (current directory)"
         if path == DEFAULT_RECEIPT
@@ -317,74 +280,11 @@ def _warn_leftovers(*paths: Path) -> None:
         _print_output(warning, file=sys.stderr)
 
 
-def _check_receipt(path: str | None) -> None:
-    """Refuse an unusable receipt before a transform writes any file."""
-    if path is None:
-        return
-    target = Path(path)
-    if not target.parent.is_dir():
-        raise UsageError("receipt file: folder not found; nothing was written")
-    try:
-        JsonlAuditSink(target).last()
-    except (OSError, ValueError) as error:
-        detail = ""
-        if isinstance(error, ValueError):
-            # Ask the verifier for the location without rendering sink error text.
-            with suppress(Exception):
-                reason = verify_lines(target.read_bytes(), known_kinds=()).reason
-                if reason is not None:
-                    detail = f"; {reason}"
-        raise UsageError(
-            f"{type(error).__name__}: receipt file{detail}; "
-            "use verify-receipt to check the file; nothing was written"
-        ) from None
-
-
-def _tokens(count: int) -> str:
-    return f"{count} token" if count == 1 else f"{count} tokens"
-
-
 def _read_input(args: ScanArgs | TransformArgs, role: str = "scan input") -> str:
     check_local_paths(args.path)
-    path = Path(args.path)
-    limit = _READ_LIMITS.get(role, MAX_RESTORED_BYTES)
     if args.path == "-":
-        data = sys.stdin.buffer.read(limit + 1)
-    else:
-        if path.is_dir():
-            raise UsageError(
-                "scan takes one file; folders arrive in v0.2"
-                if role == "scan input"
-                else "input must be an ordinary file"
-            )
-        try:
-            same_file = args.receipt is not None and path.samefile(args.receipt)
-        except FileNotFoundError:
-            same_file = False
-        except OSError as error:
-            raise UsageError(
-                f"{type(error).__name__}: scan input or receipt file; "
-                "could not check that the files are different"
-            ) from None
-        if same_file:
-            raise UsageError("scan input and receipt must be different files")
-        with path.open("rb") as stream:
-            data = stream.read(limit + 1)
-    if len(data) > limit:
-        if role == "redact input":
-            raise UsageError(
-                "input exceeds 16 MiB, the most rehydrate can restore; "
-                "nothing was written"
-            )
-        size = f"{limit // (1024 * 1024)} MiB"
-        raise UsageError(f"{role} exceeds {size}; split it into smaller files")
-    try:
-        return data.decode("utf-8", errors="strict")
-    except UnicodeDecodeError as error:
-        line = data.count(b"\n", 0, error.start) + 1
-        raise UsageError(
-            f"UnicodeDecodeError: {role}, line {line}; save the file as UTF-8 text"
-        ) from None
+        return decode_input(sys.stdin.buffer.read(read_limit(role) + 1), role)
+    return read_input_file(Path(args.path), role, args.receipt)
 
 
 def _check_sample_path(path: Path, receipt: str | None, *, created: bool) -> None:
@@ -461,39 +361,6 @@ def _check_new_paths(args: TransformArgs, *, redact: bool) -> None:
     check_new_paths(paths, lambda: _check_distinct(args))
 
 
-def _fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) -> None:
-    """Count UTF-8 bytes before assembling the restored text."""
-    remaining = MAX_RESTORED_BYTES
-    cursor = 0
-    encoded_sizes: dict[str, int] = {}
-    known_kinds = set(kind_order(DEFAULT_PACKS))
-    for match in _MAP_TOKEN.finditer(text):
-        token = match[0]
-        if len(token) > TOKEN_MAX_LENGTH:
-            continue
-        kind, number, _ = token_parts(token)
-        if number == 0:
-            continue
-        original = mapping.tokens.get(token)
-        if original is None:
-            continue
-        if match.start() - cursor > remaining:
-            raise UsageError("restored output exceeds 16 MiB")
-        remaining -= len(text[cursor : match.start()].encode("utf-8"))
-        if len(original) > remaining:
-            raise UsageError("restored output exceeds 16 MiB")
-        if token not in encoded_sizes:
-            encoded_sizes[token] = len(original.encode("utf-8"))
-        remaining -= encoded_sizes[token]
-        if remaining < 0:
-            raise UsageError("restored output exceeds 16 MiB")
-        if kind in known_kinds:
-            counts[kind] = counts.get(kind, 0) + 1
-        cursor = match.end()
-    if len(text[cursor:]) > remaining or len(text[cursor:].encode("utf-8")) > remaining:
-        raise UsageError("restored output exceeds 16 MiB")
-
-
 def _transform(
     args: TransformArgs, command: str, run_id: str, policy: str, counts: dict[str, int]
 ) -> None:
@@ -504,7 +371,7 @@ def _transform(
         )
     _warn_leftovers(Path(args.out), Path(args.map_file))
     text = _read_input(args, f"{command} input")
-    _check_receipt(args.receipt)
+    check_receipt(args.receipt)
     if command == "redact":
         if len(text.encode("utf-8")) > MAX_RESTORED_BYTES:
             raise UsageError(
@@ -513,25 +380,17 @@ def _transform(
             )
         scan_result = scan(text, packs=DEFAULT_PACKS, ner=NullNer())
         try:
-            result = redact(text, scan_result.findings, _new_tag())
+            result = redact(text, scan_result.findings, new_tag())
         except TokenCollision as error:
-            detail = str(error)
-            if _COLLISION.fullmatch(detail):
-                raise UsageError(detail) from None
-            raise UsageError("token collision") from None
+            raise UsageError(collision_message(error)) from None
         counts.update(scan_result.counts)
-        mapping = MapFile(
-            format=_MAP_FORMAT,
-            tag=result.token_map.tag,
-            tokens=result.token_map.tokens,
-        )
         _check_new_paths(args, redact=True)
         try:
             publish_pair(
                 Path(args.out),
                 Path(args.map_file),
                 result.text,
-                mapping.model_dump_json().encode(),
+                map_data(result.token_map),
                 force=args.force,
             )
         except MapExists:
@@ -549,12 +408,9 @@ def _transform(
             file=sys.stderr,
         )
     else:
-        try:
-            mapping = MapFile.model_validate_json(Path(args.map_file).read_bytes())
-        except OSError as error:
-            raise UsageError(f"{type(error).__name__}: map file") from None
+        mapping = read_map(Path(args.map_file))
         restored_counts: dict[str, int] = {}
-        _fit_restored_output(text, mapping, restored_counts)
+        fit_restored_output(text, mapping, restored_counts)
         try:
             restored = rehydrate(text, mapping)
         except TokenMismatch as error:
@@ -565,11 +421,7 @@ def _transform(
         counts.update(restored_counts)
         _check_new_paths(args, redact=False)
         publish(Path(args.out), restored.text.encode("utf-8"))
-        message = f"restored {_tokens(restored.restored)}"
-        if left := len(restored.unknown_tokens):
-            verb = "was" if left == 1 else "were"
-            message += f"; {_tokens(left)} {verb} not in the map, left as written"
-        _print_output(message, file=sys.stderr)
+        _print_output(restore_summary(restored), file=sys.stderr)
     try:
         _receipt(args.receipt, run_id, policy, counts, command)
     except UsageError as error:
