@@ -1,0 +1,164 @@
+"""SYNTHETIC: folder scans over files holding generated values."""
+
+from __future__ import annotations
+
+import io
+import os
+from pathlib import Path
+
+import pytest
+
+from caesura_trace.adapters import folders
+from caesura_trace.adapters.files import MAX_RESTORED_BYTES, SafeError, map_data
+from caesura_trace.adapters.folders import folder_summary, scan_folder
+from caesura_trace.core.models import TokenMap
+from tests.trace.test_recognizers import written_forms
+
+FORMS = written_forms(31)
+EMAIL = FORMS["EMAIL"][0][1]
+TFN = FORMS["AU_TFN"][2][1]
+
+
+def write(path: Path, data: str | bytes) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data.encode() if isinstance(data, str) else data)
+    return path
+
+
+def record_opens(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    opened: list[str] = []
+    real_open = os.open
+
+    def recording(path: str, flags: int, *args: int) -> int:
+        opened.append(str(path))
+        return real_open(path, flags, *args)
+
+    monkeypatch.setattr(os, "open", recording)
+    return opened
+
+
+def test_walk_is_sorted_and_finds_lines_and_columns(tmp_path: Path) -> None:
+    write(tmp_path / "b.txt", f"first\n  {EMAIL}\n")
+    write(tmp_path / "b" / "inner.txt", f"TFN: {TFN}")
+    write(tmp_path / "a.txt", "nothing here")
+    write(tmp_path / "c" / "d" / "deep.md", f"{EMAIL} and {EMAIL}")
+    report = scan_folder(tmp_path)
+    assert [item.path for item in report.files] == [
+        "a.txt",
+        "b/inner.txt",
+        "b.txt",
+        "c/d/deep.md",
+    ]
+    assert report.skipped == ()
+    clean, inner, outer, deep = report.files
+    assert clean.findings == ()
+    assert clean.counts == {}
+    assert [(f.line, f.column, f.kind) for f in outer.findings] == [(2, 3, "EMAIL")]
+    assert [(f.line, f.column, f.kind) for f in inner.findings] == [(1, 6, "AU_TFN")]
+    assert deep.counts == {"EMAIL": 2}
+    assert report.counts == {"AU_TFN": 1, "EMAIL": 3}
+    assert scan_folder(tmp_path) == report
+    assert folder_summary(report) == "4 files scanned, 3 with findings, 0 skipped"
+
+
+def test_each_skip_reason_is_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path / ".git" / "config", EMAIL)
+    write(tmp_path / "sub" / ".svn" / "entries", EMAIL)
+    write(tmp_path / ".hg" / "store", EMAIL)
+    write(tmp_path / "binary.dat", f"{EMAIL}\0".encode())
+    write(tmp_path / "latin.txt", EMAIL.encode() + b"\xff")
+    with (tmp_path / "large.txt").open("wb") as large:
+        large.truncate(MAX_RESTORED_BYTES + 1)
+    token_map = TokenMap(tag="K7QW2M", tokens={"[EMAIL_1_K7QW2M]": EMAIL})
+    write(tmp_path / "notes.json", map_data(token_map))
+    write(tmp_path / "caesura_audit.jsonl", EMAIL)
+    receipt = write(tmp_path / "sub" / "log.jsonl", EMAIL)
+    write(tmp_path / ".caesura-staged", EMAIL)
+    write(tmp_path / "locked.txt", EMAIL)
+    write(tmp_path / "shut" / "inside.txt", EMAIL)
+    write(tmp_path / "plain.txt", EMAIL)
+    real_open, real_scandir = os.open, os.scandir
+
+    def deny_open(path: str, flags: int, *args: int) -> int:
+        if Path(path).name == "locked.txt":
+            raise PermissionError("synthetic")
+        return real_open(path, flags, *args)
+
+    def deny_scandir(path: str) -> object:
+        if Path(path).name == "shut":
+            raise PermissionError("synthetic")
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "open", deny_open)
+    monkeypatch.setattr(os, "scandir", deny_scandir)
+    report = scan_folder(tmp_path, receipt=receipt)
+    assert [item.path for item in report.files] == ["plain.txt"]
+    assert report.counts == {"EMAIL": 1}
+    assert {item.path: item.reason for item in report.skipped} == {
+        ".caesura-staged": "trace_file",
+        ".git": "version_control",
+        ".hg": "version_control",
+        "binary.dat": "not_text",
+        "caesura_audit.jsonl": "trace_file",
+        "large.txt": "too_large",
+        "latin.txt": "not_text",
+        "locked.txt": "unreadable",
+        "notes.json": "trace_file",
+        "shut": "unreadable",
+        "sub/.svn": "version_control",
+        "sub/log.jsonl": "trace_file",
+    }
+    assert folder_summary(report) == (
+        "1 file scanned, 1 with findings, 12 skipped (version control folders: 3, "
+        "not UTF-8 text: 2, over 16 MiB: 1, Trace's own files: 4, unreadable: 2)"
+    )
+
+
+def test_a_file_past_the_limit_is_read_no_further(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The file grows after the size check: the read still stops at limit + 1.
+    write(tmp_path / "grows.txt", "x" * 64)
+    monkeypatch.setattr(folders, "read_limit", lambda role: 16)
+    reads: list[int] = []
+
+    class Counted(io.FileIO):
+        def read(self, size: int | None = -1) -> bytes:
+            reads.append(-1 if size is None else size)
+            return super().read(size) or b""
+
+    real_stat = os.stat
+
+    def small_stat(path: str, **kwargs: bool) -> os.stat_result:
+        status = real_stat(path, **kwargs)
+        return os.stat_result((*status[:6], 1, *status[7:10]))
+
+    monkeypatch.setattr(os, "fdopen", lambda fd, mode: Counted(fd, "r"))
+    monkeypatch.setattr(os, "stat", small_stat)
+    report = scan_folder(tmp_path)
+    assert [(s.path, s.reason) for s in report.skipped] == [("grows.txt", "too_large")]
+    assert reads == [17]
+
+
+def test_more_files_than_the_limit_stops_before_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for index in range(4):
+        write(tmp_path / f"file{index}.txt", EMAIL)
+    monkeypatch.setattr(folders, "MAX_FOLDER_FILES", 3)
+    opened = record_opens(monkeypatch)
+    with pytest.raises(SafeError) as raised:
+        scan_folder(tmp_path)
+    assert str(raised.value) == (
+        "folder holds more than 3 files; scan a smaller folder"
+    )
+    assert opened == []
+    monkeypatch.setattr(folders, "MAX_FOLDER_FILES", 4)
+    assert len(scan_folder(tmp_path).files) == 4
+
+
+def test_an_unreadable_folder_is_a_safe_error(tmp_path: Path) -> None:
+    with pytest.raises(SafeError, match=r"^FileNotFoundError: scan folder$"):
+        scan_folder(tmp_path / "absent")
