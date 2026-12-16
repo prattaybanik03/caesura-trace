@@ -105,6 +105,11 @@ def value_key(kind: KindKey, value: str) -> str:
         return value
     if kind == "AU_DVA":
         return value.replace(" ", "").upper()
+    if kind == "AU_PHONE":  # its national form: +61, +61 (0) and (0X) read as 0X
+        digits = re.sub(r"[^0-9+]", "", value)
+        if digits.startswith("+61"):
+            return "0" + digits[3:].removeprefix("0")
+        return digits
     digits = checksums.digits_only(value)
     return digits[:10] if kind == "AU_MEDICARE" else digits  # a card, with any IRN
 

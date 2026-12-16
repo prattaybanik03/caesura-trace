@@ -6,11 +6,19 @@ from collections.abc import Callable
 import pytest
 
 from caesura_trace.core.checksums import valid_acn, valid_tfn
+from caesura_trace.core.recognizers import value_key
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_checksums import make_tfn
 from tests.trace.test_overlaps import dual_ndis
 from tests.trace.test_recognizers import grouped, written_forms
+
+
+def recognize_one(form: str) -> str:
+    """The kind of the one finding that spans the whole of form."""
+    (finding,) = scan(form, packs=DEFAULT_PACKS).findings
+    assert (finding.start, finding.end) == (0, len(form))
+    return finding.kind
 
 
 def kinds_at(text: str) -> list[tuple[str, int]]:
@@ -68,3 +76,30 @@ def test_an_earlier_unlabelled_copy_takes_the_labelled_kind() -> None:
     value = grouped(dual_ndis(random.Random(6)), 3, 3, 3)
     text = f"see {value}\nNDIS: {value}"
     assert kinds_at(text) == [("AU_NDIS", 4), ("AU_NDIS", text.rindex(value))]
+
+
+@pytest.mark.parametrize("area", ["4", "2", "3", "7", "8"])
+def test_phone_repeats_share_one_key_in_every_prefix(area: str) -> None:
+    # Nine digits after the leading zero, which no TFN or ACN check claims.
+    rng = random.Random(int(area))
+    rest = next(
+        rest
+        for _ in range(100)
+        if not (
+            valid_tfn(rest := f"{area}{rng.randrange(10**8):08d}") or valid_acn(rest)
+        )
+    )
+    spaced = grouped(rest, 3, 3, 3) if area == "4" else grouped(rest, 1, 4, 4)
+    forms = [
+        f"0{rest}",
+        f"0{spaced}",
+        f"+61{rest}",
+        f"+61 {spaced}",
+        f"+61 (0) {spaced}",
+        f"+61(0){rest}",
+    ]
+    if area != "4":
+        forms.append(f"(0{area}) {spaced[2:]}")
+    for form in forms:
+        assert recognize_one(form) == "AU_PHONE"
+    assert len({value_key("AU_PHONE", form) for form in forms}) == 1
