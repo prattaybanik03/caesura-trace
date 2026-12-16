@@ -1,6 +1,7 @@
 """SYNTHETIC: dates of birth are computed from a seed; test IDs name spellings only."""
 
 import random
+from calendar import isleap
 
 import pytest
 
@@ -87,6 +88,14 @@ IMPOSSIBLE = {
 @pytest.mark.parametrize("written", IMPOSSIBLE.values(), ids=IMPOSSIBLE.keys())
 def test_impossible_dob_spelling_is_not_found(written: str) -> None:
     assert [kind for kind, _ in found(f"DOB: {written}")] == []
+
+
+@pytest.mark.parametrize("sep", ["/", "-", "."], ids=["slash", "hyphen", "dots"])
+def test_a_two_digit_year_may_be_read_in_the_2000s(sep: str) -> None:
+    # A leap day whose short year is a leap year only in the 2000s reading.
+    short = next(y for y in range(100) if isleap(2000 + y) and not isleap(1900 + y))
+    written = sep.join(("29", "02", f"{short:02d}"))
+    assert found(f"DOB: {written} (recorded)") == [("DOB", written)]
 
 
 @pytest.mark.parametrize(
