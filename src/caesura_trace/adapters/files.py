@@ -153,7 +153,7 @@ def read_input_file(path: Path, role: str, receipt: str | None = None) -> str:
     """Read at most the role's limit from an ordinary file that is not receipt."""
     if path.is_dir():
         raise SafeError(
-            "scan takes one file; folders arrive in v0.2"
+            "scan takes one file, not a folder"
             if role == "scan input"
             else "input must be an ordinary file"
         )

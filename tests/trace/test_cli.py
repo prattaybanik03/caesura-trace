@@ -65,7 +65,7 @@ def test_scan_stdin_and_directory(
     assert "receipt: none (--no-receipt)" in output.err
     assert not Path("caesura_audit.jsonl").exists()
     assert main(["scan", str(tmp_path)]) == 2
-    assert "scan takes one file; folders arrive in v0.2" in capsys.readouterr().err
+    assert "scan takes one file, not a folder" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

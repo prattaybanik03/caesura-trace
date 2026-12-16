@@ -97,6 +97,12 @@ def _stderr(line: str) -> None:
         print(line, file=sys.stderr, flush=True)
 
 
+def _read_text(path: Path, role: str) -> str:
+    if path.is_dir():
+        raise SafeError("choose one text file, not a folder")
+    return read_input_file(path, role)
+
+
 def _replace_question(names: list[str]) -> str:
     if len(names) == 1:
         return f"The {names[0]} already exists. Replace it?"
@@ -176,7 +182,7 @@ class Presenter:
     def open_file(self, path: Path) -> str:
         with self._record("open") as entry:
             check_local_paths(str(path))
-            text = read_input_file(path, "scan input")
+            text = _read_text(path, "scan input")
             message = self._show(text, path.name, path)
             entry["counts"] = self._counts
         return message
@@ -280,7 +286,7 @@ class Presenter:
         with self._record("restore") as entry:
             check_local_paths(str(redacted), str(map_path))
             check_distinct([redacted, map_path])
-            text = read_input_file(redacted, "rehydrate input")
+            text = _read_text(redacted, "rehydrate input")
             mapping = read_map(map_path)
             counts: dict[str, int] = {}
             fit_restored_output(text, mapping, counts)

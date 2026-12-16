@@ -249,3 +249,17 @@ def test_save_and_restore_messages_and_logs_hold_no_values(tmp_path: Path) -> No
     values = sample_values()
     for text in [*messages, *logs, *receipt]:
         assert all(value not in text for value in values)
+
+
+def test_a_folder_is_refused_with_a_plain_message(tmp_path: Path) -> None:
+    out, mapping = tmp_path / "redacted.txt", tmp_path / "local-map.json"
+    redacted_sample().save_redacted(out, mapping, never)
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    presenter = Presenter(log=lambda line: None)
+    with pytest.raises(SafeError) as opened:
+        presenter.open_file(folder)
+    with pytest.raises(SafeError) as restored:
+        presenter.restore(folder, mapping)
+    assert str(opened.value) == "choose one text file, not a folder"
+    assert str(restored.value) == "choose one text file, not a folder"
