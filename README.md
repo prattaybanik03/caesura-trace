@@ -82,7 +82,9 @@ How it decides:
   a table. Labels inside snake_case and camelCase keys such as
   `tax_file_number`, `client_tfn` or `clientTfn` count, and so do the dotted
   labels "A.B.N." and "A.C.N.". A word that only contains a label's letters,
-  such as "abnormal", does not.
+  such as "abnormal", does not. The broad words "born", "veteran" and "gold",
+  "white" or "orange card" count as words and in snake_case keys, but not
+  after a change of case, so `newBorn` and `myGoldCard` are not labels.
 - The scanner checks for repeats of identified values even without another
   label. Each copy still needs a supported format and clear boundaries. For
   example, a digit followed by a space before a grouped number can make it

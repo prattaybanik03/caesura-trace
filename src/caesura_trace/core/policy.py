@@ -14,10 +14,16 @@ _LABELS = {
     "AU_ACN": rf"ACN|A\.C\.N\.?|australian{_S}company{_S}number",
     "AU_MEDICARE": r"Medicare",
     "AU_IHI": rf"IHI|healthcare{_S}identifier",
-    "AU_DVA": rf"DVA|veteran|(?:gold|white|orange){_S}card",
+    "AU_DVA": r"DVA",
     "AU_BSB": rf"BSB|bank{_S}state{_S}branch",
     "AU_NDIS": r"NDIS",
-    "DOB": rf"DOB|D\.O\.B|date{_S}of{_S}birth|birth{_S}date|birthday|born",
+    "DOB": rf"DOB|D\.O\.B|date{_S}of{_S}birth|birth{_S}date|birthday",
+}
+# Broad words that are labels only as a whole word or a snake_case part, never
+# after a change of case: newBorn, myGoldCard and isVeteran are not labels.
+_WORD_LABELS = {
+    "AU_DVA": rf"veteran|(?:gold|white|orange){_S}card",
+    "DOB": r"born",
 }
 # A label is a whole word, but "_" separates words: client_tfn, tax_file_no.
 # So does a change of case in a camelCase key: clientTfn, ClientTFN,
@@ -29,21 +35,30 @@ _CAMEL_END = rf"(?:{_CAMEL}|(?-i:(?<=[A-Z])(?=[A-Z][a-z])))"  # TFNValue
 _NUMBER = rf"(?:{_S}(?:number|no|num))?"
 
 
-def key_label(aliases: str, suffix: str = _NUMBER) -> re.Pattern[str]:
+def key_label(aliases: str, suffix: str = _NUMBER, words: str = "") -> re.Pattern[str]:
     """A label pattern that reads labels inside keys, in any case style.
 
     Join the words of an alias with LABEL_GAP: tax file, tax_file, tax-file.
-    A change of case also parts words: taxFile.
+    A change of case also parts words: taxFile. The aliases in words start a
+    label only where a word starts, not after a change of case.
     """
+    label = rf"(?:(?<![^\W_])|{_CAMEL})(?:{aliases})"
+    if words:
+        label = rf"(?:{label}|(?<![^\W_])(?:{words}))"
     return re.compile(
-        rf"(?:(?<![^\W_])|{_CAMEL})(?:{aliases}){suffix}(?:(?![^\W_])|{_CAMEL_END})",
+        rf"{label}{suffix}(?:(?![^\W_])|{_CAMEL_END})",
         re.IGNORECASE,
     )
 
 
 LABEL_GAP = _S  # for labels built elsewhere with key_label
-_LABEL_PATTERNS = {kind: key_label(aliases) for kind, aliases in _LABELS.items()}
-_ANY_LABEL = key_label("|".join(_LABELS.values()))
+_LABEL_PATTERNS = {
+    kind: key_label(aliases, words=_WORD_LABELS.get(kind, ""))
+    for kind, aliases in _LABELS.items()
+}
+_ANY_LABEL = key_label(
+    "|".join(_LABELS.values()), words="|".join(_WORD_LABELS.values())
+)
 
 
 def starts_label(text: str, index: int) -> bool:
@@ -60,7 +75,9 @@ _LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 _LABEL_TAIL = re.compile(r"[ \t\u00a0:=#.-]*")  # may follow a label that ends a line
 _DELIMITERS = (",", "\t", ";", "|")
 # One extra character preserves the left word boundary at the edge of the slice.
-_LABEL_LOOKBACK = LABEL_WINDOW + max(map(len, _LABELS.values())) + 1
+_LABEL_LOOKBACK = (
+    LABEL_WINDOW + max(map(len, (*_LABELS.values(), *_WORD_LABELS.values()))) + 1
+)
 
 MONTHS = (
     "january",

@@ -161,6 +161,9 @@ def test_dotted_company_labels(kind: str, label: str) -> None:
         ("AU_NDIS", "participantNdisNumber"),
         ("AU_DVA", "veteranDvaNo"),
         ("DOB", "patientDateOfBirth"),
+        ("DOB", "clientBirthDate"),
+        ("DOB", "patientBirthday"),
+        ("AU_ABN", "payeeAustralianBusinessNumber"),
     ],
     ids=[
         "tfn-camel",
@@ -175,6 +178,9 @@ def test_dotted_company_labels(kind: str, label: str) -> None:
         "ndis",
         "dva",
         "dob",
+        "dob-birth-date",
+        "dob-birthday",
+        "abn-words",
     ],
 )
 def test_labels_inside_camel_case_keys(kind: str, key: str) -> None:
@@ -199,6 +205,12 @@ def test_labels_inside_camel_case_keys(kind: str, key: str) -> None:
         ("AU_DVA", "canDVAnce"),
         ("DOB", "stubborn"),
         ("DOB", "Stubborn"),
+        ("DOB", "newBorn"),
+        ("DOB", "FirstBorn"),
+        ("AU_DVA", "myGoldCard"),
+        ("AU_DVA", "hasWhiteCardNo"),
+        ("AU_DVA", "MyOrangeCard"),
+        ("AU_DVA", "isVeteran"),
     ],
     ids=[
         "abn-lower-word",
@@ -213,6 +225,12 @@ def test_labels_inside_camel_case_keys(kind: str, key: str) -> None:
         "dva-mixed-case-word",
         "dob-lower-word",
         "dob-capital-word",
+        "dob-camel-word",
+        "dob-pascal-word",
+        "dva-camel-card",
+        "dva-camel-card-number",
+        "dva-pascal-card",
+        "dva-camel-word",
     ],
 )
 def test_ordinary_words_are_not_labels(kind: str, word: str) -> None:
@@ -220,6 +238,36 @@ def test_ordinary_words_are_not_labels(kind: str, word: str) -> None:
     label, value = written_forms(7)[kind][0]
     if label:  # the value needs a label, so the word decides
         assert not found(f"{word}: {value}", kind)
+
+
+@pytest.mark.parametrize(
+    ("kind", "label"),
+    [
+        ("DOB", "born"),
+        ("DOB", "Born"),
+        ("DOB", "date_born"),
+        ("AU_DVA", "gold_card_no"),
+        ("AU_DVA", "White card number"),
+        ("AU_DVA", "orange-card"),
+        ("AU_DVA", "Veteran"),
+        ("AU_DVA", "is_veteran"),
+    ],
+    ids=[
+        "dob-word",
+        "dob-capital-word",
+        "dob-snake-key",
+        "dva-snake-key",
+        "dva-spaced",
+        "dva-kebab-key",
+        "dva-word",
+        "dva-snake-word",
+    ],
+)
+def test_broad_labels_still_count_as_words_and_snake_case_keys(
+    kind: str, label: str
+) -> None:
+    value = written_forms(7)[kind][0][1]
+    assert found(f"{label}: {value}", kind)
 
 
 @pytest.mark.parametrize(
