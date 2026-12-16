@@ -55,12 +55,20 @@ REFUSED = [
     ("Applicant", "applicant"),
     ("Valued Customer", "valued"),
     ("Whom It May Concern", "whom-it-may-concern"),
+    ("Hiring Manager", "hiring-manager"),
+    ("Parents and Carers", "parents-and-carers"),
+    ("Board Members", "board-members"),
+    ("Everyone", "everyone"),
+    ("Staff", "staff"),
 ]
 
 
+@pytest.mark.parametrize(
+    "lead", ["Dear ", "Name: ", "Client name: "], ids=["dear", "name", "client-name"]
+)
 @pytest.mark.parametrize("word", [t for t, _ in REFUSED], ids=[i for _, i in REFUSED])
-def test_a_generic_greeting_is_not_a_name(word: str) -> None:
-    assert name_spans(f"Dear {word},\nThanks") == []
+def test_a_generic_word_is_not_a_name(lead: str, word: str) -> None:
+    assert name_spans(f"{lead}{word},\nThanks") == []
 
 
 @pytest.mark.parametrize(

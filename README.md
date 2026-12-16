@@ -98,8 +98,10 @@ How it decides:
   line, with hyphens, apostrophes, accents, initials and the particles van,
   von, de, da, del, di, le, la, bin, binti, al, el and ap between them.
   `SURNAME, Given` is read whole under a surname or full-name label.
-  Placeholders and generic words such as N/A, TBC, Unknown, Sir, Madam,
-  Valued Customer and All are not names. A labelled name of two or more words
+  Placeholders and generic words such as N/A, TBC, Unknown, Not Provided,
+  Withheld, Anonymous, See Attached, Sir, Madam, Hiring Manager, Valued
+  Customer and All are not names, and neither is a word after "the name" in a
+  sentence. A labelled name of two or more words
   is also found where it appears again, in any case; a one-word name is not.
 - Digits from other scripts, such as fullwidth digits, are read as 0 to 9,
   Unicode dashes and minus signs as hyphens, Unicode spaces as spaces, and

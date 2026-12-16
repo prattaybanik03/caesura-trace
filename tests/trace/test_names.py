@@ -78,6 +78,11 @@ def test_a_name_straight_after_its_label_is_found(label: str) -> None:
     found_alone(f"Intake\n{label}{value}\nNext line", value)
 
 
+def test_an_article_before_a_name_label_with_a_colon_keeps_the_label() -> None:
+    value = names.full(Random(25))
+    found_alone(f"Please enter the name: {value}\n", value)
+
+
 def test_a_name_after_a_title_inside_a_field_leaves_the_title() -> None:
     value = names.full(Random(3))
     found_alone(f"Name: Dr {value}\n", value)
@@ -133,6 +138,16 @@ REFUSED = [
     ("Name: Unknown", "unknown"),
     ("Name: TBC", "tbc"),
     ("Name: TBA", "tba"),
+    ("Name: Not Applicable", "not-applicable"),
+    ("Next of kin: Not Provided", "not-provided"),
+    ("Name: Not Stated", "not-stated"),
+    ("Name: Not Known", "not-known"),
+    ("Name: Withheld", "withheld"),
+    ("Name: Anonymous", "anonymous"),
+    ("Name: As Above", "as-above"),
+    ("Name: See Above", "see-above"),
+    ("Name: See Attached", "see-attached"),
+    ("Full name: Required", "required"),
 ]
 
 
@@ -153,6 +168,7 @@ def test_a_placeholder_or_generic_word_is_not_a_name(text: str) -> None:
         "Name of company: {}",
         "Name: {}2",
         "Name: Annual General Meeting Of The Board",
+        "The name {} comes from the coast.",
         "Name\tEmail\tPhone\nx\ty\tz",
     ],
     ids=[
@@ -165,6 +181,7 @@ def test_a_placeholder_or_generic_word_is_not_a_name(text: str) -> None:
         "name-of-something",
         "glued-to-digit",
         "more-than-five-words",
+        "article-before-name",
         "header-row",
     ],
 )

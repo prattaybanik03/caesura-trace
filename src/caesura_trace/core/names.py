@@ -51,6 +51,9 @@ _THING_WORDS = (
     "service site street suburb table tag team test town trading user variable venue"
 )
 _THINGS = frozenset(_THING_WORDS.split())
+# A bare "name" after an article, with only spaces after it, is prose: "the
+# name ... comes from". "Enter the name: ..." is still a label.
+_ARTICLES = frozenset(("a", "an", "the", "this", "that"))
 # Between a label and its value: a key's closing quote, spaces or a tab, then
 # ":", "=" or "-", then the value's opening quote.
 _SEPARATOR = re.compile(r"[\"']?[ \t\u00a0]*(?:[:=-][ \t\u00a0]*)?[\"']?")
@@ -71,7 +74,10 @@ _SP = r"[ \u00a0]"
 _REFUSED = re.compile(
     rf"(?:n/a|none|nil|unknown|tbc|tba|sir{_SP}*/{_SP}*madam|sir|madam|"
     r"customers?|clients?|team|all|colleagues?|friends?|members?|patients?|"
-    rf"applicants?|valued|(?:to{_SP}+)?whom{_SP}+it{_SP}+may{_SP}+concern)"
+    rf"applicants?|valued|(?:to{_SP}+)?whom{_SP}+it{_SP}+may{_SP}+concern|"
+    rf"not{_SP}+(?:applicable|provided|stated|known|given)|withheld|anonymous|"
+    rf"(?:as|see){_SP}+above|see{_SP}+(?:below|attached)|required|"
+    rf"hiring{_SP}+managers?|parents|carers|board|everyone|staff)"
     r"(?![^\W_])",
     re.IGNORECASE,
 )
@@ -183,10 +189,13 @@ def _labelled(
 ) -> Iterator[tuple[int, int]]:
     """The names after field labels in text[start:end]."""
     for match in _LABEL.finditer(text, start, end):
-        if match["bare"] and _word_before(text, match.start()).lower() in _THINGS:
+        before = _word_before(text, match.start()).lower() if match["bare"] else ""
+        if before in _THINGS:
             continue
         separator = _SEPARATOR.match(text, match.end(), end)
         if separator is None or separator.end() == match.end():
+            continue
+        if before in _ARTICLES and not separator[0].strip(" \u00a0"):
             continue
         if "\t" in separator[0] and labels.heads_table(match.start()) == "\t":
             continue  # a header cell: the next cell is another header
