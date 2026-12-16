@@ -72,9 +72,6 @@ _OPENER_WORDS = (
     "then thank thanks to today tomorrow tonight when with yesterday"
 )
 _OPENERS = frozenset(_OPENER_WORDS.split())
-# Before a name's first word, with only spaces between: a line, cell or quote
-# starts, or a sentence ends.
-_NAME_START_MARKS = frozenset("\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029\t,;|\"'(.!?")
 # Placeholders and generic words that follow a label but are not a name.
 _SP = r"[ \u00a0]"
 _REFUSED = re.compile(
@@ -233,19 +230,21 @@ def _is_street(text: str, title: re.Match[str]) -> bool:
 
 
 def _is_ordinary_miss(text: str, title: re.Match[str], stops: Set[int]) -> bool:
-    """Little Miss: "Miss" where a name cannot start, so not a title.
+    """Little Miss: "Miss" straight after an ordinary word, so not a title.
 
-    A name can start at the start of a line or a cell, after a quote, after
-    a sentence's closing mark, after a greeting or sentence opener, and
-    straight after another name ("Ms A Miss B"). After a name label, the
-    label's own reading skips the title.
+    Only a word, with nothing but spaces between, keeps "Miss" from being a
+    title. After anything else a name can start: a line, cell, quote,
+    bracket, tag or list item, a sentence's closing mark, a field's colon
+    ("To: Miss"), or "&". So can a greeting or sentence opener, and a word
+    that ends another name ("Ms A Miss B"). After a name label, the label's
+    own reading skips the title.
     """
     if not title[0].startswith("Miss"):
         return False
     index = title.start()
     while index and text[index - 1] in " \u00a0":
         index -= 1
-    if not index or text[index - 1] in _NAME_START_MARKS or index in stops:
+    if not index or not text[index - 1].isalpha() or index in stops:
         return False
     return _word_before(text, title.start()).casefold() not in _OPENERS
 

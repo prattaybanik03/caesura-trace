@@ -133,6 +133,21 @@ MISS_STARTS = [
     ("Hi, Miss {}.", "after-a-greeting-and-comma"),
     ("Thanks to Miss {} today.", "after-an-opener"),
     ("Patient name: Miss {}\n", "after-a-name-label"),
+    ("To: Miss {}\n", "to-header"),
+    ("Re: Miss {}\n", "re-header"),
+    ("cc: Miss {}\n", "cc-header"),
+    ("Attn: Miss {}\n", "attn-header"),
+    ("From: Miss {}\n", "from-header"),
+    ("Subject: Miss {}\n", "subject-header"),
+    ("Patient: Miss {}\n", "field-colon"),
+    ("Client: Miss {}\n", "client-colon"),
+    ("- Miss {}\n", "hyphen-bullet"),
+    ("* Miss {}\n", "star-bullet"),
+    ("• Miss {}\n", "bullet-character"),
+    ("1) Miss {}\n", "numbered-item"),
+    ("<p>Miss {}</p>", "html-tag"),
+    ("[Miss {}]", "bracketed"),
+    ("Mr & Miss {}\n", "after-an-ampersand"),
 ]
 
 
@@ -142,6 +157,18 @@ MISS_STARTS = [
 def test_miss_where_a_name_can_start_is_a_title(template: str) -> None:
     value = names.full(Random(30))
     found_alone(template.format(value), value)
+
+
+def test_each_miss_in_a_field_list_is_a_title() -> None:
+    rng = Random(31)
+    first, second = names.full(rng), names.full(rng)
+    text = f"Attendees: Miss {first}, Miss {second}\n"
+    start = text.index(first)
+    later = text.index(second)
+    assert name_spans(text) == [
+        (start, start + len(first)),
+        (later, later + len(second)),
+    ]
 
 
 def test_titles_are_read_in_linear_time() -> None:
