@@ -61,6 +61,15 @@ MAP_WARNING = (
 
 # The most text the window works on, in UTF-8 bytes: what rehydrate restores.
 MAX_TEXT_BYTES = MAX_RESTORED_BYTES
+NOTHING_SAVED = "nothing was saved"
+CLOSE_QUESTION = (
+    "The map for this redaction is only in memory. Without it, a reply that "
+    "arrives later cannot be restored. Close anyway?"
+)
+NO_MAP = (
+    "no redaction was made in this window; choose the map saved with the "
+    "redaction the reply answers"
+)
 
 Confirm = Callable[[str], bool]
 
@@ -72,6 +81,14 @@ class Segment:
     text: str
     role: Literal["plain", "finding", "label"]
     kind: str | None = None
+
+
+@dataclass(frozen=True)
+class Copied:
+    """Text for the clipboard, and a message about it that holds no value."""
+
+    text: str
+    message: str
 
 
 @dataclass(frozen=True)
@@ -181,6 +198,10 @@ class Presenter:
         self._counts: dict[str, int] = {}
         self._token_map: TokenMap | None = None
         self._restore_inputs: tuple[Path, Path] = (Path(), Path())
+        self.restored_reply: str | None = None
+        # The latest redaction's map, kept for a reply after the text changes.
+        self._session_map: TokenMap | None = None
+        self._map_unsaved = False
 
     def _record(self, action: str) -> _Record:
         return _Record(self._log, self._policy, action)
@@ -263,6 +284,17 @@ class Presenter:
         self.result_kind, self.result_text, self._token_map = "none", "", None
         return "The text changed, so the earlier result was cleared."
 
+    def reply_edited(self) -> None:
+        self.restored_reply = None
+
+    @property
+    def has_session_map(self) -> bool:
+        return self._session_map is not None
+
+    def close_question(self) -> str | None:
+        """The question to ask before closing, if a map exists only in memory."""
+        return CLOSE_QUESTION if self._map_unsaved else None
+
     def redact(self) -> str:
         with self._record("redact") as entry:
             if not self.can_redact:
@@ -272,11 +304,62 @@ class Presenter:
             except TokenCollision as error:
                 raise SafeError(collision_message(error)) from None
             self.result_kind, self.result_text = "redacted", result.text
-            self._token_map = result.token_map
+            self._token_map = self._session_map = result.token_map
+            self._map_unsaved = bool(result.token_map.tokens)
             entry["counts"] = self._counts
         if not self.findings:
             return "No identifiers found; the output is the same as the input."
-        return "Redacted. Review the result, then save it with its map."
+        return (
+            f"Redacted; {NOTHING_SAVED}. Copy redacted puts it on the clipboard; "
+            "Save redacted… keeps it with its map."
+        )
+
+    def copy_redacted(self) -> Copied:
+        """The redacted text, which holds tokens and no values, for the clipboard."""
+        with self._record("copy redacted") as entry:
+            if self.result_kind != "redacted":
+                raise SafeError("redact the text before copying it")
+            entry["counts"] = self._counts
+        return Copied(
+            self.result_text,
+            f"Copied the redacted text: tokens, no values; {NOTHING_SAVED}.",
+        )
+
+    def restore_reply(self, reply: str, map_path: Path | None = None) -> str:
+        """Restore a pasted reply with this window's map, or with map_path."""
+        with self._record("restore reply") as entry:
+            _check_size(reply, "the reply", "nothing was restored")
+            if not reply.strip():
+                raise SafeError("paste the reply into the reply pane first")
+            mapping: TokenMap
+            if map_path is not None:
+                check_local_paths(str(map_path))
+                mapping = read_map(map_path)
+            elif self._session_map is not None:
+                mapping = self._session_map
+            else:
+                raise SafeError(NO_MAP)
+            counts: dict[str, int] = {}
+            fit_restored_output(reply, mapping, counts)
+            try:
+                restored = rehydrate(reply, mapping, kind_order(DEFAULT_PACKS))
+            except TokenMismatch as error:
+                raise SafeError(
+                    f"{error}: the reply answers a different redaction"
+                ) from None
+            self.restored_reply = restored.text
+            entry["counts"] = counts
+        return f"{restore_summary(restored)}; {NOTHING_SAVED}"
+
+    def copy_restored(self) -> Copied:
+        """The restored reply, which holds the original values, for the clipboard."""
+        with self._record("copy restored"):
+            if self.restored_reply is None:
+                raise SafeError("restore a reply before copying it")
+        return Copied(
+            self.restored_reply,
+            f"Copied the restored text; it holds the original values; {NOTHING_SAVED}.",
+        )
 
     def _destinations(self, out: Path, *extra: Path) -> tuple[Path, list[Path]]:
         """The receipt beside out, and every path that must name its own file."""
@@ -330,6 +413,8 @@ class Presenter:
                 raise SafeError(
                     "a map file appeared while saving; nothing was written"
                 ) from None
+            if self._token_map is self._session_map:
+                self._map_unsaved = False
             done = "Saved the redacted text and its map."
             if warning is not None:
                 done = f"{done} Also {warning}."
