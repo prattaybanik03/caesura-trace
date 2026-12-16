@@ -13,7 +13,7 @@ import pytest
 
 from caesura_trace.adapters import folders
 from caesura_trace.adapters.files import MAX_RESTORED_BYTES, SafeError, map_data
-from caesura_trace.adapters.folders import folder_summary, scan_folder
+from caesura_trace.adapters.folders import FolderScan, folder_summary, scan_folder
 from caesura_trace.core.models import TokenMap
 from tests.trace.test_recognizers import written_forms
 
@@ -62,6 +62,33 @@ def test_walk_is_sorted_and_finds_lines_and_columns(tmp_path: Path) -> None:
     assert report.counts == {"AU_TFN": 1, "EMAIL": 3}
     assert scan_folder(tmp_path) == report
     assert folder_summary(report) == "4 files scanned, 3 with findings, 0 skipped"
+
+
+def test_a_scan_in_steps_lists_everything_before_it_reads_a_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path / "a.txt", EMAIL)
+    write(tmp_path / "b.bin", b"\0")
+    write(tmp_path / "c" / "d.txt", f"{EMAIL} {TFN}")
+    opened = record_opens(monkeypatch)
+    folder = FolderScan(tmp_path)
+    assert folder.advance(3) is False
+    assert (folder.listing, folder.listed, folder.scanned) == (True, 3, 0)
+    assert opened == []
+    assert folder.advance(1) is False
+    assert (folder.listing, folder.listed, folder.scanned) == (False, 3, 0)
+    assert folder.advance(1) is False
+    assert folder.scanned == 1
+    assert opened == [str(tmp_path / "a.txt")]
+    assert [item.path for item in folder.report().files] == ["a.txt"]
+    assert folder.advance(100) is True
+    assert folder.done
+    assert folder.advance(1) is True
+    assert folder.report() == scan_folder(tmp_path)
+    assert [folder.source(index) for index in range(2)] == [
+        tmp_path / "a.txt",
+        tmp_path / "c" / "d.txt",
+    ]
 
 
 def test_each_skip_reason_is_counted(
@@ -160,6 +187,20 @@ def test_more_files_than_the_limit_stops_before_reading(
     assert opened == []
     monkeypatch.setattr(folders, "MAX_FOLDER_FILES", 4)
     assert len(scan_folder(tmp_path).files) == 4
+
+
+def test_a_scan_in_steps_stops_at_the_limit_while_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for index in range(4):
+        write(tmp_path / f"file{index}.txt", EMAIL)
+    monkeypatch.setattr(folders, "MAX_FOLDER_FILES", 3)
+    opened = record_opens(monkeypatch)
+    folder = FolderScan(tmp_path)
+    assert folder.advance(3) is False
+    with pytest.raises(SafeError, match="more than 3 files"):
+        folder.advance(1)
+    assert opened == []
 
 
 def test_a_name_holding_an_identifier_is_shown_by_position(tmp_path: Path) -> None:

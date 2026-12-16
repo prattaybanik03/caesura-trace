@@ -108,13 +108,12 @@ def _children(path: str) -> Iterator[os.DirEntry[str]]:
         return iter(sorted(entries, key=lambda entry: entry.name))
 
 
-def _walk(root: Path) -> list[tuple[str, str, SkipReason | None]]:
+def _walk(root: Path) -> Iterator[tuple[str, str, SkipReason | None]]:
     """Every entry to report, as (relative path, path, skip reason), in order."""
     try:
         stack = [("", _children(str(root)))]
     except OSError as error:
         raise SafeError(f"{type(error).__name__}: scan folder") from None
-    listed: list[tuple[str, str, SkipReason | None]] = []
     seen = 0
     while stack:
         prefix, entries = stack[-1]
@@ -141,8 +140,7 @@ def _walk(root: Path) -> list[tuple[str, str, SkipReason | None]]:
                     continue
         except OSError:
             reason = "unreadable"
-        listed.append((relative, entry.path, reason))
-    return listed
+        yield relative, entry.path, reason
 
 
 def _read(path: str, limit: int) -> bytes | SkipReason:
@@ -193,29 +191,70 @@ def _text(
         return None, "not_text"
 
 
-def scan_folder(
-    root: Path, *, receipt: Path | None = None, packs: Sequence[Pack] = DEFAULT_PACKS
-) -> FolderReport:
-    """Scan every UTF-8 text file under root; receipt, if it exists, is skipped."""
-    listed = _walk(root)
-    receipt_status = None
-    with suppress(OSError):
-        receipt_status = None if receipt is None else os.stat(receipt)
-    limit = read_limit("scan input")
-    files: list[FileReport] = []
-    skipped: list[Skip] = []
-    totals: Counter[str] = Counter()
-    for number, (relative, path, reason) in enumerate(listed, start=1):
-        shown = _shown(relative, number, packs)
+class FolderScan:
+    """A folder scan done a few entries at a time, so a caller can stop it.
+
+    The whole folder is listed, without opening a file, before any file is
+    read; listing past MAX_FOLDER_FILES entries raises SafeError.
+    """
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        receipt: Path | None = None,
+        packs: Sequence[Pack] = DEFAULT_PACKS,
+    ) -> None:
+        self._packs = packs
+        self._entries = _walk(root)
+        self._listed: list[tuple[str, str, SkipReason | None]] = []
+        self._receipt: os.stat_result | None = None
+        with suppress(OSError):
+            self._receipt = None if receipt is None else os.stat(receipt)
+        self._limit = read_limit("scan input")
+        self._files: list[FileReport] = []
+        self._sources: list[Path] = []
+        self._skipped: list[Skip] = []
+        self._totals: Counter[str] = Counter()
+        self.listing = True
+        self.scanned = 0  # entries listed so far that were scanned or skipped
+
+    @property
+    def listed(self) -> int:
+        return len(self._listed)
+
+    @property
+    def done(self) -> bool:
+        return not self.listing and self.scanned == len(self._listed)
+
+    def advance(self, steps: int) -> bool:
+        """List or scan up to steps more entries; True once every one is done."""
+        for _ in range(steps):
+            if self.listing:
+                entry = next(self._entries, None)
+                if entry is None:
+                    self.listing = False
+                else:
+                    self._listed.append(entry)
+            elif not self.done:
+                self._scan_next()
+            else:
+                break
+        return self.done
+
+    def _scan_next(self) -> None:
+        relative, path, reason = self._listed[self.scanned]
+        self.scanned += 1
+        shown = _shown(relative, self.scanned, self._packs)
         text = None
         if reason is None:
-            text, reason = _text(path, receipt_status, limit)
+            text, reason = _text(path, self._receipt, self._limit)
         if text is None:
-            skipped.append(Skip(path=shown, reason=reason or "unreadable"))
-            continue
-        found = scan(text, packs=packs, ner=NullNer())
-        totals.update(found.counts)
-        files.append(
+            self._skipped.append(Skip(path=shown, reason=reason or "unreadable"))
+            return
+        found = scan(text, packs=self._packs, ner=NullNer())
+        self._totals.update(found.counts)
+        self._files.append(
             FileReport(
                 path=shown,
                 findings=tuple(
@@ -225,11 +264,34 @@ def scan_folder(
                 counts=found.counts,
             )
         )
-    order = {kind: index for index, kind in enumerate(kind_order(packs))}
-    counts = dict(
-        sorted(totals.items(), key=lambda pair: order.get(pair[0], len(order)))
-    )
-    return FolderReport(files=tuple(files), skipped=tuple(skipped), counts=counts)
+        self._sources.append(Path(path))
+
+    def source(self, index: int) -> Path:
+        """Where the report's file at index is; its name may hold a value."""
+        return self._sources[index]
+
+    def report(self) -> FolderReport:
+        """The report so far: every file once the scan is done."""
+        order = {kind: index for index, kind in enumerate(kind_order(self._packs))}
+        counts = dict(
+            sorted(
+                self._totals.items(),
+                key=lambda pair: order.get(pair[0], len(order)),
+            )
+        )
+        return FolderReport(
+            files=tuple(self._files), skipped=tuple(self._skipped), counts=counts
+        )
+
+
+def scan_folder(
+    root: Path, *, receipt: Path | None = None, packs: Sequence[Pack] = DEFAULT_PACKS
+) -> FolderReport:
+    """Scan every UTF-8 text file under root; receipt, if it exists, is skipped."""
+    folder = FolderScan(root, receipt=receipt, packs=packs)
+    while not folder.advance(MAX_FOLDER_FILES):
+        pass
+    return folder.report()
 
 
 def folder_summary(report: FolderReport) -> str:
