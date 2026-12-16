@@ -43,6 +43,16 @@ def test_the_process_arguments_are_used_by_default(
     assert seen == [["demo"]]
 
 
+def test_a_finder_process_number_still_opens_the_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[list[str]] = []
+    monkeypatch.setattr(app, "cli_main", _recorder(seen))
+    monkeypatch.setattr(sys, "argv", ["caesura-trace-app", "-psn_0_12345"])
+    assert app.main() == 0
+    assert seen == [["ui"]]
+
+
 def test_a_windowed_start_without_streams_still_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

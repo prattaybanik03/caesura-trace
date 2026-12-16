@@ -34,4 +34,6 @@ def main(argv: list[str] | None = None) -> int:
     """Open the window without arguments; otherwise run the command line."""
     _ensure_streams()
     arguments = sys.argv[1:] if argv is None else argv
+    # macOS can pass a process serial number to an app opened from Finder.
+    arguments = [item for item in arguments if not item.startswith("-psn_")]
     return cli_main(arguments or ["ui"])
