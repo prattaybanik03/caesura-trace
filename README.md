@@ -57,9 +57,10 @@ entry's hash where the receipt's writer cannot change it, and compare.
 
 It looks for Australian tax file numbers (TFN), ABNs, ACNs, Medicare card
 numbers (with or without the reference number), IHIs, DVA file numbers, BSBs,
-NDIS numbers, Australian phone numbers, email addresses, dates of birth and
-names where the document labels them. It does not look for names in free text,
-street addresses, passport numbers or anything else.
+NDIS numbers, Australian phone numbers, email addresses and dates of birth,
+and for names, passport numbers and driver licence numbers where the document
+labels them. It does not look for names in free text, street addresses or
+anything else.
 
 How it decides:
 
@@ -80,6 +81,22 @@ How it decides:
   being read.
 - A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
+- A passport number or a driver licence number is found only beside a label,
+  or where it repeats a value already found. Neither has a check digit. Their
+  formats come from identity verification providers and state agency pages,
+  not from a published specification. A passport number is one or two
+  letters and seven digits, as one word. Its labels are passport, passport
+  no, number or #, travel document number, and document number or no when
+  "passport" is on the same line. A licence number and a licence card number
+  are reported as one kind: 6 to 10 letters and digits holding at least 4
+  digits, run together or grouped by single spaces or hyphens. Its labels
+  are driver licence or license (number, no or #), driver's licence, DL
+  number, licence number, no or #, licence or permit number, licence card
+  number, and card number when "licence" or "license" is on the same line.
+  Customer reference number (CRN) is not a licence label. Keys such as
+  `passportNumber`, `driver_licence_no` and `licenceCardNumber` count. Where
+  a passport or licence number overlaps a value of another kind, such as a
+  grouped TFN or a mobile number, the other kind names it.
 - A label counts shortly before the value on the same line, alone in
   parentheses straight after it as in "(TFN)", at the end of the line directly
   above a value that starts its line, or at the head of the value's column in
@@ -153,6 +170,15 @@ What it misses or gets wrong:
   The mask then covers both.
 - A label with a zero-width character inside it counts only on the value's
   own line.
+- A passport or licence number with no label, such as one in a sentence, or
+  one under a bare "Licence:" or "Document number:" with no "passport" on
+  the line. Passport numbers in a machine-readable zone (MRZ) line are not
+  read. A licence number of fewer than 4 digits, one written with both a
+  space and a hyphen, and one with a space or hyphen and another number
+  straight after it, as in a year, are not found. Neither is a licence
+  number grouped 2-2-4, 4-2-2 or 2-2-2 that reads as a date. A number beside
+  a licence label, such as a business licence or permit number, is masked as
+  a driver licence number.
 - A name with no label, title or greeting, such as one in a sentence, a name
   on the line below its label, and a first name or surname found once that
   appears again on its own. Other particles end a name: in "van der", only
