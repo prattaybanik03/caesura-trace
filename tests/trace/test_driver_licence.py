@@ -237,10 +237,15 @@ def test_a_payment_card_number_is_never_masked(layout: str, grouped: bool) -> No
 
 
 @pytest.mark.parametrize("letters", [1, 2], ids=["one-letter", "two-letters"])
-def test_not_looked_for_in_a_machine_readable_zone(letters: int) -> None:
+@pytest.mark.parametrize(
+    "layout",
+    ["Licence number:\n{v}", "Licence number: {v}"],
+    ids=["above", "same-line"],
+)
+def test_not_looked_for_in_a_machine_readable_zone(letters: int, layout: str) -> None:
     rng = Random(8)
     line = docs.mrz_line(rng, docs.passport(rng, letters))
-    assert found(f"Licence number:\n{line}") == []
+    assert found(layout.format(v=line)) == []
 
 
 def test_redact_then_rehydrate_is_byte_identical() -> None:

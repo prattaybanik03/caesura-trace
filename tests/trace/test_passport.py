@@ -100,6 +100,24 @@ def test_not_looked_for_in_a_machine_readable_zone(layout: str, letters: int) ->
     assert found(layout.format(v=line)) == []
 
 
+@pytest.mark.parametrize(
+    "layout",
+    ["Passport number {v}", "Passport no. (MRZ) {v}", "passport_mrz={v}"],
+    ids=["label-before", "label-and-words", "key"],
+)
+def test_a_one_letter_number_in_a_zone_within_a_labels_reach_is_not_found(
+    layout: str,
+) -> None:
+    rng = Random(10)
+    value = docs.passport(rng, 1)
+    line = docs.mrz_line(rng, value)
+    text = layout.format(v=line)
+    assert line.startswith(f"{value}<")  # the one-letter shape, padded by "<"
+    assert text.index(line) <= 40  # the number field is within the label's reach
+    assert found(layout.format(v=value)) != []  # the label counts for the number
+    assert found(text) == []
+
+
 def test_redact_then_rehydrate_is_byte_identical() -> None:
     first, second = number(6, 1), number(7, 2)
     text = f"Passport: {first}\r\npassport_no={second.lower()}\nagain {second}\n"
