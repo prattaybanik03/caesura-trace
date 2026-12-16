@@ -513,10 +513,35 @@ SEND_REMOVAL = ast.dump(ast.parse(SEND_REMOVAL_SOURCE).body[0])
 
 # A string where Tk expects a callback is run as a Tcl script, so the window
 # passes Python callables only. The script's position in each binding call
-# (bind and bind_all take it second, bind_class and tag_bind third), and any
-# keyword or item key ending in "command" (command, xscrollcommand,
-# yscrollcommand, validatecommand, invalidcommand, postcommand).
-UI_SCRIPT_POSITIONS = {"bind": 1, "bind_all": 1, "bind_class": 2, "tag_bind": 2}
+# (bind, bind_all, protocol and wm_protocol take it second, bind_class and
+# tag_bind third), and any keyword, item key or key of a dict of options
+# ending in "command" (command, xscrollcommand, yscrollcommand,
+# validatecommand, invalidcommand, postcommand).
+UI_SCRIPT_POSITIONS = {
+    "bind": 1,
+    "bind_all": 1,
+    "protocol": 1,
+    "wm_protocol": 1,
+    "bind_class": 2,
+    "tag_bind": 2,
+}
+
+
+def _option_scripts(node: ast.Call) -> list[str]:
+    """Keys ending in "command" whose value is text, in dicts passed to node."""
+    found = []
+    values = [*node.args, *(keyword.value for keyword in node.keywords)]
+    for value in values:
+        if isinstance(value, ast.Dict):
+            for key, item in zip(value.keys, value.values, strict=True):
+                if (
+                    isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                    and key.value.endswith("command")
+                    and _is_text(item)
+                ):
+                    found.append(key.value)
+    return found
 
 
 def _is_text(node: ast.expr) -> bool:
@@ -544,6 +569,11 @@ def _script_strings(path: Path, tree: ast.Module) -> list[str]:
                 )
                 if is_script and _is_text(keyword.value):
                     found.append(f"{path.name} passes a Tcl script as {keyword.arg}")
+        if isinstance(node, ast.Call):
+            found.extend(
+                f"{path.name} passes a Tcl script as {key}"
+                for key in _option_scripts(node)
+            )
         if isinstance(node, ast.Assign) and _is_text(node.value):
             for target in node.targets:
                 key = target.slice if isinstance(target, ast.Subscript) else None
@@ -782,6 +812,13 @@ def test_the_window_rule_refuses_any_other_tcl_call(relative: str, source: str) 
         "entry.configure(invalidcommand='exit')\n",
         "combo.configure(postcommand='exit')\n",
         "button['command'] = 'exit'\n",
+        "root.protocol('WM_DELETE_WINDOW', 'exit')\n",
+        "root.wm_protocol('WM_DELETE_WINDOW', 'exit')\n",
+        "root.protocol(name='WM_DELETE_WINDOW', func='exit')\n",
+        "button.configure({'command': 'exit'})\n",
+        "button.config(cnf={'command': 'exit'})\n",
+        "ttk.Button(bar, {'text': 'Quit', 'command': f'exit {code}'})\n",
+        "text.configure(**{'yscrollcommand': 'exit'})\n",
     ],
     ids=[
         "bind",
@@ -797,6 +834,13 @@ def test_the_window_rule_refuses_any_other_tcl_call(relative: str, source: str) 
         "invalidcommand",
         "postcommand",
         "command-item",
+        "protocol",
+        "wm-protocol",
+        "protocol-keyword",
+        "cnf-positional",
+        "cnf-keyword",
+        "cnf-widget",
+        "cnf-unpacked",
     ],
 )
 def test_the_window_rule_refuses_a_tcl_script_string(source: str) -> None:
@@ -809,5 +853,7 @@ def test_the_window_rule_allows_python_callbacks() -> None:
         "ttk.Button(bar, text='Save', command=self.save)\n"
         "tk.Text(frame, yscrollcommand=scroll.set)\n"
         "button['text'] = 'Save'\n"
+        "root.protocol('WM_DELETE_WINDOW', self.close)\n"
+        "button.configure({'command': self.save, 'text': 'Save'})\n"
     )
     assert ui_breaches(UI_DIR / "app.py", source) == []
