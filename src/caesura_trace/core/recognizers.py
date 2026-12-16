@@ -26,6 +26,10 @@ _LABELLED: dict[KindKey, Callable[[str], bool]] = {
         checksums.valid_driver_licence(value) and not _reads_as_date(value)
     ),
 }
+# Kinds with no check digit whose shape other values share: they rank below
+# every other kind, so they never take a value that passes another kind's
+# check, nor a phone number.
+RANKED_LAST: frozenset[KindKey] = frozenset({"AU_PASSPORT", "AU_DRIVER_LICENCE"})
 _ORDINALS = frozenset({"st", "nd", "rd", "th"})
 _GROUPED = re.compile(r"[ \u00a0\u2007\u202f]")
 _DIGIT_GROUPS = re.compile(r"[0-9]+")

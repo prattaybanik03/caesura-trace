@@ -1,14 +1,17 @@
 """SYNTHETIC: licence numbers are drawn from a seed; IDs name labels and shapes."""
 
+import textwrap
 from collections.abc import Callable
 from random import Random
 
 import pytest
 
+from caesura_trace.core.checksums import valid_acn, valid_medicare, valid_tfn
 from caesura_trace.core.redact import redact, rehydrate
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace import synthetic_documents as docs
+from tests.trace.test_checksums import make_acn, make_medicare, make_tfn
 from tests.trace.test_names import scans_in_linear_time
 
 KIND = "AU_DRIVER_LICENCE"
@@ -186,3 +189,62 @@ ADVERSARIAL: dict[str, Callable[[str], str]] = {
 @pytest.mark.parametrize("make", ADVERSARIAL.values(), ids=ADVERSARIAL)
 def test_found_in_linear_time(make: Callable[[str], str]) -> None:
     scans_in_linear_time(make(number(12, "spaced-three-three-four")))
+
+
+def checked(seed: int, make: Callable[[Random], str], kind: str) -> str:
+    """A value that passes the check of kind and of no other kind."""
+    rng = Random(seed)
+    checks = {
+        "AU_TFN": valid_tfn,
+        "AU_ACN": valid_acn,
+        "AU_MEDICARE": valid_medicare,
+    }
+    while True:
+        value = make(rng)
+        if [name for name, check in checks.items() if check(value)] == [kind]:
+            return value
+
+
+def mobile(rng: Random) -> str:
+    """A mobile number grouped 4-3-3, as a licence's groups can be."""
+    digits = f"04{rng.randrange(10**8):08d}"
+    return f"{digits[:4]} {digits[4:7]} {digits[7:]}"
+
+
+RANKED = {
+    "spaced-tfn": (
+        "Licence number: {v}",
+        lambda: " ".join(textwrap.wrap(checked(13, make_tfn, "AU_TFN"), 3)),
+        "AU_TFN",
+    ),
+    "hyphenated-acn": (
+        "DL number: {v}",
+        lambda: "-".join(textwrap.wrap(checked(14, make_acn, "AU_ACN"), 3)),
+        "AU_ACN",
+    ),
+    "tfn-with-a-farther-label": (
+        "TFN, or else the licence no: {v}",
+        lambda: checked(15, make_tfn, "AU_TFN"),
+        "AU_TFN",
+    ),
+    "medicare-with-a-farther-label": (
+        "Medicare, not the licence card number: {v}",
+        lambda: checked(16, make_medicare, "AU_MEDICARE"),
+        "AU_MEDICARE",
+    ),
+    "mobile-phone": (
+        "Licence number: {v}",
+        lambda: mobile(Random(17)),
+        "AU_PHONE",
+    ),
+}
+
+
+@pytest.mark.parametrize(("layout", "make", "kind"), RANKED.values(), ids=RANKED)
+def test_ranked_below_every_other_kind(
+    layout: str, make: Callable[[], str], kind: str
+) -> None:
+    value = make()
+    text = layout.format(v=value)
+    start = text.index(value)
+    assert found(text) == [(kind, start, start + len(value))]

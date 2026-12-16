@@ -11,7 +11,7 @@ from caesura_trace.core.names import NAME_KIND
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.policy import LabelIndex
 from caesura_trace.core.ports import NerPort
-from caesura_trace.core.recognizers import recognize, value_key
+from caesura_trace.core.recognizers import RANKED_LAST, recognize, value_key
 
 _BASIS_ORDER: dict[Basis, int] = {"checksum": 0, "label": 1, "format": 2}
 # A view of the text, its labels, the spans to read (None for all of it) and
@@ -44,16 +44,17 @@ def resolve_overlaps(
         labels = LabelIndex(text)
     marks = [] if text is None else zero_width_at(text)
 
-    # A kind whose own label is in reach comes first. Then a span read across
+    # A kind that ranks last (RANKED_LAST) loses to every other kind. Then a
+    # kind whose own label is in reach comes first. Then a span read across
     # a zero-width character outranks a part of it: the character sits inside
     # a value. Then the nearer own label: an NDIS number after its label stays
     # NDIS though it passes a checksum and a TFN label sits earlier on its
     # line. Without a label, the kind that named the value elsewhere comes
-    # first. Then the stronger basis. A name loses to every other kind: it
-    # never swallows a number or an address.
+    # first. Then the stronger basis. A name loses to every other kind but
+    # those that rank last: it never swallows a number or an address.
     def rank(
         finding: Finding,
-    ) -> tuple[bool, bool, bool, bool, float, int, int, int, int]:
+    ) -> tuple[bool, bool, bool, bool, bool, float, int, int, int, int]:
         distance = (
             None
             if labels is None
@@ -62,6 +63,7 @@ def resolve_overlaps(
         index = bisect_left(marks, finding.start)
         namer = None if distance is not None or named is None else named(finding)
         return (
+            finding.kind in RANKED_LAST,
             distance is None,
             finding.kind == NAME_KIND,
             index == len(marks) or marks[index] >= finding.end,
