@@ -88,6 +88,9 @@ How it decides:
   such as "abnormal", does not. The broad words "born", "veteran" and "gold",
   "white" or "orange card" count as words and in snake_case keys, but not
   after a change of case, so `newBorn` and `myGoldCard` are not labels.
+  "Birthday" does count after a change of case, for keys such as
+  `patientBirthday`, so a key such as `happyBirthday` is read as a date of
+  birth label too.
 - The scanner checks for repeats of identified values even without another
   label. Each copy still needs a supported format and clear boundaries. For
   example, a digit followed by a space before a grouped number can make it
