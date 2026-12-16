@@ -72,8 +72,11 @@ How it decides:
   always needs a label unless it matches a value already identified in the
   document. Its check uses weights given by secondary sources, not a
   published ATO specification. Eight digits followed by a space or hyphen and
-  another digit are not read as one, so a longer number is never masked in
-  part. A 9-digit TFN grouped 3-3-2-1 is read whole, and also needs a label.
+  one lone digit are not read as one, so a 9-digit value written 3-3-2-1 or
+  8-1 is never masked in part. Such a value is read whole as a 9-digit TFN
+  if it passes the 9-digit check, and also needs a label; if it fails, none
+  of it is masked. A separate longer number after the eight digits, such as
+  a year or a date, does not stop them being read.
 - A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
 - A label counts shortly before the value on the same line, alone in

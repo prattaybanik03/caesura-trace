@@ -136,3 +136,57 @@ def test_an_eight_digit_tfn_is_not_taken_from_a_longer_number(form: str) -> None
     # the 9-digit check: masking the eight would leave the last digit in clear.
     value = next(TFN8 + str(d) for d in range(10) if not valid_tfn(TFN8 + str(d)))
     assert found(f"TFN: {LONGER[form](value)} on file.") == []
+
+
+def separate_numbers() -> dict[str, str]:
+    """A year or a date written after a value, drawn from a seed."""
+    rng = random.Random(812)
+    day, month, year = (
+        rng.randrange(1, 10),
+        rng.randrange(1, 13),
+        rng.randrange(1950, 2000),
+    )
+    return {
+        "year": f"{year}",
+        "date": f"{day:02d}/{month:02d}/{year}",
+        "one-digit-day-date": f"{day}/{month:02d}/{year}",
+    }
+
+
+@pytest.mark.parametrize("after", sorted(separate_numbers()))
+@pytest.mark.parametrize("form", sorted(WRITTEN))
+def test_an_eight_digit_tfn_before_a_separate_number_is_found(
+    form: str, after: str
+) -> None:
+    written = WRITTEN[form](TFN8)
+    text = f"TFN: {written} {separate_numbers()[after]}"
+    assert found(text) == [("AU_TFN", 5, 5 + len(written))]
+
+
+NINE_SPLIT = {
+    "compact-space-digit": lambda value: grouped(value, 8, 1),
+    "compact-hyphen-digit": lambda value: grouped(value, 8, 1, sep="-"),
+    "spaced-then-hyphen-digit": lambda value: (
+        f"{grouped(value[:8], 3, 3, 2)}-{value[8]}"
+    ),
+    "hyphenated-then-space-digit": lambda value: (
+        f"{grouped(value[:8], 3, 3, 2, sep='-')} {value[8]}"
+    ),
+}
+
+
+@pytest.mark.parametrize("form", sorted(NINE_SPLIT))
+def test_a_labelled_nine_digit_tfn_with_a_last_lone_digit_is_found_whole(
+    form: str,
+) -> None:
+    written = NINE_SPLIT[form](nine_digit_tfn_on_an_eight_digit_one())
+    text = f"TFN: {written} on file."
+    assert found(text) == [("AU_TFN", 5, 5 + len(written))]
+
+
+@pytest.mark.parametrize("form", sorted(NINE_SPLIT))
+def test_an_unlabelled_nine_digit_tfn_with_a_last_lone_digit_is_not_found(
+    form: str,
+) -> None:
+    written = NINE_SPLIT[form](nine_digit_tfn_on_an_eight_digit_one())
+    assert found(f"Order {written} shipped.") == []

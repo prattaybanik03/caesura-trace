@@ -89,8 +89,9 @@ def _older_tfn(kind: KindKey, value: str) -> bool:
 
 
 def _tfn_grouped_unusually(kind: KindKey, value: str) -> bool:
-    """A TFN in more than three groups, such as 3-3-2-1."""
-    return kind == "AU_TFN" and len(_DIGIT_GROUPS.findall(value)) > 3
+    """A 9-digit TFN not run together or grouped 3-3-3: 3-3-2-1 or 8-1."""
+    groups = [len(group) for group in _DIGIT_GROUPS.findall(value)]
+    return kind == "AU_TFN" and groups not in ([9], [3, 3, 3])
 
 
 def _needs_label(kind: KindKey, value: str) -> bool:
