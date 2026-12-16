@@ -42,9 +42,10 @@ def resolve_overlaps(
 
     # A kind whose own label is in reach comes first. Then a span read across
     # a zero-width character outranks a part of it: the character sits inside
-    # a value. Then the stronger basis: an NDIS number beside its label stays
-    # NDIS though it passes a checksum.
-    def rank(finding: Finding) -> tuple[bool, bool, int, float, int, int, int]:
+    # a value. Then the nearer own label: an NDIS number after its label stays
+    # NDIS though it passes a checksum and a TFN label sits earlier on its
+    # line. Then the stronger basis.
+    def rank(finding: Finding) -> tuple[bool, bool, float, int, int, int, int]:
         distance = (
             None
             if labels is None
@@ -54,8 +55,8 @@ def resolve_overlaps(
         return (
             distance is None,
             index == len(marks) or marks[index] >= finding.end,
-            _BASIS_ORDER[finding.basis],
             inf if distance is None else distance,
+            _BASIS_ORDER[finding.basis],
             finding.start - finding.end,
             finding.start,
             order[finding.kind],

@@ -8,7 +8,7 @@ from caesura_trace.core.checksums import valid_tfn
 from caesura_trace.core.models import Basis, Finding, KindKey
 from caesura_trace.core.scan import resolve_overlaps, scan
 from caesura_trace.packs import DEFAULT_PACKS
-from tests.trace.test_checksums import make_acn, make_ihi
+from tests.trace.test_checksums import make_acn, make_ihi, make_tfn
 from tests.trace.test_recognizers import grouped, written_forms
 
 
@@ -35,6 +35,38 @@ def test_same_dual_valid_value_with_different_labels(labels: str, winner: str) -
     result = scan(text, packs=DEFAULT_PACKS)
     assert tuple(f.kind for f in result.findings) == (winner,)
     assert result == scan(text, packs=DEFAULT_PACKS)
+
+
+def dual_ndis(rng: random.Random) -> str:
+    """An NDIS number whose digits also pass the TFN checksum."""
+    return next(
+        value
+        for _ in range(10_000)
+        if valid_tfn(value := f"43{rng.randrange(10**7):07d}")
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("AU_TFN", "AU_NDIS"), ("AU_NDIS", "AU_TFN")],
+    ids=["ndis-label-nearest", "tfn-label-nearest"],
+)
+@pytest.mark.parametrize("spaced", [False, True], ids=["compact", "spaced"])
+def test_the_nearest_own_label_decides_the_kind(
+    first: KindKey, second: KindKey, spaced: bool
+) -> None:
+    # The last value passes both kinds' rules; both labels sit before it on
+    # its line. The nearer one names it.
+    rng = random.Random(11)
+    values = {"AU_TFN": make_tfn(rng), "AU_NDIS": dual_ndis(rng)}
+    claimed = dual_ndis(rng)
+    if spaced:
+        values = {kind: grouped(value, 3, 3, 3) for kind, value in values.items()}
+        claimed = grouped(claimed, 3, 3, 3)
+    labels = {"AU_TFN": "TFN: ", "AU_NDIS": "NDIS: "}
+    text = f"{labels[first]}{values[first]} {labels[second]}{claimed}"
+    result = scan(text, packs=DEFAULT_PACKS)
+    assert tuple(f.kind for f in result.findings) == (first, second)
 
 
 def test_ihi_not_reported_as_shorter_number() -> None:
