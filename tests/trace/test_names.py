@@ -236,15 +236,27 @@ ADVERSARIAL = {
     "long-run-of-words": lambda: "Name: " + "Aa van Bb de " * 80_000,
     "labels-and-words": lambda: "Name: Aa Bb Cc " * 70_000,
     "one-long-word": lambda: "Name: A" + "a" * 1_000_000,
+    "greetings-and-words": lambda: "Dear Aa Bb Cc Dd Ee Ff " * 45_000,
 }
 
 
-def scans_in_linear_time(text: str) -> None:
-    """A megabyte of text scans in well under the time a quadratic read takes."""
-    assert len(text) >= 1_000_000
+def timed_scan(text: str) -> float:
     started = time.perf_counter()
     scan(text, packs=DEFAULT_PACKS)
-    assert time.perf_counter() - started < 20
+    return time.perf_counter() - started
+
+
+def scans_in_linear_time(text: str) -> None:
+    """A megabyte scans in about twice the time of half of it, not four times.
+
+    A ratio holds on a slow machine where a fixed limit would not; the fixed
+    limit is only a backstop far above any linear run.
+    """
+    assert len(text) >= 1_000_000
+    half = timed_scan(text[: len(text) // 2])
+    whole = timed_scan(text)
+    assert whole < 3 * half + 0.5
+    assert whole < 120
 
 
 @pytest.mark.parametrize("make", list(ADVERSARIAL.values()), ids=list(ADVERSARIAL))
