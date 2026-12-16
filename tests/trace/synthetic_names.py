@@ -111,6 +111,9 @@ SHAPES = {
     ),
     "particle": lambda rng: f"{given(rng)} {rng.choice(PARTICLES)} {family(rng)}",
     "two-particles": lambda rng: f"{given(rng)} de la {family(rng)}",
+    "hyphenated-particle": lambda rng: (
+        f"{given(rng)} {rng.choice(('al', 'el'))}-{family(rng)}"
+    ),
     "hyphenated": lambda rng: f"{given(rng)} {family(rng)}-{family(rng)}",
     "apostrophe": lambda rng: f"{given(rng)} {rng.choice(APOSTROPHE)}",
     "all-caps": lambda rng: full(rng).upper(),

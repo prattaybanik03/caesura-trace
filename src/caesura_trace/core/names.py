@@ -9,7 +9,8 @@ Nothing else: a name in prose with no label is not found.
 A name is one to five name words on one line. A name word starts with an
 upper-case letter; it may hold Unicode letters, combining accents, hyphens and
 apostrophes. A lower-case particle (van, de, bin, ...) may stand between name
-words, and a single capital with a full stop is an initial. Initials or single
+words, or join one with a hyphen (al-, el-), and a single capital with a full
+stop is an initial. Initials or single
 letters alone are not a name. The name stops at a comma, a sentence's full
 stop, a word that is not a name word, a label, or the end of the line or cell.
 "SURNAME, Given" is read whole under a surname or full-name label. A word
@@ -99,6 +100,16 @@ _GAP = re.compile(rf"{_SP}+")
 _CELL_EDGE = re.compile(r"[ \t\u00a0\"']*")
 
 
+def _is_name_word(word: str, any_case: bool) -> bool:
+    """A capitalised word, or a particle joined by a hyphen to one: al-Name."""
+    particle, hyphen, rest = word.partition("-")
+    return (
+        any_case
+        or word[0].isupper()
+        or (bool(hyphen) and particle in _PARTICLES and rest[:1].isupper())
+    )
+
+
 def _word_before(text: str, index: int) -> str:
     """The word that ends at index, past spaces, "_" and "-": one camelCase hump."""
     while index and text[index - 1] in " \t\u00a0_-":
@@ -136,7 +147,7 @@ def _name_ends(
                 break
             index = gap.end()
             continue
-        if not (any_case or word[0].isupper()) or word.casefold() in _FIELD_WORDS:
+        if not _is_name_word(word, any_case) or word.casefold() in _FIELD_WORDS:
             break
         if word in _TITLE_WORDS:
             break  # a title starts the next name

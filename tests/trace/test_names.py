@@ -95,6 +95,21 @@ def test_each_name_shape_is_found_whole(shape: str, end: str) -> None:
     found_alone(f"Name: {value}{end}", value)
 
 
+@pytest.mark.parametrize("particle", ["al", "el"])
+@pytest.mark.parametrize("lead", ["Name: ", "Dear "], ids=["label", "greeting"])
+def test_a_particle_joined_by_a_hyphen_is_part_of_the_family_name(
+    lead: str, particle: str
+) -> None:
+    rng = Random(len(particle) + len(lead))
+    value = f"{names.given(rng)} {particle}-{names.family(rng)}"
+    found_alone(f"{lead}{value},\n", value)
+
+
+def test_a_lower_case_word_joined_by_a_hyphen_is_not_a_name_word() -> None:
+    value = names.given(Random(28))
+    found_alone(f"Name: {value} out-of-office\n", value)
+
+
 @pytest.mark.parametrize(
     "label",
     ["Surname: ", "Full name: ", "Name: ", "Patient name: "],
