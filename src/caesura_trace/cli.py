@@ -18,6 +18,7 @@ from caesura_trace import __version__
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.files import (
+    DEFAULT_RECEIPT,
     MAX_RESTORED_BYTES,
     MapExists,
     append_receipt,
@@ -57,7 +58,6 @@ from caesura_trace.core.redact import (
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 
-DEFAULT_RECEIPT = "caesura_audit.jsonl"
 LOCAL_FILES = "Use ordinary files in user-controlled local directories."
 
 

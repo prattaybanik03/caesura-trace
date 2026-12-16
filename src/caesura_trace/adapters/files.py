@@ -33,6 +33,7 @@ from caesura_trace.core.receipt import next_entry, verify_lines
 from caesura_trace.core.redact import TokenCollision, token_spans
 from caesura_trace.packs import DEFAULT_PACKS
 
+DEFAULT_RECEIPT = "caesura_audit.jsonl"
 MAX_RESTORED_BYTES = 16 * 1024 * 1024
 MAX_MAP_BYTES = 64 * 1024 * 1024
 # Tokens can be longer than the values they replace, so a redacted file may be
@@ -45,6 +46,8 @@ _MAP_MARKER = re.compile(
     rb'\A(?:\xef\xbb\xbf)?\s*\{\s*"(?:tag"\s*:\s*"[A-Z2-7]{6}"\s*,\s*"tokens"\s*:'
     rb'|format"\s*:\s*"caesura-trace-map/)'
 )
+# Staging files written beside an output or map; they may hold values.
+STAGING_PREFIX = ".caesura-"
 MAP_AS_INPUT = "this is a map file; it holds the original values and is not opened here"
 _COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
 
@@ -91,17 +94,23 @@ def read_map(path: Path) -> MapFile:
         raise SafeError("\n".join(safe_errors(error))) from None
 
 
-def refuse_map(data: bytes) -> None:
-    """Refuse a token map offered as text: it holds the original values."""
+def is_map(data: bytes) -> bool:
+    """Whether data is a token map, or the start of one cut short."""
     if _MAP_MARKER.match(data):
-        raise SafeError(MAP_AS_INPUT)
+        return True
     if data.lstrip()[:1] != b"{":
-        return
+        return False
     try:
         MapFile.model_validate_json(data)
     except ValidationError:
-        return
-    raise SafeError(MAP_AS_INPUT)
+        return False
+    return True
+
+
+def refuse_map(data: bytes) -> None:
+    """Refuse a token map offered as text: it holds the original values."""
+    if is_map(data):
+        raise SafeError(MAP_AS_INPUT)
 
 
 def collision_message(error: TokenCollision) -> str:
@@ -331,7 +340,9 @@ def leftover_warning(*paths: Path) -> str | None:
     count = 0
     for folder in folders:
         with suppress(OSError):
-            count += sum(1 for item in folder.glob(".caesura-*") if item.is_file())
+            count += sum(
+                1 for item in folder.glob(f"{STAGING_PREFIX}*") if item.is_file()
+            )
     if not count:
         return None
     noun = "file" if count == 1 else "files"
@@ -347,7 +358,7 @@ def staged(path: Path, data: bytes | None) -> Iterator[Path]:
     temp = None
     try:
         with NamedTemporaryFile(
-            dir=path.parent, prefix=".caesura-", delete=False
+            dir=path.parent, prefix=STAGING_PREFIX, delete=False
         ) as stream:
             temp = Path(stream.name)
             if data is None:
