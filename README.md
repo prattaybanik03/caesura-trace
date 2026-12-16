@@ -105,6 +105,70 @@ The six characters at the end of each token are drawn fresh for every
 redaction, so yours will differ from these examples. A map restores only
 tokens with its own ending.
 
+## Scan a folder
+
+~~~sh
+caesura-trace scan my-folder
+~~~
+
+`scan` takes a folder as well as a file. It lists the whole folder first, then
+reads every UTF-8 text file under it, whatever its extension, in sorted order.
+It prints one line per finding as `relative/path:line:col KIND`, with no
+values:
+
+~~~text
+letter.txt:2:6 AU_TFN
+letter.txt:3:6 AU_ABN
+letter.txt:4:6 AU_ACN
+letter.txt:5:11 AU_MEDICARE
+letter.txt:6:6 AU_IHI
+letter.txt:7:8 EMAIL
+~~~
+
+A summary on stderr counts the files scanned, the files with findings and the
+skips by reason:
+
+~~~text
+2 files scanned, 1 with findings, 2 skipped (version control folders: 1, not UTF-8 text: 1)
+~~~
+
+It skips, and counts by reason:
+
+- `link`: symbolic links and junctions, files or folders. They are not
+  followed, so the scan stays inside the folder you chose.
+- `version_control`: `.git`, `.hg` and `.svn` folders, which hold a version
+  history rather than your documents.
+- `not_text`: files with a NUL byte or that are not valid UTF-8. Word
+  documents and PDFs are usually skipped for this reason: save them as text to
+  scan them.
+- `too_large`: files over 16 MiB, the most `redact` takes.
+- `trace_file`: Trace's own files. Token maps hold the original values, and
+  receipts (`caesura_audit.jsonl` and the one in use) and `.caesura-` staging
+  files are not documents.
+- `unreadable`: files and folders it cannot read. The scan carries on without
+  them.
+
+A file whose relative path holds an identifier, such as an email address in
+its name, is shown as `file N (its name holds a KIND)`, where N is its place in
+the sorted list, so the output does not repeat the value.
+
+A folder that holds more than 100,000 files is refused before any file is
+read, with "folder holds more than 100,000 files; scan a smaller folder". The
+limit counts folders as well as files. The command exits with code 2 and
+writes no receipt.
+
+With `--format json`, `scan` prints one JSON object:
+
+- `files`: every file scanned, each with its `path`, its `findings` (kind,
+  position, line and column, never the value) and its `counts` by kind;
+- `skipped`: each file or folder not scanned, with its `path` and its `reason`;
+- `counts`: the totals by kind over every file;
+- `policy_version`: the versions of the rules used.
+
+The receipt gets one entry for the whole scan, with the total counts and no
+file names. `redact` and `rehydrate` take one file at a time: given a folder,
+they write nothing and exit with code 2.
+
 ## More commands
 
 ~~~sh
@@ -114,19 +178,6 @@ caesura-trace redact sample.txt --out redacted.txt --map local-map.json
 caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
 caesura-trace verify-receipt caesura_audit.jsonl
 ~~~
-
-`scan` also takes a folder: `caesura-trace scan my-folder`. It reads every
-UTF-8 text file under the folder, in sorted order, and prints one line per
-finding as `relative/path:line:col KIND`. With `--format json` it lists each
-file's findings and counts, the files it skipped and why, and the total counts.
-It skips symbolic links and junctions without following them, `.git`, `.hg` and
-`.svn` folders, files that are not UTF-8 text or are over 16 MiB, its own maps,
-receipts and `.caesura-` staging files, and files it cannot read. A summary on
-stderr counts the files scanned, the files with findings and the skips by
-reason. A file whose name holds an identifier is shown as
-`file N (its name holds a KIND)`, where N is its place in the sorted list. A
-folder that holds more than 100,000 files is refused before any file is read.
-`redact` and `rehydrate` take one file at a time.
 
 The offline demo creates a seeded synthetic sample. This separate example is the
 redacted output from the first case in the synthetic benchmark dataset, using

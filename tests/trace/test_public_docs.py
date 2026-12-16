@@ -7,13 +7,17 @@ from __future__ import annotations
 
 import ast
 import html
+import json
 import re
 import shlex
 from itertools import product
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
+from caesura_trace.adapters.demo import demo_text
+from caesura_trace.adapters.folders import MAX_FOLDER_FILES, SkipReason
 from caesura_trace.benchmark.cli import Parser as BenchParser
 from caesura_trace.benchmark.cli import add_options
 from caesura_trace.cli import build_parser, main
@@ -129,6 +133,7 @@ def test_button_names_the_readme_shows_are_the_windows() -> None:
 
 
 ROUND_TRIP = "Ask an AI about a document without giving it the TFN"
+FOLDERS = "Scan a folder"
 
 
 def sections() -> dict[str, str]:
@@ -237,3 +242,31 @@ def test_each_changed_token_the_readme_shows_does_what_it_says(
     result = rehydrate(f"See {form}.", token_map, kind_order(DEFAULT_PACKS))
     counts = (result.restored, result.rewritten, result.not_restored)
     assert (*counts, len(result.unknown_tokens)) == expected
+
+
+def test_the_folder_scan_output_the_readme_shows_is_real(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = section(FOLDERS)
+    command = next(c for c in readme_commands(body) if c.startswith(f"{PROGRAM} scan "))
+    folder = tmp_path / shlex.split(command)[2]
+    (folder / ".git").mkdir(parents=True)
+    (folder / ".git" / "HEAD").write_text("synthetic\n", encoding="utf-8")
+    (folder / "letter.txt").write_text(demo_text(1), encoding="utf-8")
+    (folder / "notes.txt").write_text("nothing to find\n", encoding="utf-8")
+    (folder / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00")
+    monkeypatch.chdir(tmp_path)
+    capsys.readouterr()
+    assert run(command) == 0
+    out, err = capsys.readouterr()
+    assert out
+    for line in out.splitlines():
+        assert f"\n{line}\n" in body
+    summary = next(line for line in err.splitlines() if " scanned, " in line)
+    assert f"\n{summary}\n" in body
+    assert run(f"{command} --format json") == 0
+    keys = json.loads(capsys.readouterr().out)
+    for name in [*keys, *get_args(SkipReason)]:
+        assert f"`{name}`" in body
+    limit = f"folder holds more than {MAX_FOLDER_FILES:,} files; scan a smaller folder"
+    assert limit in flat(body)
