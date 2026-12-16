@@ -24,7 +24,11 @@ caesura-trace verify-receipt caesura_audit.jsonl
 ~~~
 
 `rehydrate` puts the original values back in place of the tokens, using the map
-from the same redaction, and prints how many tokens it restored.
+from the same redaction, and prints how many tokens it restored. It also restores
+a token that an AI reply wrote in another letter case or with Markdown backslash
+escapes, and says how many were written differently. Text that still holds the
+map's ending but was changed some other way, such as a missing bracket or a
+changed number, is left as written and counted, with a note to check it by hand.
 
 The offline demo creates a seeded synthetic sample. This separate example is the
 redacted output from the first case in the synthetic benchmark dataset, using
