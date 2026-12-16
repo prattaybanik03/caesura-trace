@@ -96,6 +96,45 @@ def resolve_overlaps(
     return tuple(sorted(winners, key=lambda f: f.start))
 
 
+def cover_overlaps(
+    findings: Sequence[Finding], candidates: Iterable[Finding]
+) -> tuple[Finding, ...]:
+    """Stretch the winners so no character of a candidate they beat is left.
+
+    findings are the sorted, disjoint winners among candidates. A candidate
+    that lost to an overlapping winner can reach past it: an email address
+    around a TFN, a phone number's prefix before one. Each run of its
+    characters no winner covers goes to the winner that ends where the run
+    starts, or else to the one that starts where it ends. The spans stay
+    sorted and disjoint.
+    """
+    runs: list[list[int]] = []  # the candidates' spans, merged where they touch
+    for start, end in sorted((f.start, f.end) for f in candidates):
+        if runs and start <= runs[-1][1]:
+            runs[-1][1] = max(runs[-1][1], end)
+        else:
+            runs.append([start, end])
+    covered = list(findings)
+    index = 0
+    for run_start, run_end in runs:
+        first = index
+        cursor = run_start
+        while index < len(covered) and covered[index].start < run_end:
+            winner = covered[index]
+            if winner.start > cursor:
+                if index > first:
+                    covered[index - 1] = covered[index - 1].model_copy(
+                        update={"end": winner.start}
+                    )
+                else:
+                    covered[index] = winner.model_copy(update={"start": cursor})
+            cursor = winner.end
+            index += 1
+        if index > first and cursor < run_end:
+            covered[index - 1] = covered[index - 1].model_copy(update={"end": run_end})
+    return tuple(covered)
+
+
 def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> ScanResult:
     """Find enabled identifiers and return winner offsets and counts by kind.
 
@@ -169,6 +208,15 @@ def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> Sca
             labels=labels,
             named=lambda finding: namers.get(key(finding)),
         )
+    enabled = frozenset(kind_order(packs))
+    findings = cover_overlaps(
+        findings,
+        (
+            f
+            for f in (*candidates, *repeats)
+            if f.kind in enabled and f.end <= len(text)
+        ),
+    )
     return ScanResult(findings=findings, counts=dict(Counter(f.kind for f in findings)))
 
 

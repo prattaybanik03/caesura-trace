@@ -7,7 +7,7 @@ import pytest
 
 from caesura_trace.core.checksums import valid_tfn
 from caesura_trace.core.models import Basis, Finding, KindKey
-from caesura_trace.core.scan import resolve_overlaps, scan
+from caesura_trace.core.scan import cover_overlaps, resolve_overlaps, scan
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_checksums import make_acn, make_ihi, make_tfn
 from tests.trace.test_recognizers import grouped, written_forms
@@ -118,6 +118,41 @@ def test_chain_only_winners_block_and_adjacency_survives() -> None:
         first,
         last,
         adjacent,
+    )
+
+
+def tfn_inside(rng: random.Random, first: str) -> str:
+    """Nine digits that start with first and pass the TFN checksum."""
+    return next(
+        value
+        for _ in range(10_000)
+        if valid_tfn(value := f"{first}{rng.randrange(10**8):08d}")
+    )
+
+
+@pytest.mark.parametrize("kind", ["EMAIL", "AU_PHONE"], ids=["email", "phone"])
+def test_no_part_of_a_value_holding_a_stronger_one_stays_in_clear(kind: str) -> None:
+    # A TFN, which outranks it by checksum, sits inside an email address or a
+    # phone number. The mask still covers every character of the outer value.
+    rng = random.Random(9)
+    if kind == "EMAIL":
+        outer = f"{grouped(tfn_inside(rng, '1'), 3, 3, 3, sep='-')}@example.com"
+    else:
+        outer = f"+61 (0) {grouped(tfn_inside(rng, '4'), 3, 3, 3)}"
+    text = f"write to {outer} today"
+    start, end = text.index(outer), text.index(outer) + len(outer)
+    findings = scan(text, packs=DEFAULT_PACKS).findings
+    assert [(f.start, f.end) for f in findings] == [(start, end)]
+
+
+def test_a_gap_between_winners_goes_to_the_one_before_it() -> None:
+    first, middle, last = (candidate(0, 4), candidate(3, 7), candidate(6, 10))
+    outer = candidate(12, 20, "EMAIL", "format")
+    inner = candidate(14, 17, "AU_TFN")
+    assert cover_overlaps((first, last, inner), (middle, outer)) == (
+        candidate(0, 6),
+        last,
+        candidate(12, 20, "AU_TFN"),
     )
 
 
