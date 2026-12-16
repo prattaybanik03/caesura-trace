@@ -229,6 +229,12 @@ def check_receipt(path: str | None) -> None:
         ) from None
 
 
+def check_map_folder(path: Path) -> None:
+    """Refuse a map whose folder is missing before a redaction writes any file."""
+    if not path.parent.is_dir():
+        raise SafeError("map file: folder not found; nothing was written")
+
+
 def append_receipt(
     target: Path, run_id: str, policy: str, counts: dict[str, int], command: str
 ) -> None:

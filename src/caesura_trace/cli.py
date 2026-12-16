@@ -23,6 +23,7 @@ from caesura_trace.adapters.files import (
     append_receipt,
     check_distinct,
     check_local_paths,
+    check_map_folder,
     check_new_paths,
     check_receipt,
     collision_message,
@@ -379,6 +380,7 @@ def _transform(
     text = _read_input(args, f"{command} input")
     check_receipt(args.receipt)
     if command == "redact":
+        check_map_folder(Path(args.map_file))
         if len(text.encode("utf-8")) > MAX_RESTORED_BYTES:
             raise UsageError(
                 "input exceeds 16 MiB, the most rehydrate can restore; "

@@ -179,3 +179,30 @@ def test_a_map_is_read_only_up_to_the_limit(
     with pytest.raises(SafeError, match="exceeds"):
         Presenter(log=lambda line: None).restore(out, large)
     assert sizes == [MAP_LIMIT + 1]
+
+
+MISSING_FOLDER = "map file: folder not found; nothing was written"
+
+
+def test_the_window_names_a_missing_map_folder(tmp_path: Path) -> None:
+    presenter = Presenter(log=lambda line: None)
+    presenter.load_sample()
+    presenter.redact()
+    out, mapping = tmp_path / "redacted.txt", tmp_path / "missing" / "map.json"
+    with pytest.raises(SafeError) as refused:
+        presenter.save_redacted(out, mapping, never)
+    assert str(refused.value) == MISSING_FOLDER
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_redact_names_a_missing_map_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "in.txt"
+    source.write_text("nothing to find\n", encoding="utf-8")
+    out, mapping = tmp_path / "out.txt", tmp_path / "missing" / "map.json"
+    args = ["redact", str(source), "--out", str(out), "--map", str(mapping)]
+    capsys.readouterr()
+    assert cli.main([*args, "--no-receipt"]) == 2
+    assert MISSING_FOLDER in capsys.readouterr().err
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["in.txt"]

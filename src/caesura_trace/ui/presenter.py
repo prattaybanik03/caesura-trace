@@ -27,6 +27,7 @@ from caesura_trace.adapters.files import (
     append_receipt,
     check_distinct,
     check_local_paths,
+    check_map_folder,
     check_new_paths,
     check_receipt,
     collision_message,
@@ -246,6 +247,7 @@ class Presenter:
                 raise SafeError("redact the text before saving it")
             sources = [] if self._source_path is None else [self._source_path]
             receipt, paths = self._destinations(out, map_path, *sources)
+            check_map_folder(map_path)
             existing = [
                 name
                 for path, name in ((out, "output file"), (map_path, "map file"))
