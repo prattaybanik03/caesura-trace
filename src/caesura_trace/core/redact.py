@@ -25,9 +25,10 @@ _WRITTEN_TOKEN = re.compile(
     r"\\?_[0-9]{1,60}\\?_[A-Za-z2-7]{6}\\?\]"
 )
 # How much white space a broken token may hold between the characters of its
-# tag, and before the tag after the "_" or digit that comes ahead of it.
+# tag, and before the tag after the "_" or digit that comes ahead of it. A "-"
+# or "." straight before the tag (a reply's other separator) counts too.
 _GAP = 8
-_BEFORE_TAG = re.compile(rf"[_0-9][\s\\]{{0,{_GAP}}}\Z")
+_BEFORE_TAG = re.compile(rf"(?:[_0-9][\s\\]{{0,{_GAP}}}|[-.])\Z")
 
 
 class TokenCollision(ValueError):
@@ -103,7 +104,7 @@ def _tag_text(tag: str) -> re.Pattern[str]:
 
 
 def _broken_tokens(text: str, tag: re.Pattern[str], start: int, end: int) -> int:
-    """Count the tag between start and end where it follows a "_" or a digit.
+    """Count the tag between start and end after a "_", a digit, "-" or ".".
 
     That is what is left of a token changed in a way rehydrate does not guess
     at. The tag alone, as an ordinary word, is not counted.

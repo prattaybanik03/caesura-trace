@@ -111,6 +111,9 @@ def test_mixed_forms_are_restored_and_counted_apart() -> None:
         lambda t: t[:12] + "\n" + t[12:],
         lambda t: t[:-3] + " " + t[-3:],
         lambda t: t.replace("_", " "),
+        lambda t: t.replace("_", "-"),
+        lambda t: t[1:-1].replace("_", ".").lower(),
+        lambda t: t.replace("_", "-")[:-1] + ".",
     ],
     ids=[
         "no_closing_bracket",
@@ -120,6 +123,9 @@ def test_mixed_forms_are_restored_and_counted_apart() -> None:
         "split_in_tag",
         "space_in_tag",
         "spaces_for_underscores",
+        "hyphens_for_underscores",
+        "dots_for_underscores",
+        "hyphens_no_closing_bracket",
     ],
 )
 def test_other_rewrites_are_left_as_written_and_counted(write: Write) -> None:
