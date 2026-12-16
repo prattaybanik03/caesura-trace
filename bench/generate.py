@@ -78,6 +78,7 @@ def valid(kind: str, digits: str) -> bool:
                 len(d) in (10, 11)
                 and 2 <= d[0] <= 6
                 and weighted((1, 3, 7, 9) * 2) % 10 == d[8]
+                and d[9] != 0  # the issue number is 1 to 9
             )
         case "AU_IHI":
             total = sum(d[1::2]) + sum(2 * x - 9 * (x >= 5) for x in d[::2])

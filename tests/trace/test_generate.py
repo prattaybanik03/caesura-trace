@@ -11,6 +11,8 @@ from pathlib import Path
 
 from bench.generate import Case, Header, valid
 
+from caesura_trace.core.checksums import valid_medicare
+
 ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = 232  # the first cases; later layouts are appended after them
 SCRIPT = ROOT / "bench" / "generate.py"
@@ -103,6 +105,21 @@ def form(kind: str, value: str) -> str:
     assert bool(re.fullmatch(formats[kind], value))
     assert valid(kind, digits)
     return shape
+
+
+def test_medicare_cards_have_an_issue_number_from_1_to_9(tmp_path: Path) -> None:
+    # The scanner refuses issue number 0, so a planted card holding it would be
+    # scored as a miss. The negative cases' damaged cards are not entities.
+    cards = 0
+    for line in generate(tmp_path, 1).splitlines()[1:]:
+        case = Case.model_validate_json(line)
+        for e in case.entities:
+            if e.kind == "AU_MEDICARE":
+                digits = re.sub(r"\D", "", case.text[e.start : e.end])
+                cards += 1
+                if not valid_medicare(digits[:10]):
+                    raise AssertionError(f"{case.id}: a card the scanner refuses")
+    assert cards >= 50
 
 
 def test_cases(tmp_path: Path) -> None:
