@@ -26,6 +26,9 @@ caesura-trace verify-receipt caesura_audit.jsonl
 `rehydrate` puts the original values back in place of the tokens, using the map
 from the same redaction, and prints how many tokens it restored.
 
+When `scan` finds a name, it adds a note on standard error that names are
+found only where the text labels them.
+
 The offline demo creates a seeded synthetic sample. This separate example is the
 redacted output from the first case in the synthetic benchmark dataset, using
 `caesura-trace redact case.txt --out redacted.txt --map local-map.json --no-receipt`:

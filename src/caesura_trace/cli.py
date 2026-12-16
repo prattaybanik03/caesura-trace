@@ -35,6 +35,7 @@ from caesura_trace.core.models import (
     TokenMap,
     token_parts,
 )
+from caesura_trace.core.names import NAME_KIND
 from caesura_trace.core.packs import kind_order, policy_version
 from caesura_trace.core.receipt import next_entry, verify_lines
 from caesura_trace.core.redact import (
@@ -402,6 +403,12 @@ def _save_sample(out: str, receipt: str | None, text: str) -> None:
         sample.write(text.encode("utf-8"))
 
 
+NAMES_NOTE = (
+    "note: names are found only where the text labels them: after a name label, "
+    "Dear or a title, in a name column, or where a labelled full name repeats"
+)
+
+
 def _scan(
     args: ScanArgs | DemoArgs, run_id: str, policy: str, counts: dict[str, int]
 ) -> None:
@@ -422,6 +429,8 @@ def _scan(
         )
     else:
         _print_findings(text, result.findings)
+    if result.counts.get(NAME_KIND):
+        _print_output(NAMES_NOTE, file=sys.stderr)
 
 
 def _check_distinct(args: TransformArgs) -> None:
