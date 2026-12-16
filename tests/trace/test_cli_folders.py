@@ -1,0 +1,137 @@
+"""SYNTHETIC: the scan command over folders of generated values."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from caesura_trace.adapters import folders
+from caesura_trace.cli import main
+from caesura_trace.core.packs import policy_version
+from caesura_trace.packs import DEFAULT_PACKS
+from tests.trace.test_recognizers import written_forms
+
+FORMS = written_forms(37)
+EMAIL = FORMS["EMAIL"][0][1]
+TFN = FORMS["AU_TFN"][2][1]
+
+
+def sample_folder(root: Path) -> Path:
+    for relative, data in (
+        ("notes/b.txt", f"first\n  {EMAIL}\n"),
+        ("notes/a.md", f"TFN: {TFN} and {EMAIL}"),
+        ("clean.txt", "nothing to see"),
+        (f"{TFN}.txt", EMAIL),
+        (".git/config", EMAIL),
+        ("image.bin", "\0"),
+    ):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data.encode())
+    return root
+
+
+def test_folder_text_output_summary_and_receipt(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = sample_folder(tmp_path / "root")
+    receipt = tmp_path / "receipt.jsonl"
+    assert main(["scan", str(root), "--receipt", str(receipt)]) == 0
+    output = capsys.readouterr()
+    assert output.out.splitlines() == [
+        "file 2 (its name holds a AU_TFN):1:1 EMAIL",
+        "notes/a.md:1:6 AU_TFN",
+        "notes/a.md:1:22 EMAIL",
+        "notes/b.txt:2:3 EMAIL",
+    ]
+    assert (
+        "4 files scanned, 3 with findings, 2 skipped "
+        "(version control folders: 1, not UTF-8 text: 1)"
+    ) in output.err
+    (line,) = receipt.read_text(encoding="utf-8").splitlines()
+    entry = json.loads(line)
+    assert entry["command"] == "scan"
+    assert entry["counts"] == {"AU_TFN": 1, "EMAIL": 3}
+    log = json.loads(output.err.splitlines()[-1])
+    assert log["counts"] == {"AU_TFN": 1, "EMAIL": 3}
+    for text in (line, output.err.splitlines()[-1]):
+        assert all(name not in text for name in ("notes", "clean", "root", ".txt"))
+    for text in (output.out, output.err, line):
+        assert TFN not in text
+        assert EMAIL not in text
+
+
+def test_folder_json_shape(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = sample_folder(tmp_path)
+    assert main(["scan", str(root), "--format", "json", "--no-receipt"]) == 0
+    output = capsys.readouterr()
+    result = json.loads(output.out)
+    assert set(result) == {"files", "skipped", "counts", "policy_version"}
+    assert result["policy_version"] == policy_version(DEFAULT_PACKS)
+    assert result["counts"] == {"AU_TFN": 1, "EMAIL": 3}
+    assert [item["path"] for item in result["files"]] == [
+        "file 2 (its name holds a AU_TFN)",
+        "clean.txt",
+        "notes/a.md",
+        "notes/b.txt",
+    ]
+    assert result["skipped"] == [
+        {"path": ".git", "reason": "version_control"},
+        {"path": "image.bin", "reason": "not_text"},
+    ]
+    for item in result["files"]:
+        assert set(item) == {"path", "findings", "counts"}
+    (finding,) = result["files"][3]["findings"]
+    assert finding == {
+        "kind": "EMAIL",
+        "start": 8,
+        "end": 8 + len(EMAIL),
+        "basis": finding["basis"],
+        "recognizer": finding["recognizer"],
+        "line": 2,
+        "column": 3,
+    }
+    assert result["files"][2]["counts"] == {"AU_TFN": 1, "EMAIL": 1}
+    assert TFN not in output.out
+    assert EMAIL not in output.out
+
+
+def test_the_folder_order_is_the_same_every_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = sample_folder(tmp_path)
+    runs = []
+    for _ in range(2):
+        assert main(["scan", str(root), "--format", "json", "--no-receipt"]) == 0
+        runs.append(capsys.readouterr().out)
+    assert runs[0] == runs[1]
+
+
+def test_too_many_files_stops_before_reading_or_recording(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = sample_folder(tmp_path / "root")
+    receipt = tmp_path / "receipt.jsonl"
+    monkeypatch.setattr(folders, "MAX_FOLDER_FILES", 3)
+    assert main(["scan", str(root), "--receipt", str(receipt)]) == 2
+    output = capsys.readouterr()
+    assert "folder holds more than 3 files; scan a smaller folder" in output.err
+    assert not output.out
+    assert not receipt.exists()
+
+
+@pytest.mark.parametrize("command", ["redact", "rehydrate"])
+def test_transforms_refuse_a_folder(
+    command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = sample_folder(tmp_path / "root")
+    out, mapping, receipt = (tmp_path / name for name in ("out", "map", "r.jsonl"))
+    args = [command, str(root), "--out", str(out), "--map", str(mapping)]
+    assert main([*args, "--receipt", str(receipt)]) == 2
+    assert (
+        f"{command} takes one file, not a folder; nothing was written"
+        in capsys.readouterr().err
+    )
+    assert not any(path.exists() for path in (out, mapping, receipt))

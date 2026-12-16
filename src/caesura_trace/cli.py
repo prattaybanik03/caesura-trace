@@ -41,6 +41,7 @@ from caesura_trace.adapters.files import (
     restore_summary,
 )
 from caesura_trace.adapters.files import SafeError as UsageError
+from caesura_trace.adapters.folders import folder_summary, line_columns, scan_folder
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import (
@@ -145,7 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="report where identifiers are, by kind, without their values",
         description=f"{LOCAL_FILES} Use one writer per receipt file.",
     )
-    scan_parser.add_argument("path", metavar="PATH|-", help=_INPUT_HELP)
+    scan_parser.add_argument(
+        "path",
+        metavar="PATH|-",
+        help="input text file or folder, or - to read standard input",
+    )
     demo_parser = commands.add_parser(
         "demo",
         allow_abbrev=False,
@@ -252,16 +257,8 @@ def _discard_output(stream: TextIO) -> None:
 
 
 def _print_findings(text: str, findings: tuple[Finding, ...]) -> None:
-    line = 1
-    cursor = 0
-    line_start = 0
-    for item in findings:
-        line += text.count("\n", cursor, item.start)
-        newline = text.rfind("\n", cursor, item.start)
-        if newline >= 0:
-            line_start = newline + 1
-        _print_output(f"{line}:{item.start - line_start + 1} {item.kind}")
-        cursor = item.start
+    for line, column, item in line_columns(text, findings):
+        _print_output(f"{line}:{column} {item.kind}")
 
 
 def _receipt(
@@ -325,9 +322,31 @@ def _save_sample(out: str, receipt: str | None, text: str) -> None:
         sample.write(text.encode("utf-8"))
 
 
+def _scan_folder(
+    args: ScanArgs, run_id: str, policy: str, counts: dict[str, int]
+) -> None:
+    receipt = None if args.receipt is None else Path(args.receipt)
+    report = scan_folder(Path(args.path), receipt=receipt)
+    counts.update(report.counts)
+    _receipt(args.receipt, run_id, policy, counts, "scan")
+    if args.format == "json":
+        dumped = report.model_dump(mode="json")
+        _print_output(json.dumps({**dumped, "policy_version": policy}))
+    else:
+        for item in report.files:
+            for found in item.findings:
+                _print_output(f"{item.path}:{found.line}:{found.column} {found.kind}")
+    _print_output(folder_summary(report), file=sys.stderr)
+
+
 def _scan(
     args: ScanArgs | DemoArgs, run_id: str, policy: str, counts: dict[str, int]
 ) -> None:
+    if isinstance(args, ScanArgs):
+        check_local_paths(args.path)
+        if args.path != "-" and Path(args.path).is_dir():
+            _scan_folder(args, run_id, policy, counts)
+            return
     if isinstance(args, DemoArgs):
         text = demo_text(args.seed)
         command = "demo"
@@ -519,6 +538,11 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 )
                 check_local_paths(transform.path)
+                if transform.path != "-" and Path(transform.path).is_dir():
+                    raise UsageError(
+                        f"{args.command} takes one file, not a folder; "
+                        "nothing was written"
+                    )
                 _transform(transform, args.command, run_id, policy, counts)
                 return 0
             if args.command == "demo":
