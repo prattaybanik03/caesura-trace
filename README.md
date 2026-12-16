@@ -161,11 +161,15 @@ What it misses or gets wrong:
   street, as in "Kingfisher Dr", unless the word is a greeting or opens a
   sentence, such as Hi, Thanks, To or Yesterday; so a name after "Dr" and an
   ordinary capitalised word at the start of a sentence is missed. "Miss"
-  straight after a word, with only spaces between, is not read as a title
-  unless the word is a greeting or opener or ends another name, so a heading
-  such as "Little Miss ..." is not a name, and a name after an ordinary word
-  and "Miss" is missed. After a colon, bullet, bracket, punctuation or the
-  start of a line, "Miss" is a title.
+  straight after a word or a number, with only spaces between, is not read
+  as a title unless the word is a greeting or opener or ends another name,
+  and "Miss" joined to a word by a hyphen ("Near-Miss") is not a title
+  either. "And" before "Miss" counts only after a found name or where a
+  name could start. So a heading such as "Little Miss ..." or "Hit And Miss
+  ..." is not a name, and a name after an ordinary word or a number and
+  "Miss" is missed. After a colon, bullet, bracket, punctuation or the start
+  of a line, "Miss" is a title, so a bracketed phrase such as "(Miss ...)"
+  is read as a name.
 - A capitalised phrase after a name label, such as "Name: Annual Report", is
   masked as a name, and so is a company name in a client-name field. A label
   such as "file name" or "company name" names a thing and is not read.

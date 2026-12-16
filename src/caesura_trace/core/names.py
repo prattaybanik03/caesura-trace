@@ -229,24 +229,41 @@ def _is_street(text: str, title: re.Match[str]) -> bool:
     return before[:1].isupper() and before.casefold() not in _OPENERS
 
 
-def _is_ordinary_miss(text: str, title: re.Match[str], stops: Set[int]) -> bool:
-    """Little Miss: "Miss" straight after an ordinary word, so not a title.
+def _name_can_start(text: str, index: int, stops: Set[int]) -> bool:
+    """Whether a name can start at index, by what comes before it.
 
-    Only a word, with nothing but spaces between, keeps "Miss" from being a
-    title. After anything else a name can start: a line, cell, quote,
-    bracket, tag or list item, a sentence's closing mark, a field's colon
-    ("To: Miss"), or "&". So can a greeting or sentence opener, and a word
-    that ends another name ("Ms A Miss B"). After a name label, the label's
-    own reading skips the title.
+    A name can start after a line, cell, quote, bracket, tag or list item, a
+    sentence's closing mark, a field's colon ("To: Miss"), or "&", with only
+    spaces between. So can it after a greeting or sentence opener, and after
+    a word that ends another name ("Ms A Miss B"). It cannot after an
+    ordinary word or a digit ("Top 10 Miss"), nor after a word and a hyphen
+    ("Near-Miss"). "And" counts only where a name could start before it:
+    "Mr A and Miss B", but not "Hit And Miss".
+    """
+    while True:
+        while index and text[index - 1] in " \u00a0":
+            index -= 1
+        if not index or index in stops:
+            return True
+        char = text[index - 1]
+        if char.isdigit() or (char == "-" and index > 1 and text[index - 2].isalpha()):
+            return False
+        if not char.isalpha():
+            return True
+        word = _word_before(text, index)
+        if word.casefold() != "and":
+            return word.casefold() in _OPENERS
+        index -= len(word)
+
+
+def _is_ordinary_miss(text: str, title: re.Match[str], stops: Set[int]) -> bool:
+    """Little Miss: "Miss" where a name cannot start, so not a title.
+
+    After a name label, the label's own reading skips the title.
     """
     if not title[0].startswith("Miss"):
         return False
-    index = title.start()
-    while index and text[index - 1] in " \u00a0":
-        index -= 1
-    if not index or not text[index - 1].isalpha() or index in stops:
-        return False
-    return _word_before(text, title.start()).casefold() not in _OPENERS
+    return not _name_can_start(text, title.start(), stops)
 
 
 def _greeted(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:

@@ -115,8 +115,23 @@ def test_a_title_that_is_not_a_street_word_is_a_title_after_any_word(
         "We watched Little Miss Sunshine again",
         "Winner of the Little Miss Sunshine Award",
         "Little Miss Sunshine, Little Miss Brave",
+        "Near-Miss Incident Report",
+        "Hit-or-Miss Approach Works",
+        "Top 10 Miss Universe finalists",
+        "2019 Miss World Winner",
+        "Hit And Miss Results",
     ],
-    ids=["after-a-word", "film-title", "heading", "list-of-titles"],
+    ids=[
+        "after-a-word",
+        "film-title",
+        "heading",
+        "list-of-titles",
+        "hyphen-compound",
+        "hyphen-phrase",
+        "after-a-count",
+        "after-a-year",
+        "after-and-in-a-heading",
+    ],
 )
 def test_miss_after_an_ordinary_word_is_not_a_title(text: str) -> None:
     assert name_spans(text.format(names.full(Random(29)))) == []
@@ -148,6 +163,7 @@ MISS_STARTS = [
     ("<p>Miss {}</p>", "html-tag"),
     ("[Miss {}]", "bracketed"),
     ("Mr & Miss {}\n", "after-an-ampersand"),
+    ("And Miss {} agreed.", "after-and-at-a-line-start"),
 ]
 
 
@@ -173,6 +189,18 @@ def test_each_miss_in_a_field_list_is_a_title() -> None:
 
 def test_titles_are_read_in_linear_time() -> None:
     scans_in_linear_time("Dr Mr Ms " * 120_000)
+
+
+def test_miss_after_and_and_a_found_name_is_a_title() -> None:
+    rng = Random(32)
+    first, second = names.full(rng), names.full(rng)
+    text = f"Present: Mr {first} and Miss {second}\n"
+    start = text.index(first)
+    later = text.index(second)
+    assert name_spans(text) == [
+        (start, start + len(first)),
+        (later, later + len(second)),
+    ]
 
 
 def titled_run(title: str) -> tuple[str, list[tuple[int, int]]]:
