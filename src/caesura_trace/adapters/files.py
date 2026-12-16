@@ -36,6 +36,7 @@ from caesura_trace.core.redact import TokenCollision
 from caesura_trace.packs import DEFAULT_PACKS
 
 MAX_RESTORED_BYTES = 16 * 1024 * 1024
+MAX_MAP_BYTES = 64 * 1024 * 1024
 # Tokens can be longer than the values they replace, so a redacted file may be
 # larger than the text it restores to.
 _READ_LIMITS = {"rehydrate input": 64 * 1024 * 1024}
@@ -79,10 +80,16 @@ def map_data(token_map: TokenMap) -> bytes:
 
 
 def read_map(path: Path) -> MapFile:
+    """Read at most MAX_MAP_BYTES and one more byte, and refuse a larger map."""
     try:
-        return MapFile.model_validate_json(path.read_bytes())
+        with path.open("rb") as stream:
+            data = stream.read(MAX_MAP_BYTES + 1)
     except OSError as error:
         raise SafeError(f"{type(error).__name__}: map file") from None
+    if len(data) > MAX_MAP_BYTES:
+        raise SafeError("map file exceeds 64 MiB")
+    try:
+        return MapFile.model_validate_json(data)
     except ValidationError as error:
         raise SafeError("\n".join(safe_errors(error))) from None
 

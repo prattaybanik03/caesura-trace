@@ -9,6 +9,7 @@ import io
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -112,3 +113,69 @@ def test_other_json_text_still_opens(tmp_path: Path) -> None:
     presenter = Presenter(log=lambda line: None)
     presenter.open_file(source)
     assert presenter.source_label == "settings.json"
+
+
+MAP_LIMIT = 64 * 1024 * 1024
+
+
+def oversized_map(folder: Path) -> tuple[Path, Path]:
+    """A saved redacted file, and a map one byte over the limit beside it."""
+    out, _, _ = saved_sample(folder)
+    large = folder / "large-map.json"
+    with large.open("wb") as stream:
+        stream.truncate(MAP_LIMIT + 1)
+    return out, large
+
+
+def test_the_window_refuses_a_map_over_64_mib(tmp_path: Path) -> None:
+    out, large = oversized_map(tmp_path)
+    with pytest.raises(SafeError) as refused:
+        Presenter(log=lambda line: None).restore(out, large)
+    assert str(refused.value) == "map file exceeds 64 MiB"
+
+
+def test_rehydrate_refuses_a_map_over_64_mib(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out, large = oversized_map(tmp_path)
+    back = tmp_path / "back.txt"
+    args = ["rehydrate", str(out), "--map", str(large), "--out", str(back)]
+    capsys.readouterr()
+    assert cli.main([*args, "--no-receipt"]) == 2
+    assert "map file exceeds 64 MiB" in capsys.readouterr().err
+    assert not back.exists()
+
+
+class CountingStream:
+    """A file object that records how many bytes each read returned."""
+
+    def __init__(self, stream: io.BufferedReader, sizes: list[int]) -> None:
+        self._stream, self._sizes = stream, sizes
+
+    def __enter__(self) -> CountingStream:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stream.close()
+
+    def read(self, size: int = -1) -> bytes:
+        data = self._stream.read(size)
+        self._sizes.append(len(data))
+        return data
+
+
+def test_a_map_is_read_only_up_to_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out, large = oversized_map(tmp_path)
+    sizes: list[int] = []
+    original = Path.open
+
+    def counted(path: Path, *args: Any, **kwargs: Any) -> Any:
+        stream = original(path, *args, **kwargs)
+        return CountingStream(stream, sizes) if path == large else stream
+
+    monkeypatch.setattr(Path, "open", counted)
+    with pytest.raises(SafeError, match="exceeds"):
+        Presenter(log=lambda line: None).restore(out, large)
+    assert sizes == [MAP_LIMIT + 1]
