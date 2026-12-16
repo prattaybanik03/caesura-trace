@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from caesura_trace.core.models import Rehydration, TokenMap
-from caesura_trace.core.redact import TokenMismatch, rehydrate, token_spans
+from caesura_trace.core.redact import TokenMismatch, redact, rehydrate, token_spans
 
 TAG = "K7QW2M"
 OTHER = "B3XZ5P"
@@ -169,6 +169,33 @@ def test_a_rewritten_token_from_another_redaction_is_refused(write: Write) -> No
         assert str(error.value) == "1 token is from another redaction"
         assert original not in repr(error.value)
         assert OTHER not in str(error.value)
+
+
+LOOK_ALIKES = ["[row_1_column]", "[Step_2_Upload]", "\\[test\\_3\\_result\\]"]
+
+
+@pytest.mark.parametrize("word", LOOK_ALIKES, ids=["lower", "title", "escaped"])
+def test_bracketed_words_that_only_look_like_tokens_round_trip(word: str) -> None:
+    text = f"see data{word} here"
+    result = redact(text, (), TAG)
+    assert rehydrate(result.text, result.token_map).text == text
+
+    token, original, token_map = one_map()
+    restored = rehydrate(f"{token} {word}", token_map)
+
+    assert restored.text == f"{original} {word}"
+    assert counts(restored) == (1, 0, 0)
+    assert restored.unknown_tokens == ()
+
+
+def test_a_rewritten_token_of_a_known_kind_is_refused_when_not_in_the_map() -> None:
+    token, original, token_map = one_map()
+    foreign = tok("EMAIL", 1, OTHER).lower()
+    text = f"{token} {foreign}"
+
+    with pytest.raises(TokenMismatch, match="^1 token is from another redaction$"):
+        rehydrate(text, token_map, kinds=("AU_TFN", "EMAIL"))
+    assert rehydrate(text, token_map).text == f"{original} {foreign}"
 
 
 def test_text_without_tokens_is_unchanged() -> None:

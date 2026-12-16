@@ -160,6 +160,23 @@ def test_restore_puts_back_tokens_a_reply_rewrote(tmp_path: Path) -> None:
     )
 
 
+def test_restore_keeps_words_and_refuses_rewritten_foreign_tokens(
+    tmp_path: Path,
+) -> None:
+    presenter = redacted_sample()
+    out, mapping = tmp_path / "redacted.txt", tmp_path / "local-map.json"
+    presenter.save_redacted(out, mapping, never)
+    reply = tmp_path / "reply.txt"
+    reply.write_text(f"{presenter.result_text} [row_1_column]", encoding="utf-8")
+
+    restoring = Presenter(log=lambda line: None)
+    assert restoring.restore(reply, mapping) == "restored 6 tokens"
+    assert restoring.result_text.endswith(" [row_1_column]")
+    reply.write_text(f"{presenter.result_text} [au_bsb_1_b3xz5p]", encoding="utf-8")
+    with pytest.raises(SafeError, match="1 token is from another redaction"):
+        restoring.restore(reply, mapping)
+
+
 @pytest.mark.parametrize("answer", [True, False], ids=["replace", "keep"])
 @pytest.mark.parametrize("existing", ["output", "map"])
 def test_saving_redacted_asks_before_replacing(

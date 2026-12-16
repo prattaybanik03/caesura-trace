@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 
 from caesura_trace.core.models import (
     TOKEN_BODY,
@@ -115,7 +115,9 @@ def _broken_tokens(text: str, tag: re.Pattern[str], start: int, end: int) -> int
     )
 
 
-def rehydrate(text: str, token_map: TokenMap) -> Rehydration:
+def rehydrate(
+    text: str, token_map: TokenMap, kinds: Collection[str] = ()
+) -> Rehydration:
     """Restore mapped tokens and report unknown occurrences, including zero.
 
     A token of this map written in another letter case or with Markdown
@@ -123,10 +125,20 @@ def rehydrate(text: str, token_map: TokenMap) -> Rehydration:
     map's tag after a "_" or a digit (a token changed some other way) is left
     as written and counted.
 
-    Refuses text that holds any token with another tag, exact or rewritten:
-    it came from a different redaction, and this map cannot speak for it.
+    Refuses text that holds any exact token with another tag: it came from a
+    different redaction, and this map cannot speak for it. A rewritten one
+    with another tag is refused only when its kind is one of the given kinds
+    or the map's own. Otherwise it is ordinary bracketed text, such as
+    "[row_1_column]", that redact accepted, and it is left as written.
     """
-    spans = list(token_spans(text))
+    known = {token_parts(token)[0] for token in token_map.tokens}.union(kinds)
+    spans = [
+        (start, end, token)
+        for start, end, token in token_spans(text)
+        if text[start:end] == token
+        or token_parts(token)[2] == token_map.tag
+        or token_parts(token)[0] in known
+    ]
     foreign = sum(token_parts(token)[2] != token_map.tag for _, _, token in spans)
     if foreign:
         verb = "is" if foreign == 1 else "are"

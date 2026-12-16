@@ -44,7 +44,7 @@ from caesura_trace.adapters.files import (
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import Finding, TokenMap
-from caesura_trace.core.packs import policy_version
+from caesura_trace.core.packs import kind_order, policy_version
 from caesura_trace.core.redact import TokenCollision, TokenMismatch, redact, rehydrate
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
@@ -291,7 +291,7 @@ class Presenter:
             counts: dict[str, int] = {}
             fit_restored_output(text, mapping, counts)
             try:
-                restored = rehydrate(text, mapping)
+                restored = rehydrate(text, mapping, kind_order(DEFAULT_PACKS))
             except TokenMismatch as error:
                 raise SafeError(
                     f"{error}: this map belongs to a different redaction"

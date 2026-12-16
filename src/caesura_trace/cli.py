@@ -420,7 +420,7 @@ def _transform(
         restored_counts: dict[str, int] = {}
         fit_restored_output(text, mapping, restored_counts)
         try:
-            restored = rehydrate(text, mapping)
+            restored = rehydrate(text, mapping, kind_order(DEFAULT_PACKS))
         except TokenMismatch as error:
             raise UsageError(
                 f"{error}: this map belongs to a different redaction; "

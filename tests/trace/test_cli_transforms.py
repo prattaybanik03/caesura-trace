@@ -84,6 +84,34 @@ def test_rehydrate_refuses_a_file_from_another_redaction(
     assert tag not in err
 
 
+def test_rehydrate_keeps_words_that_only_look_like_rewritten_tokens(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    value = email(35)
+    redacted, mapping = redact_pair(tmp_path, f"to {value} data[row_1_column]")
+    capsys.readouterr()
+    restored = tmp_path / "back.txt"
+    args = ["rehydrate", str(redacted), "--map", str(mapping), "--out", str(restored)]
+    assert cli.main([*args, "--no-receipt"]) == 0
+    assert restored.read_text(encoding="utf-8") == f"to {value} data[row_1_column]"
+    assert "restored 1 token" in capsys.readouterr().err
+
+
+def test_rehydrate_refuses_a_rewritten_token_of_a_kind_the_map_lacks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    value = email(36)
+    redacted, mapping = redact_pair(tmp_path, f"to {value}")
+    foreign = "[au_tfn_1_b3xz5p]"
+    redacted.write_text(f"{redacted.read_text(encoding='utf-8')} {foreign}")
+    capsys.readouterr()
+    restored = tmp_path / "back.txt"
+    args = ["rehydrate", str(redacted), "--map", str(mapping), "--out", str(restored)]
+    assert cli.main([*args, "--no-receipt"]) == 2
+    assert not restored.exists()
+    assert "1 token is from another redaction" in capsys.readouterr().err
+
+
 def test_rehydrate_refuses_a_map_in_the_old_format(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
