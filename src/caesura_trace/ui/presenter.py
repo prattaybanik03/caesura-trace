@@ -1,8 +1,9 @@
 """Everything the desktop window does, without a window, so it runs headless.
 
-Open the sample or a file, scan it, redact it, restore a redacted file,
-and save results with the command line's file guarantees. Values appear
-only in the texts the view shows. Messages, logs and receipts hold none.
+Open the sample or a file, or take typed or pasted text, scan it, redact
+it, restore a redacted file or an AI's reply, and save results with the
+command line's file guarantees. Values appear only in the texts the view
+shows. Messages, logs and receipts hold none, and the map is never shown.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pydantic import ValidationError
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.files import (
+    MAX_RESTORED_BYTES,
     MapExists,
     SafeError,
     append_receipt,
@@ -32,6 +34,7 @@ from caesura_trace.adapters.files import (
     check_receipt,
     collision_message,
     fit_restored_output,
+    is_map,
     leftover_warning,
     map_data,
     new_tag,
@@ -55,6 +58,9 @@ MAP_WARNING = (
     "The map file holds the original values. Keep it on this machine, in a "
     "private folder, and delete it when done."
 )
+
+# The most text the window works on, in UTF-8 bytes: what rehydrate restores.
+MAX_TEXT_BYTES = MAX_RESTORED_BYTES
 
 Confirm = Callable[[str], bool]
 
@@ -101,6 +107,21 @@ def _read_text(path: Path, role: str) -> str:
     if path.is_dir():
         raise SafeError("choose one text file, not a folder")
     return read_input_file(path, role)
+
+
+def label_text(kind: str) -> str:
+    """A finding's kind as shown after it."""
+    return f"‹{kind}›"
+
+
+def _check_size(text: str, what: str, outcome: str) -> None:
+    # A character is at least one UTF-8 byte, so a long string needs no encoding.
+    if len(text) > MAX_TEXT_BYTES or (
+        len(text.encode("utf-8", "surrogatepass")) > MAX_TEXT_BYTES
+    ):
+        raise SafeError(
+            f"{what} is over 16 MiB, the most the window works on; {outcome}"
+        )
 
 
 def _replace_question(names: list[str]) -> str:
@@ -203,11 +224,44 @@ class Presenter:
             if item.start > cursor:
                 parts.append(Segment(text[cursor : item.start], "plain"))
             parts.append(Segment(text[item.start : item.end], "finding", item.kind))
-            parts.append(Segment(f"‹{item.kind}›", "label", item.kind))
+            parts.append(Segment(label_text(item.kind), "label", item.kind))
             cursor = item.end
         if cursor < len(text):
             parts.append(Segment(text[cursor:], "plain"))
         return parts
+
+    def shown_offset(self, offset: int) -> int:
+        """Where offset in the text falls in the shown text, past earlier labels."""
+        shown = offset
+        for item in self.findings:
+            if item.end > offset:
+                break
+            shown += len(label_text(item.kind))
+        return shown
+
+    def check_paste(self, text: str) -> None:
+        """Refuse clipboard text over the size limit, or a token map."""
+        _check_size(text, "the clipboard text", "nothing was pasted")
+        if is_map(text.encode("utf-8", "surrogatepass")):
+            raise SafeError(
+                "the clipboard holds a token map; it holds the original values "
+                "and is not pasted here"
+            )
+
+    def use_text(self, text: str) -> str:
+        """Make typed or pasted text the text worked on, scanned, with no result."""
+        with self._record("edit") as entry:
+            _check_size(text, "the text", "it was not changed")
+            message = self._show(text, "Your text", self._source_path)
+            entry["counts"] = self._counts
+        return message
+
+    def text_edited(self) -> str | None:
+        """The text on screen changed: drop the result so none is out of date."""
+        if self.result_kind == "none":
+            return None
+        self.result_kind, self.result_text, self._token_map = "none", "", None
+        return "The text changed, so the earlier result was cleared."
 
     def redact(self) -> str:
         with self._record("redact") as entry:
