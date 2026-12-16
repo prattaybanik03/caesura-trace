@@ -30,6 +30,19 @@ escapes, and says how many were written differently. Text that still holds the
 map's ending but was changed some other way, such as a missing bracket or a
 changed number, is left as written and counted, with a note to check it by hand.
 
+`scan` also takes a folder: `caesura-trace scan my-folder`. It reads every
+UTF-8 text file under the folder, in sorted order, and prints one line per
+finding as `relative/path:line:col KIND`. With `--format json` it lists each
+file's findings and counts, the files it skipped and why, and the total counts.
+It skips symbolic links and junctions without following them, `.git`, `.hg` and
+`.svn` folders, files that are not UTF-8 text or are over 16 MiB, its own maps,
+receipts and `.caesura-` staging files, and files it cannot read. A summary on
+stderr counts the files scanned, the files with findings and the skips by
+reason. A file whose name holds an identifier is shown as
+`file N (its name holds a KIND)`, where N is its place in the sorted list. A
+folder that holds more than 100,000 files is refused before any file is read.
+`redact` and `rehydrate` take one file at a time.
+
 The offline demo creates a seeded synthetic sample. This separate example is the
 redacted output from the first case in the synthetic benchmark dataset, using
 `caesura-trace redact case.txt --out redacted.txt --map local-map.json --no-receipt`:
