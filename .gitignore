@@ -32,3 +32,5 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+# PyInstaller writes a spec file that can hold local paths.
+*.spec
