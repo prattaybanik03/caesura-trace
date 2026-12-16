@@ -226,6 +226,49 @@ def test_a_cancelled_save_after_a_restore_says_nothing_was_saved(
     assert not (tmp_path / "restored.txt").exists()
 
 
+def test_paste_redact_copy_and_restore_a_reply_writes_nothing(
+    root: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    clipboard = FakeClipboard(demo_text(1))
+    view = window(root, FakeDialogs([], []), clipboard)
+    labels = [str(button.cget("text")) for button in view.buttons]
+    assert {"Paste", "Copy redacted", "Restore reply", "Copy restored"} <= set(labels)
+    assert view.save_label.get() == "Save redacted… (Ctrl+S)"
+    clipboard.text = f"Pasted.\n{demo_text(1)}"
+    view.paste()
+    assert view.presenter.source_text == clipboard.text
+    assert len(view.original.tag_ranges("finding")) == 2 * len(SAMPLE_KINDS)
+    view.redact()
+    assert "nothing was saved" in view.status.get()
+    view.copy_redacted()
+    assert clipboard.text == shown(view.result)
+    assert "[AU_TFN_1_" in clipboard.text
+    assert "nothing was saved" in view.status.get()
+    view.reply.insert("1.0", f"Answer:\n{clipboard.text}")
+    view.restore_reply()
+    assert shown(view.restored) == f"Answer:\nPasted.\n{demo_text(1)}"
+    assert view.status.get() == "restored 6 tokens; nothing was saved"
+    view.copy_restored()
+    assert clipboard.text == shown(view.restored)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_reply_is_restored_with_a_chosen_map_when_none_is_in_memory(
+    root: Any, tmp_path: Path
+) -> None:
+    out, mapping = saved_redaction(tmp_path)
+    dialogs = FakeDialogs([mapping], [])
+    view = window(root, dialogs)
+    view.reply.insert("1.0", out.read_text(encoding="utf-8"))
+    view.restore_reply()
+    assert dialogs.shown == ["Open the map saved with the redaction"]
+    assert shown(view.restored) == demo_text(1)
+    view.reply.insert("end", "More.")
+    root.update()
+    assert shown(view.restored) == ""
+
+
 def test_typing_clears_the_redaction_then_scans_again(root: Any) -> None:
     view = window(root, FakeDialogs([], []))
     view.redact()
@@ -261,3 +304,17 @@ def test_ctrl_v_pastes_at_the_cursor_and_refuses_over_16_mib(root: Any) -> None:
     assert "over 16 MiB" in view.status.get()
     assert len(dialogs.shown) == 2
     assert all("over 16 MiB" in message for message in dialogs.shown)
+
+
+def test_closing_asks_only_while_a_map_exists_only_in_memory(tk_root: Any) -> None:
+    plain, kept = tkinter.Toplevel(tk_root), tkinter.Toplevel(tk_root)
+    window(plain, FakeDialogs([], [])).close()
+    assert not plain.winfo_exists()
+    dialogs = FakeDialogs([], [False, True])
+    view = window(kept, dialogs)
+    view.redact()
+    view.close()
+    assert kept.winfo_exists()
+    assert "cannot be restored" in dialogs.shown[0]
+    view.close()
+    assert not kept.winfo_exists()

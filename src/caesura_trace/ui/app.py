@@ -18,7 +18,7 @@ from types import TracebackType
 from typing import Protocol
 
 from caesura_trace.adapters.files import SafeError
-from caesura_trace.ui.presenter import MAP_WARNING, Presenter, attempt
+from caesura_trace.ui.presenter import MAP_WARNING, Copied, Presenter, attempt
 
 TITLE = "Caesura Trace"
 TEXT_SIZE = 12
@@ -127,12 +127,13 @@ class Window:
         self._pending: str | None = None
         self._drawn: dict[str, object] = {}
         root.title(TITLE)
-        root.minsize(720, 420)
+        root.minsize(760, 520)
         for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont"):
             tkfont.nametofont(name, root=root).configure(size=LABEL_SIZE)
         # Kept on the window: Tk deletes a font once its Python object goes.
         self.text_font = tkfont.nametofont("TkFixedFont", root=root).copy()
         self.text_font.configure(size=TEXT_SIZE)
+        self.save_label = tk.StringVar(root)
         bar = ttk.Frame(root, padding=6)
         bar.pack(side="top", fill="x")
         self.buttons = [
@@ -142,7 +143,8 @@ class Window:
                 ("Show sample", self.show_sample),
                 ("Paste", self.paste),
                 ("Redact (Ctrl+R)", self.redact),
-                ("Save… (Ctrl+S)", self.save),
+                ("Copy redacted", self.copy_redacted),
+                (self.save_label, self.save),
                 ("Restore… (Ctrl+Shift+R)", self.restore),
             )
         ]
@@ -152,21 +154,48 @@ class Window:
         ttk.Label(root, textvariable=self.status, padding=6, relief="sunken").pack(
             side="bottom", fill="x"
         )
-        top = ttk.PanedWindow(root, orient="horizontal")
-        top.pack(fill="both", expand=True, padx=6, pady=6)
+        rows = ttk.PanedWindow(root, orient="vertical")
+        rows.pack(fill="both", expand=True, padx=6, pady=6)
+        top = ttk.PanedWindow(rows, orient="horizontal")
+        rows.add(top, weight=3)
+        lower = ttk.Frame(rows)
+        rows.add(lower, weight=2)
+        reply_bar = ttk.Frame(lower)
+        reply_bar.pack(side="top", fill="x")
+        self.buttons += [
+            self._button(reply_bar, label, command)
+            for label, command in (
+                ("Restore reply", self.restore_reply),
+                ("Copy restored", self.copy_restored),
+            )
+        ]
+        bottom = ttk.PanedWindow(lower, orient="horizontal")
+        bottom.pack(fill="both", expand=True)
         self.source_title = tk.StringVar(root)
         self.result_title = tk.StringVar(root)
         self.original = self._pane(top, self.source_title, editable=True)
         self.result = self._pane(top, self.result_title, editable=False)
+        reply_title = "AI reply: paste the answer here, then press Restore reply"
+        self.reply = self._pane(bottom, tk.StringVar(root, reply_title), editable=True)
+        self.restored = self._pane(
+            bottom, tk.StringVar(root, "Restored reply"), editable=False
+        )
         self.original.tag_configure("finding", background="#ffe98a", underline=True)
         self.original.tag_configure("label", foreground="#173f73", background="#dce8f7")
         self._editable(self.original, self._original_edited)
+        self._editable(self.reply, self._reply_edited)
         root.bind("<Control-KeyPress>", self.on_key)
+        root.protocol("WM_DELETE_WINDOW", self.close)
         self.show_sample()
 
     @staticmethod
-    def _button(bar: ttk.Frame, label: str, command: Callable[[], None]) -> ttk.Button:
-        button = ttk.Button(bar, text=label, command=command)
+    def _button(
+        bar: ttk.Frame, label: str | tk.StringVar, command: Callable[[], None]
+    ) -> ttk.Button:
+        if isinstance(label, tk.StringVar):
+            button = ttk.Button(bar, textvariable=label, command=command)
+        else:
+            button = ttk.Button(bar, text=label, command=command)
         button.pack(side="left", padx=3)
         return button
 
@@ -236,6 +265,10 @@ class Window:
             self.root.after_cancel(self._pending)
         self._pending = self.root.after(DEBOUNCE_MS, self._rescan)
 
+    def _reply_edited(self) -> None:
+        self.presenter.reply_edited()
+        self.refresh()
+
     def _typed(self) -> tuple[str, int]:
         """The original pane's text without the kind labels, and the cursor in it."""
         pane = self.original
@@ -260,9 +293,13 @@ class Window:
 
     def sync(self) -> None:
         """Take in an edit not yet scanned, so an action sees the text on screen."""
-        if self.original.edit_modified():
-            self.original.edit_modified(False)
-            self._original_edited()
+        for pane, edited in (
+            (self.original, self._original_edited),
+            (self.reply, self._reply_edited),
+        ):
+            if pane.edit_modified():
+                pane.edit_modified(False)
+                edited()
         if self._pending is not None:
             self.root.after_cancel(self._pending)
             self._rescan()
@@ -301,6 +338,7 @@ class Window:
         presenter = self.presenter
         self.summary.set(presenter.summary() if presenter.can_redact else "")
         restored = presenter.result_kind == "restored"
+        self.save_label.set(f"Save {'restored' if restored else 'redacted'}… (Ctrl+S)")
         self.source_title.set(
             f"{'Redacted file' if restored else 'Original'}: {presenter.source_label}"
         )
@@ -326,9 +364,13 @@ class Window:
                 "restored": "Restored text",
             }[presenter.result_kind]
         )
-        if self._drawn.get("result") != presenter.result_text:
-            self._fill(self.result, [(presenter.result_text, ())])
-            self._drawn["result"] = presenter.result_text
+        for pane, key, text in (
+            (self.result, "result", presenter.result_text),
+            (self.restored, "restored", presenter.restored_reply or ""),
+        ):
+            if self._drawn.get(key) != text:
+                self._fill(pane, [(text, ())])
+                self._drawn[key] = text
 
     def on_key(self, event: object) -> bool:
         keysym = str(getattr(event, "keysym", "")).lower()
@@ -352,6 +394,29 @@ class Window:
 
     def redact(self) -> None:
         self._run(self.presenter.redact)
+
+    def _copy(self, take: Callable[[], Copied]) -> str:
+        copied = take()
+        self.clipboard.put(copied.text)
+        return copied.message
+
+    def copy_redacted(self) -> None:
+        self._run(lambda: self._copy(self.presenter.copy_redacted))
+
+    def copy_restored(self) -> None:
+        self._run(lambda: self._copy(self.presenter.copy_restored))
+
+    def restore_reply(self) -> None:
+        """Restore the reply pane with this window's map, or a map file chosen."""
+        self.sync()
+        reply = self.reply.get("1.0", "end-1c")
+        map_path = None
+        if not self.presenter.has_session_map:
+            map_path = self.dialogs.open_path("Open the map saved with the redaction")
+            if map_path is None:
+                self.status.set("Cancelled; nothing was restored.")
+                return
+        self._run(lambda: self.presenter.restore_reply(reply, map_path))
 
     def save(self) -> None:
         self.sync()
@@ -394,6 +459,16 @@ class Window:
             f"{summary}. Save the restored text?"
         ):
             self._run(self._save_restored)
+
+    def close(self) -> None:
+        """Close the window, asking first while a map exists only in memory."""
+        question = self.presenter.close_question()
+        if question is not None and not self.dialogs.ask(question):
+            return
+        if self._pending is not None:
+            self.root.after_cancel(self._pending)
+            self._pending = None
+        self.root.destroy()
 
 
 def open_window() -> int:
