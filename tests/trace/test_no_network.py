@@ -511,6 +511,48 @@ SEND_REMOVAL_SOURCE = (
 SEND_REMOVAL = ast.dump(ast.parse(SEND_REMOVAL_SOURCE).body[0])
 
 
+# A string where Tk expects a callback is run as a Tcl script, so the window
+# passes Python callables only. The script's position in each binding call
+# (bind and bind_all take it second, bind_class and tag_bind third), and any
+# keyword or item key ending in "command" (command, xscrollcommand,
+# yscrollcommand, validatecommand, invalidcommand, postcommand).
+UI_SCRIPT_POSITIONS = {"bind": 1, "bind_all": 1, "bind_class": 2, "tag_bind": 2}
+
+
+def _is_text(node: ast.expr) -> bool:
+    return isinstance(node, ast.JoinedStr) or (
+        isinstance(node, ast.Constant) and isinstance(node.value, str)
+    )
+
+
+def _script_strings(path: Path, tree: ast.Module) -> list[str]:
+    """Strings handed to Tk as a callback, which Tk would run as Tcl."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            name = node.func.attr
+            position = UI_SCRIPT_POSITIONS.get(name)
+            script = None
+            if position is not None and len(node.args) > position:
+                script = node.args[position]
+            if script is not None and _is_text(script):
+                found.append(f"{path.name} passes a Tcl script to {name}")
+            for keyword in node.keywords:
+                is_script = keyword.arg is not None and (
+                    keyword.arg.endswith("command")
+                    or (position is not None and keyword.arg == "func")
+                )
+                if is_script and _is_text(keyword.value):
+                    found.append(f"{path.name} passes a Tcl script as {keyword.arg}")
+        if isinstance(node, ast.Assign) and _is_text(node.value):
+            for target in node.targets:
+                key = target.slice if isinstance(target, ast.Subscript) else None
+                item = key.value if isinstance(key, ast.Constant) else None
+                if isinstance(item, str) and item.endswith("command"):
+                    found.append(f"{path.name} passes a Tcl script as {item}")
+    return found
+
+
 def _send_removal(path: Path, tree: ast.Module) -> set[int]:
     """The ids of the .tk and .call nodes of the one permitted Tcl call."""
     found = [
@@ -533,6 +575,7 @@ def ui_breaches(path: Path, source: str) -> list[str]:
     found = list(breaches(path, source))
     tree = ast.parse(source)
     permitted = _send_removal(path, tree)
+    found.extend(_script_strings(path, tree))
     for node in ast.walk(tree):
         words: list[str] = []
         if isinstance(node, ast.Name):
@@ -721,3 +764,50 @@ def test_the_window_rule_allows_only_the_send_removal_in_app() -> None:
 )
 def test_the_window_rule_refuses_any_other_tcl_call(relative: str, source: str) -> None:
     assert ui_breaches(UI_DIR / relative, source) != []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "root.bind('<Control-KeyPress>', 'exit')\n",
+        "root.bind('<Control-KeyPress>', f'exit {code}')\n",
+        "root.bind(sequence='<Key>', func='exit')\n",
+        "root.bind_all('<Key>', 'exit')\n",
+        "root.bind_class('Text', '<Key>', 'exit')\n",
+        "text.tag_bind('finding', '<Button-1>', 'exit')\n",
+        "ttk.Button(bar, text='Quit', command='exit')\n",
+        "text.configure(xscrollcommand='exit')\n",
+        "tk.Text(frame, yscrollcommand='exit')\n",
+        "entry.configure(validatecommand='exit')\n",
+        "entry.configure(invalidcommand='exit')\n",
+        "combo.configure(postcommand='exit')\n",
+        "button['command'] = 'exit'\n",
+    ],
+    ids=[
+        "bind",
+        "bind-f-string",
+        "bind-keyword",
+        "bind-all",
+        "bind-class",
+        "tag-bind",
+        "command",
+        "xscrollcommand",
+        "yscrollcommand",
+        "validatecommand",
+        "invalidcommand",
+        "postcommand",
+        "command-item",
+    ],
+)
+def test_the_window_rule_refuses_a_tcl_script_string(source: str) -> None:
+    assert ui_breaches(UI_DIR / "app.py", source) != []
+
+
+def test_the_window_rule_allows_python_callbacks() -> None:
+    source = (
+        "root.bind('<Control-KeyPress>', self.on_key)\n"
+        "ttk.Button(bar, text='Save', command=self.save)\n"
+        "tk.Text(frame, yscrollcommand=scroll.set)\n"
+        "button['text'] = 'Save'\n"
+    )
+    assert ui_breaches(UI_DIR / "app.py", source) == []
