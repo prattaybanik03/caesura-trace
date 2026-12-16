@@ -35,7 +35,7 @@ def node_id(param: str) -> str:
         digits(9),
         f"{digits(3)} {digits(3)}",
         f"{digits(3)}-{digits(3)}",
-        "someone@example.com",
+        f"sample{digits(3)}@example.org",
         f"{digits(3)}.{digits(3)}.{digits(3)}",
         f"{digits(3)}_{digits(3)}_{digits(3)}",
         f"{digits(3)}/{digits(3)}",

@@ -3,10 +3,12 @@
 Runs only where the benchmark extra and its model are installed; CI skips it.
 """
 
+import random
 import socket
 from typing import NoReturn
 
 import pytest
+from bench.generate import field, phone
 
 from caesura_trace.benchmark.presidio_baseline import load
 
@@ -26,7 +28,9 @@ def test_presidio_scores_email_and_australian_phone_offline(
     assert {"EMAIL", "AU_PHONE"} <= set(system.kinds)
     assert "EMAIL_ADDRESS" not in system.ignored
     assert "PHONE_NUMBER" not in system.ignored
-    email, mobile = "qevix.17@example.org", "0491 570 157"
+    rng = random.Random(49)
+    email = field(rng, "EMAIL", 0, "qevix")
+    mobile = phone(rng, 0)
     text = f"Email: {email} | Phone: {mobile}"
     found = {(s.kind, text[s.start : s.end]) for s in system.detect(text)}
     assert ("EMAIL", email) in found
