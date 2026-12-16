@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from caesura_trace.adapters.demo import demo_text
-from caesura_trace.ui.presenter import RECEIPT_NAME, Presenter
+from caesura_trace.ui.presenter import MAX_TEXT_BYTES, RECEIPT_NAME, Presenter
 
 tkinter = pytest.importorskip("tkinter")
 SAMPLE_KINDS = ("AU_TFN", "AU_ABN", "AU_ACN", "AU_MEDICARE", "AU_IHI", "EMAIL")
@@ -41,6 +41,19 @@ class FakeDialogs:
         self.shown.append(message)
 
 
+class FakeClipboard:
+    """Stands in for the system clipboard, so a test never touches it."""
+
+    def __init__(self, text: str = "") -> None:
+        self.text = text
+
+    def get(self) -> str:
+        return self.text
+
+    def put(self, text: str) -> None:
+        self.text = text
+
+
 @pytest.fixture(scope="module")
 def tk_root() -> Iterator[Any]:
     # One Tk interpreter per module: on Windows a second one in the same
@@ -64,10 +77,13 @@ def root(tk_root: Any) -> Iterator[Any]:
     top.destroy()
 
 
-def window(root: Any, dialogs: FakeDialogs) -> Any:
+def window(
+    root: Any, dialogs: FakeDialogs, clipboard: FakeClipboard | None = None
+) -> Any:
     from caesura_trace.ui.app import Window
 
-    return Window(root, Presenter(log=lambda line: None), dialogs)
+    board = FakeClipboard() if clipboard is None else clipboard
+    return Window(root, Presenter(log=lambda line: None), dialogs, board)
 
 
 def shown(text: Any) -> str:
@@ -208,3 +224,40 @@ def test_a_cancelled_save_after_a_restore_says_nothing_was_saved(
     view.restore()
     assert view.status.get() == CANCELLED
     assert not (tmp_path / "restored.txt").exists()
+
+
+def test_typing_clears_the_redaction_then_scans_again(root: Any) -> None:
+    view = window(root, FakeDialogs([], []))
+    view.redact()
+    view.original.mark_set("insert", "1.0")
+    view.original.insert("insert", "Note ")
+    root.update()
+    assert shown(view.result) == ""
+    assert "earlier result was cleared" in view.status.get()
+    view.sync()
+    assert view.presenter.source_text == f"Note {demo_text(1)}"
+    assert view.original.index("insert") == "1.5"
+    assert len(view.original.tag_ranges("finding")) == 2 * len(SAMPLE_KINDS)
+    view.original.mark_set("insert", "end-1c")
+    view.original.insert("insert", "More.")
+    view.redact()
+    assert view.presenter.source_text == f"Note {demo_text(1)}More."
+    assert view.original.compare("insert", "==", "end-1c")
+    assert shown(view.result).endswith("More.")
+
+
+def test_ctrl_v_pastes_at_the_cursor_and_refuses_over_16_mib(root: Any) -> None:
+    clipboard = FakeClipboard("Pasted. ")
+    dialogs = FakeDialogs([], [])
+    view = window(root, dialogs, clipboard)
+    view.original.mark_set("insert", "1.0")
+    view.original.event_generate("<<Paste>>")
+    view.sync()
+    assert view.presenter.source_text == f"Pasted. {demo_text(1)}"
+    clipboard.text = "a" * (MAX_TEXT_BYTES + 1)
+    view.original.event_generate("<<Paste>>")
+    view.paste()
+    assert view.presenter.source_text == f"Pasted. {demo_text(1)}"
+    assert "over 16 MiB" in view.status.get()
+    assert len(dialogs.shown) == 2
+    assert all("over 16 MiB" in message for message in dialogs.shown)

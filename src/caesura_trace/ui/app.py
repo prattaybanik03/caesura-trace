@@ -1,9 +1,9 @@
 """The desktop window: a thin Tk view over the presenter.
 
-It uses tkinter's widgets and standard dialogs only, and hands one command
-to the Tcl interpreter itself: on X11 it removes Tk's send command. The
-title, dialogs and status line show messages the presenter wrote; values
-appear only inside the texts.
+It uses tkinter's widgets, standard dialogs and the clipboard methods of a
+widget only, and hands one command to the Tcl interpreter itself: on X11 it
+removes Tk's send command. The title, dialogs and status line show messages
+the presenter wrote; values appear only inside the texts.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ SHORTCUTS = {
 }
 SHIFT, CONTROL = 0x1, 0x4
 CANCELLED = "Cancelled; nothing was saved."
+# How long typing pauses before the text is scanned again.
+DEBOUNCE_MS = 300
 
 
 class Dialogs(Protocol):
@@ -39,6 +41,28 @@ class Dialogs(Protocol):
     def save_path(self, title: str, initial: str) -> Path | None: ...
     def ask(self, question: str) -> bool: ...
     def error(self, message: str) -> None: ...
+
+
+class Clipboard(Protocol):
+    def get(self) -> str: ...
+    def put(self, text: str) -> None: ...
+
+
+class TkClipboard:
+    """The system clipboard, through a widget's own clipboard methods."""
+
+    def __init__(self, root: tk.Misc) -> None:
+        self._root = root
+
+    def get(self) -> str:
+        try:
+            return str(self._root.clipboard_get())
+        except tk.TclError:
+            raise SafeError("the clipboard holds no text") from None
+
+    def put(self, text: str) -> None:
+        self._root.clipboard_clear()
+        self._root.clipboard_append(text)
 
 
 class Root(tk.Tk):
@@ -92,9 +116,16 @@ class Window:
     """The window's widgets, on a Tk root or on a Toplevel of one."""
 
     def __init__(
-        self, root: tk.Tk | tk.Toplevel, presenter: Presenter, dialogs: Dialogs
+        self,
+        root: tk.Tk | tk.Toplevel,
+        presenter: Presenter,
+        dialogs: Dialogs,
+        clipboard: Clipboard | None = None,
     ) -> None:
         self.root, self.presenter, self.dialogs = root, presenter, dialogs
+        self.clipboard = TkClipboard(root) if clipboard is None else clipboard
+        self._pending: str | None = None
+        self._drawn: dict[str, object] = {}
         root.title(TITLE)
         root.minsize(720, 420)
         for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont"):
@@ -104,81 +135,190 @@ class Window:
         self.text_font.configure(size=TEXT_SIZE)
         bar = ttk.Frame(root, padding=6)
         bar.pack(side="top", fill="x")
-        for label, command in (
-            ("Open file… (Ctrl+O)", self.open_file),
-            ("Show sample", self.show_sample),
-            ("Redact (Ctrl+R)", self.redact),
-            ("Save… (Ctrl+S)", self.save),
-            ("Restore… (Ctrl+Shift+R)", self.restore),
-        ):
-            ttk.Button(bar, text=label, command=command).pack(side="left", padx=3)
+        self.buttons = [
+            self._button(bar, label, command)
+            for label, command in (
+                ("Open file… (Ctrl+O)", self.open_file),
+                ("Show sample", self.show_sample),
+                ("Paste", self.paste),
+                ("Redact (Ctrl+R)", self.redact),
+                ("Save… (Ctrl+S)", self.save),
+                ("Restore… (Ctrl+Shift+R)", self.restore),
+            )
+        ]
         self.summary = tk.StringVar(root)
         ttk.Label(root, textvariable=self.summary, padding=(9, 0)).pack(fill="x")
-        panes = ttk.PanedWindow(root, orient="horizontal")
-        panes.pack(fill="both", expand=True, padx=6, pady=6)
-        self.source_title = tk.StringVar(root)
-        self.result_title = tk.StringVar(root)
-        self.original = self._pane(panes, self.source_title, self.text_font)
-        self.result = self._pane(panes, self.result_title, self.text_font)
-        self.original.tag_configure("finding", background="#ffe98a", underline=True)
-        self.original.tag_configure("label", foreground="#173f73", background="#dce8f7")
         self.status = tk.StringVar(root)
         ttk.Label(root, textvariable=self.status, padding=6, relief="sunken").pack(
             side="bottom", fill="x"
         )
+        top = ttk.PanedWindow(root, orient="horizontal")
+        top.pack(fill="both", expand=True, padx=6, pady=6)
+        self.source_title = tk.StringVar(root)
+        self.result_title = tk.StringVar(root)
+        self.original = self._pane(top, self.source_title, editable=True)
+        self.result = self._pane(top, self.result_title, editable=False)
+        self.original.tag_configure("finding", background="#ffe98a", underline=True)
+        self.original.tag_configure("label", foreground="#173f73", background="#dce8f7")
+        self._editable(self.original, self._original_edited)
         root.bind("<Control-KeyPress>", self.on_key)
         self.show_sample()
 
+    @staticmethod
+    def _button(bar: ttk.Frame, label: str, command: Callable[[], None]) -> ttk.Button:
+        button = ttk.Button(bar, text=label, command=command)
+        button.pack(side="left", padx=3)
+        return button
+
     def _pane(
-        self, panes: ttk.PanedWindow, title: tk.StringVar, face: tkfont.Font
+        self, panes: ttk.PanedWindow, title: tk.StringVar, editable: bool
     ) -> tk.Text:
         frame = ttk.Frame(panes)
         panes.add(frame, weight=1)
         ttk.Label(frame, textvariable=title).pack(side="top", anchor="w")
         scroll = ttk.Scrollbar(frame, orient="vertical")
         text = tk.Text(
-            frame, wrap="word", font=face, yscrollcommand=scroll.set, state="disabled"
+            frame,
+            wrap="word",
+            font=self.text_font,
+            yscrollcommand=scroll.set,
+            state="normal" if editable else "disabled",
+            undo=False,
         )
         scroll.configure(command=text.yview)
         scroll.pack(side="right", fill="y")
         text.pack(side="left", fill="both", expand=True)
         return text
 
-    def _run(self, action: Callable[[], str | None]) -> str | None:
+    def _editable(self, pane: tk.Text, edited: Callable[[], None]) -> None:
+        """Route an edit, a paste and Control keys in pane through the window."""
+
+        def modified(event: object) -> None:
+            # Tk reports the flag turning on and off; only an edit sets it.
+            if pane.edit_modified():
+                pane.edit_modified(False)
+                edited()
+
+        def key(event: object) -> str | None:
+            if str(getattr(event, "keysym", "")).lower() == "v":
+                return self._paste_into(pane)
+            # Stops the text's own Control bindings, such as Ctrl+O's newline.
+            return "break" if self.on_key(event) else None
+
+        pane.bind("<<Modified>>", modified)
+        pane.bind("<<Paste>>", lambda event: self._paste_into(pane))
+        pane.bind("<Control-KeyPress>", key)
+
+    def _paste_into(self, pane: tk.Text) -> str:
+        """Paste the clipboard at the cursor, unless it is too large or a map."""
+        text, failure = attempt(self._clipboard_text)
+        if text is None:
+            self._fail(failure or "the clipboard holds no text")
+            return "break"
+        if pane.tag_ranges("sel"):
+            pane.delete("sel.first", "sel.last")
+        # No tags: pasted text is the user's, never a kind label.
+        pane.insert("insert", text, ())
+        pane.see("insert")
+        return "break"
+
+    def _clipboard_text(self) -> str:
+        text = self.clipboard.get()
+        self.presenter.check_paste(text)
+        return text
+
+    def _original_edited(self) -> None:
+        message = self.presenter.text_edited()
+        self.refresh()
+        if message is not None:
+            self.status.set(message)
+        if self._pending is not None:
+            self.root.after_cancel(self._pending)
+        self._pending = self.root.after(DEBOUNCE_MS, self._rescan)
+
+    def _typed(self) -> tuple[str, int]:
+        """The original pane's text without the kind labels, and the cursor in it."""
+        pane = self.original
+        ranges = [str(index) for index in pane.tag_ranges("label")]
+        bounds = [*zip(ranges[::2], ranges[1::2], strict=True), ("end-1c", "end-1c")]
+        pieces: list[str] = []
+        cursor: int | None = None
+        start = "1.0"
+        for low, high in bounds:
+            if cursor is None and pane.compare("insert", "<=", low):
+                cursor = sum(map(len, pieces))
+                if pane.compare("insert", ">", start):
+                    cursor += len(pane.get(start, "insert"))
+            pieces.append(pane.get(start, low))
+            start = high
+        return "".join(pieces), cursor or 0
+
+    def _rescan(self) -> None:
+        self._pending = None
+        text, cursor = self._typed()
+        self._run(lambda: self.presenter.use_text(text), cursor)
+
+    def sync(self) -> None:
+        """Take in an edit not yet scanned, so an action sees the text on screen."""
+        if self.original.edit_modified():
+            self.original.edit_modified(False)
+            self._original_edited()
+        if self._pending is not None:
+            self.root.after_cancel(self._pending)
+            self._rescan()
+
+    def _fail(self, message: str) -> None:
+        self.status.set(message)
+        self.dialogs.error(message)
+
+    def _run(
+        self, action: Callable[[], str | None], cursor: int | None = None
+    ) -> str | None:
         """Run action and show its message; None means the user cancelled."""
+        self.sync()
         self.status.set("Working…")
         self.root.update_idletasks()
         message, failure = attempt(action)
-        self.refresh()
+        self.refresh(cursor)
         if failure is not None:
-            self.status.set(failure)
-            self.dialogs.error(failure)
+            self._fail(failure)
         else:
             self.status.set(CANCELLED if message is None else message)
         return message
 
-    @staticmethod
-    def _fill(text: tk.Text, parts: list[tuple[str, tuple[str, ...]]]) -> None:
+    def _fill(self, text: tk.Text, parts: list[tuple[str, tuple[str, ...]]]) -> None:
+        editable = text is self.original
         text.configure(state="normal")
         text.delete("1.0", "end")
         for chunk, tags in parts:
             text.insert("end", chunk, tags)
-        text.configure(state="disabled")
+        if not editable:
+            text.configure(state="disabled")
+        text.edit_modified(False)
 
-    def refresh(self) -> None:
+    def refresh(self, cursor: int | None = None) -> None:
+        """Redraw what changed; a cursor redraws the original pane and keeps it."""
         presenter = self.presenter
         self.summary.set(presenter.summary() if presenter.can_redact else "")
         restored = presenter.result_kind == "restored"
         self.source_title.set(
             f"{'Redacted file' if restored else 'Original'}: {presenter.source_label}"
         )
-        self._fill(
-            self.original,
-            [
-                (part.text, () if part.role == "plain" else (part.role,))
-                for part in presenter.segments()
-            ],
-        )
+        source = (presenter.source_text, presenter.findings)
+        if cursor is not None or self._drawn.get("source") != source:
+            top = self.original.yview()[0]
+            self._fill(
+                self.original,
+                [
+                    (part.text, () if part.role == "plain" else (part.role,))
+                    for part in presenter.segments()
+                ],
+            )
+            self._drawn["source"] = source
+            if cursor is not None:
+                shown = presenter.shown_offset(cursor)
+                self.original.mark_set("insert", f"1.0 + {shown} chars")
+                self.original.yview_moveto(top)
         self.result_title.set(
             {
                 "none": "Result: press Redact to see the redacted text",
@@ -186,14 +326,17 @@ class Window:
                 "restored": "Restored text",
             }[presenter.result_kind]
         )
-        self._fill(self.result, [(presenter.result_text, ())])
+        if self._drawn.get("result") != presenter.result_text:
+            self._fill(self.result, [(presenter.result_text, ())])
+            self._drawn["result"] = presenter.result_text
 
-    def on_key(self, event: object) -> None:
+    def on_key(self, event: object) -> bool:
         keysym = str(getattr(event, "keysym", "")).lower()
         state = int(getattr(event, "state", 0))
         name = SHORTCUTS.get((keysym, bool(state & SHIFT)))
         if name is not None:
             getattr(self, name)()
+        return name is not None
 
     def show_sample(self) -> None:
         self._run(self.presenter.load_sample)
@@ -203,10 +346,15 @@ class Window:
         if path is not None:
             self._run(lambda: self.presenter.open_file(path))
 
+    def paste(self) -> None:
+        """Replace the text worked on with the clipboard's."""
+        self._run(lambda: self.presenter.use_text(self._clipboard_text()))
+
     def redact(self) -> None:
         self._run(self.presenter.redact)
 
     def save(self) -> None:
+        self.sync()
         kind = self.presenter.result_kind
         if kind == "none":
             self.status.set("Nothing to save yet: redact or restore first.")
