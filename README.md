@@ -79,19 +79,40 @@ beside it. From there:
 
 - **Open file…** (Ctrl+O) opens a UTF-8 text file of up to 16 MiB.
 - **Show sample** goes back to the built-in synthetic sample.
+- **Paste** replaces the text with the clipboard's. You can also type in the
+  original pane, or paste at the cursor with Ctrl+V. Findings are highlighted
+  again when you pause typing, and any earlier redaction is cleared so the
+  redacted text always matches the text on screen.
 - **Redact** (Ctrl+R) shows the redacted text beside the original.
-- **Save…** (Ctrl+S) saves the redacted text and its map together. You choose
-  where the map goes. It holds the original values: keep it on your machine and
-  delete it when done.
+- **Copy redacted** puts the redacted text, which holds tokens and no values,
+  on the clipboard.
+- **Save redacted…** (Ctrl+S) saves the redacted text and its map together.
+  You choose where the map goes. It holds the original values: keep it on your
+  machine and delete it when done.
 - **Restore…** (Ctrl+Shift+R) opens a redacted file and its map, shows the
   restored text and offers to save it.
 
+To ask an AI assistant about a document without giving it the identifiers,
+paste the document, press **Redact** and **Copy redacted**, and paste that
+into the assistant. Ask it to keep tokens exactly as written. Paste its answer
+into the reply pane and press **Restore reply**: the window puts the values
+back using the map of its last redaction, held in memory, or asks for a map
+file if it has none. **Copy restored** copies the result, which holds the
+original values. The status line says how many tokens were restored, how many
+the reply wrote differently, and how many token-like texts were left for you
+to check.
+
+Nothing is written to disk in this flow unless you choose **Save redacted…**.
+If you close the window while a redaction's map exists only in memory, it asks
+first: a reply that arrives later cannot be restored without the map. Text
+over 16 MiB is refused.
+
 The window asks before replacing an existing file and does not display the
-map's contents: it refuses to open a map file as text. Each save adds a
+map's contents: it refuses to open or paste a map as text. Each save adds a
 receipt entry to `caesura_audit.jsonl` in the folder of the saved output;
-viewing the sample writes nothing. Like the commands, the window works
-offline. Very large files, several MiB of dense identifiers, can take a while
-to scan and show in the window.
+viewing the sample, copying and restoring a reply write nothing. Like the
+commands, the window works offline. Very large files, several MiB of dense
+identifiers, can take a while to scan and show in the window.
 
 The window uses Tk from Python's standard library. On Linux, install the system
 Tk package first, for example `python3-tk`. Without Tk, `caesura-trace ui` says
