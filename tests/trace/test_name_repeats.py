@@ -5,6 +5,7 @@ Test IDs name the case, never a name.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from random import Random
 
 import pytest
@@ -21,6 +22,17 @@ def test_a_labelled_full_name_is_found_where_it_repeats() -> None:
     text = f"Name: {value}\nNotes: {value} rang. Later {value.upper()} wrote."
     starts = [text.index(value), text.index(value, 10), text.index(value.upper())]
     assert name_spans(text) == [(s, s + len(value)) for s in starts]
+
+
+@pytest.mark.parametrize(
+    "change", [str.lower, str.swapcase], ids=["lower-case", "swapped-case"]
+)
+def test_a_labelled_full_name_repeats_in_any_case(change: Callable[[str], str]) -> None:
+    value = names.full(Random(17))
+    copy = change(value)
+    text = f"Name: {value}\nNotes: {copy} rang."
+    repeat = text.index(copy, 10)
+    assert name_spans(text) == [(6, 6 + len(value)), (repeat, repeat + len(copy))]
 
 
 def test_a_surname_first_name_repeats_in_given_first_order() -> None:

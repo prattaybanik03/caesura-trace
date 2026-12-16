@@ -111,12 +111,13 @@ def _word_before(text: str, index: int) -> str:
 
 
 def _name_ends(
-    text: str, start: int, limit: int, comma: bool
+    text: str, start: int, limit: int, comma: bool, any_case: bool = False
 ) -> tuple[list[int], bool]:
     """The end of the name after each of its words, from start.
 
     Reads at most MAX_WORDS + 1 name words. The flag is False when the text
     at start is not a name at all: a word joined to a digit, "_", "@" or ".x".
+    A word must start with a capital unless any_case is set.
     """
     ends: list[int] = []
     index = start
@@ -134,7 +135,7 @@ def _name_ends(
                 break
             index = gap.end()
             continue
-        if not word[0].isupper() or word.casefold() in _FIELD_WORDS:
+        if not (any_case or word[0].isupper()) or word.casefold() in _FIELD_WORDS:
             break
         if starts_label(text, index) or _LABEL.match(text, index):
             break
@@ -253,12 +254,16 @@ def name_key(value: str) -> str:
 def _repeats(
     text: str, known: Set[str], start: int, end: int
 ) -> Iterator[tuple[int, int]]:
-    """Names of two or more words whose key is known, wherever they stand."""
+    """Names of two or more words whose key is known, in any case."""
+    words = frozenset(word for key in known for word in key.split())
     cursor = start
     for match in _WORD_START.finditer(text, start, end):
-        if match.start() < cursor or not match[0].isupper():
+        if match.start() < cursor:
             continue
-        ends, name = _name_ends(text, match.start(), end, True)
+        first = _WORD.match(text, match.start(), end)
+        if first is None or name_key(first[0]) not in words:
+            continue  # cheap: most words are in no known name
+        ends, name = _name_ends(text, match.start(), end, True, any_case=True)
         if not name:
             continue
         for stop in reversed(ends[1:MAX_WORDS]):
