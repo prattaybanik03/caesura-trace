@@ -314,3 +314,80 @@ def test_help_describes_every_command_and_argument(
         # An argument printed alone on its line, at the first indent, has no help.
         bare = re.findall(r"^  [^ ]+(?: [A-Z|-]+)?$", text, re.MULTILINE)
         assert bare == [], name
+
+
+@pytest.mark.parametrize("role", ["map", "output", "new-output"])
+def test_interrupt_after_replace_keeps_matching_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    args = [
+        "redact",
+        str(source),
+        "--map",
+        str(mapping),
+        "--out",
+        str(output),
+        "--no-receipt",
+    ]
+    old, new = (written_forms(seed)["EMAIL"][0][1] for seed in (45, 46))
+    if role != "new-output":
+        source.write_text(old)
+        assert main(args) == 0
+        args.append("--force")
+    source.write_text(new)
+    replace = Path.replace
+    interrupted = False
+
+    def interrupt(path: Path, target: Path) -> Path:
+        nonlocal interrupted
+        result = replace(path, target)
+        if not interrupted and target == (mapping if role == "map" else output):
+            interrupted = True
+            raise KeyboardInterrupt
+        return result
+
+    monkeypatch.setattr(Path, "replace", interrupt)
+    assert main(args) == 2
+    assert interrupted
+    assert mapping.exists()
+    tokens = json.loads(mapping.read_bytes())["tokens"]
+    assert tokens.get(output.read_text()) == (old if role == "map" else new)
+    assert not list(tmp_path.glob(".caesura-*"))
+
+
+@pytest.mark.parametrize("role", ["receipt", "output"])
+def test_redact_rejects_equivalent_new_paths(tmp_path: Path, role: str) -> None:
+    source = tmp_path / "in"
+    source.write_text(written_forms(47)["EMAIL"][0][1])
+    mapping = tmp_path / "caf\u00e9"
+    alias = tmp_path / "CAFE\u0301"
+    output = alias if role == "output" else tmp_path / "out"
+    receipt = alias if role == "receipt" else tmp_path / "receipt"
+    args = ["redact", str(source), "--map", str(mapping), "--out", str(output)]
+    assert main([*args, "--receipt", str(receipt)]) == 2
+    assert not any(p.exists() for p in (mapping, output, receipt))
+
+
+@pytest.mark.parametrize("role", ["map", "output", "combined"])
+def test_new_file_alias_checked_before_publishing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    source, mapping, output, receipt = (
+        tmp_path / n for n in ("in", "map", "out", "audit")
+    )
+    source.write_text(written_forms(48)["EMAIL"][0][1])
+    destination = mapping if role == "map" else output
+    samefile = Path.samefile
+
+    def alias(path: Path, other: Path) -> bool:
+        active = role != "combined" or mapping.exists()
+        if active and {path, other} == {destination, receipt} and destination.exists():
+            assert destination.stat().st_size == 0
+            return True
+        return samefile(path, other)
+
+    monkeypatch.setattr(Path, "samefile", alias)
+    args = ["redact", str(source), "--map", str(mapping), "--out", str(output)]
+    assert main([*args, "--receipt", str(receipt)]) == 2
+    assert not any(p.exists() for p in (mapping, output, receipt))

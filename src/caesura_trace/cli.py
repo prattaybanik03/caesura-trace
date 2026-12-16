@@ -9,9 +9,10 @@ import re
 import secrets
 import stat
 import sys
+import unicodedata
 import uuid
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from itertools import combinations
 from pathlib import Path
 from shutil import copyfileobj
@@ -448,13 +449,34 @@ def _check_distinct(args: TransformArgs) -> None:
                         raise UsageError(
                             "stdin and its destination must be different files"
                         )
-    for left, right in combinations(paths, 2):
-        same = left.resolve() == right.resolve()
+    # New destinations cannot be checked with samefile yet. Treat case and
+    # canonical Unicode variants as aliases even on case-sensitive volumes.
+    names = [
+        unicodedata.normalize("NFC", str(path.resolve()).casefold()) for path in paths
+    ]
+    for (left, a), (right, b) in combinations(zip(paths, names, strict=True), 2):
+        same = a == b
         if not same:
             with suppress(FileNotFoundError):
                 same = left.samefile(right)
         if same:
             raise UsageError("input, output, map and receipt must be different files")
+
+
+def _check_new_paths(args: TransformArgs, *, redact: bool) -> None:
+    # Some aliases (such as short names) only exist once the filesystem has
+    # assigned a name. Probe with empty files before publishing any values.
+    paths = [Path(args.map_file)] if redact else []
+    paths.append(Path(args.out))
+    with ExitStack() as cleanup:
+        for path in paths:
+            try:
+                probe = path.open("xb")
+            except FileExistsError:
+                continue
+            cleanup.callback(path.unlink)
+            probe.close()
+        _check_distinct(args)
 
 
 def _fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) -> None:
@@ -523,13 +545,16 @@ def _publish_pair(args: TransformArgs, mapping: MapFile, text: str) -> None:
     ):
         if args.force and map_path.exists():
             with _staged(map_path, None) as backup:
-                staged.replace(map_path)
                 try:
+                    staged.replace(map_path)
                     out.replace(target)
                 except (OSError, KeyboardInterrupt):
+                    # An interrupt may arrive just after a successful rename.
+                    # Only undo the map if the output has not moved yet.
                     try:
-                        backup.replace(map_path)
-                    except OSError:
+                        if out.exists() and not staged.exists():
+                            backup.replace(map_path)
+                    except (OSError, KeyboardInterrupt):
                         raise RecoveryError(
                             "output failed; find the previous map in a .caesura- file "
                             "next to the map"
@@ -548,7 +573,8 @@ def _publish_pair(args: TransformArgs, mapping: MapFile, text: str) -> None:
             try:
                 out.replace(target)
             except (OSError, KeyboardInterrupt):
-                map_path.unlink()
+                if out.exists():
+                    map_path.unlink()
                 raise
 
 
@@ -578,6 +604,7 @@ def _transform(
             tag=result.token_map.tag,
             tokens=result.token_map.tokens,
         )
+        _check_new_paths(args, redact=True)
         _publish_pair(args, mapping, result.text)
         if not scan_result.findings:
             _print_output(
@@ -604,6 +631,7 @@ def _transform(
                 "nothing was written"
             ) from None
         counts.update(restored_counts)
+        _check_new_paths(args, redact=False)
         target = Path(args.out)
         with _staged(target, restored.text.encode("utf-8")) as staged:
             staged.replace(target)
