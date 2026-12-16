@@ -23,7 +23,9 @@ _LABELLED: dict[KindKey, Callable[[str], bool]] = {
     "AU_NDIS": lambda value: checksums.valid_ndis(checksums.digits_only(value)),
     "AU_PASSPORT": checksums.valid_passport,
     "AU_DRIVER_LICENCE": lambda value: (
-        checksums.valid_driver_licence(value) and not _reads_as_date(value)
+        checksums.valid_driver_licence(value)
+        and not _reads_as_date(value)
+        and not _reads_as_range_or_service_number(value)
     ),
 }
 # Kinds with no check digit whose shape other values share: they rank below
@@ -113,6 +115,37 @@ def _reads_as_date(value: str) -> bool:
     return any(
         _calendar_date(year, int(month), int(day)) for day, month in days_and_months
     )
+
+
+def _year(group: str) -> bool:
+    return len(group) == 4 and 1900 <= int(group) <= 2099
+
+
+def _clock_time(group: str) -> bool:
+    return len(group) == 4 and int(group[:2]) <= 23 and int(group[2:]) <= 59
+
+
+def _reads_as_range_or_service_number(value: str) -> bool:
+    """A year range, a time range or a 13, 1300, 1800 or 1900 number.
+
+    A year range is a year from 1900 to 2099, then two digits or another
+    such year: 2019-20, 2019-2024, 2019 2024. A time range is hhmm-hhmm.
+    A service number is 13 grouped 2-2-2, or ten digits starting 1300, 1800
+    or 1900, in any grouping.
+    """
+    groups = _GROUP_SEPARATORS.split(value)
+    if not all(group.isdigit() for group in groups):
+        return False
+    sizes = [len(group) for group in groups]
+    digits = "".join(groups)
+    years = sizes in ([4, 2], [4, 4]) and _year(groups[0])
+    if years and (sizes[1] == 2 or _year(groups[1])):
+        return True
+    if sizes == [4, 4] and "-" in value and all(map(_clock_time, groups)):
+        return True
+    if sizes == [2, 2, 2] and groups[0] == "13":
+        return True
+    return len(digits) == 10 and digits[:4] in ("1300", "1800", "1900")
 
 
 def _older_tfn(kind: KindKey, value: str) -> bool:

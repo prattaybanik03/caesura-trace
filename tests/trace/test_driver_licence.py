@@ -37,6 +37,7 @@ LABELLED = {
     "driver-licence-hash": "Driver licence #{v}",
     "drivers-licence": "Driver's licence: {v}",
     "drivers-license": "Drivers license {v}",
+    "driver-licence-bare": "Driver licence {v}",
     "dl-number": "DL number: {v}",
     "licence-number": "Licence number: {v}",
     "licence-no": "LICENCE NO {v}",
@@ -92,6 +93,39 @@ def test_a_date_after_the_label_is_not_a_licence() -> None:
     )
     for expiry in (f"{day:02d}-{month:02d}-{year}", f"{year}-{month:02d}-{day:02d}"):
         only(f"Licence no: {value} expiry {expiry}", value)
+
+
+def ranges_and_service_numbers() -> dict[str, str]:
+    """Year and time ranges and service numbers, drawn from a seed."""
+    rng = Random(18)
+    start = rng.randrange(1950, 2090)
+    opens, closes = rng.randrange(0, 12), rng.randrange(12, 24)
+    minutes = rng.randrange(0, 60)
+    six = f"{rng.randrange(10, 100)} {rng.randrange(10, 100)}"
+    rest = f"{rng.randrange(1000):03d} {rng.randrange(1000):03d}"
+    return {
+        "year-range-yyyy-yy": f"{start}-{(start + 1) % 100:02d}",
+        "year-range-yyyy-yyyy": f"{start}-{start + rng.randrange(1, 10)}",
+        "year-range-spaced": f"{start} {start + rng.randrange(1, 10)}",
+        "time-range": f"{opens:02d}{minutes:02d}-{closes:02d}{minutes:02d}",
+        "thirteen-spaced": f"13 {six}",
+        "thirteen-hyphens": f"13-{six.replace(' ', '-')}",
+        "1300-spaced": f"1300 {rest}",
+        "1800-spaced": f"1800 {rest}",
+        "1900-spaced": f"1900 {rest}",
+        "1300-compact": f"1300{rest.replace(' ', '')}",
+        "1800-hyphens": f"1800-{rest.replace(' ', '-')}",
+    }
+
+
+@pytest.mark.parametrize("shape", sorted(ranges_and_service_numbers()))
+@pytest.mark.parametrize(
+    "label",
+    ["Driver licence ", "Drivers license ", "Licence number: "],
+    ids=["driver-licence", "drivers-license", "licence-number"],
+)
+def test_a_range_or_service_number_is_not_a_licence(label: str, shape: str) -> None:
+    assert found(f"{label}{ranges_and_service_numbers()[shape]}") == []
 
 
 UNLABELLED = {

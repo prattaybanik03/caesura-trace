@@ -106,10 +106,13 @@ How it decides:
   no, number or #, travel document number, and document number or no when
   "passport" is on the same line. A licence number and a licence card number
   are reported as one kind: 6 to 10 letters and digits holding at least 4
-  digits, run together or grouped by single spaces or hyphens. Its labels
-  are driver licence or license (number, no or #), driver's licence, DL
-  number, licence number, no or #, licence or permit number, licence card
-  number, and card number when "licence" or "license" is on the same line.
+  digits, run together or grouped by single spaces or hyphens. A year range
+  (2019-20, 2019-2024 or 2019 2024), a time range (0900-1700) and a 13 xx xx,
+  1300, 1800 or 1900 number are not read as one. Its labels are driver
+  licence, driver license, driver's licence and drivers license, alone or
+  with number, no or #, DL number, licence number, no or #, licence or
+  permit number, licence card number, and card number when "licence" or
+  "license" is on the same line.
   Customer reference number (CRN) is not a licence label. Keys such as
   `passportNumber`, `driver_licence_no` and `licenceCardNumber` count. Where
   a passport or licence number overlaps a value of another kind, such as a
