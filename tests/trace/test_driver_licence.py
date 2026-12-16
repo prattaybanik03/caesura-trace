@@ -1,0 +1,188 @@
+"""SYNTHETIC: licence numbers are drawn from a seed; IDs name labels and shapes."""
+
+from collections.abc import Callable
+from random import Random
+
+import pytest
+
+from caesura_trace.core.redact import redact, rehydrate
+from caesura_trace.core.scan import scan
+from caesura_trace.packs import DEFAULT_PACKS
+from tests.trace import synthetic_documents as docs
+from tests.trace.test_names import scans_in_linear_time
+
+KIND = "AU_DRIVER_LICENCE"
+TAG = "XM3SZT"
+
+
+def found(text: str) -> list[tuple[str, int, int]]:
+    return [(f.kind, f.start, f.end) for f in scan(text, packs=DEFAULT_PACKS).findings]
+
+
+def number(seed: int, shape: str = "eight-digits") -> str:
+    return docs.licence(Random(seed), shape)
+
+
+def only(text: str, value: str) -> None:
+    start = text.index(value)
+    assert found(text) == [(KIND, start, start + len(value))]
+
+
+LABELLED = {
+    "driver-licence-number": "Driver licence number: {v}",
+    "driver-license-no": "Driver License No. {v}",
+    "driver-licence-hash": "Driver licence #{v}",
+    "drivers-licence": "Driver's licence: {v}",
+    "drivers-license": "Drivers license {v}",
+    "dl-number": "DL number: {v}",
+    "licence-number": "Licence number: {v}",
+    "licence-no": "LICENCE NO {v}",
+    "licence-hash": "Licence #{v}",
+    "licence-or-permit-number": "Licence or permit number: {v}",
+    "licence-card-number": "Licence card number: {v}",
+    "card-number-licence-after": "Card number: {v} (on the back of the licence)",
+    "card-number-licence-before": "Licence class C, expires soon. Card number: {v}",
+    "camel-key": '{{"driverLicenceNumber": "{v}"}}',
+    "snake-key": "licence_no={v}",
+    "card-key": '"licenceCardNumber": "{v}"',
+    "capital-snake-key": "DRIVER_LICENSE_NO\t{v}",
+    "after-the-value": "{v} (licence no)",
+    "line-above": "Licence number\n{v}",
+    "column": "row;licence number\none;{v}",
+    "card-column-beside-licence": "licence,card number\nyes,{v}",
+}
+
+
+@pytest.mark.parametrize("layout", LABELLED.values(), ids=LABELLED)
+@pytest.mark.parametrize(
+    "shape", ["eight-digits", "spaced-three-three-four", "letter-then-digits"]
+)
+def test_found_beside_its_label(layout: str, shape: str) -> None:
+    value = number(1, shape)
+    only(layout.format(v=value), value)
+
+
+@pytest.mark.parametrize("shape", docs.LICENCE_SHAPES)
+def test_every_shape(shape: str) -> None:
+    value = number(2, shape)
+    only(f"Licence number: {value}, expires next year", value)
+    only(f"driver licence: {value.lower()}", value.lower())
+
+
+def test_letters_in_any_case_and_a_repeat_written_another_way() -> None:
+    value = number(3, "hyphens-three-three-four")
+    compact = value.replace("-", "").lower()
+    text = f"Licence no: {value}\nSeen again: {compact}."
+    assert found(text) == [
+        (KIND, 12, 12 + len(value)),
+        (KIND, text.index(compact), text.index(compact) + len(compact)),
+    ]
+
+
+def test_a_date_after_the_label_is_not_a_licence() -> None:
+    rng = Random(4)
+    value = number(4)
+    day, month, year = (
+        rng.randrange(1, 29),
+        rng.randrange(1, 13),
+        rng.randrange(2026, 2036),
+    )
+    for expiry in (f"{day:02d}-{month:02d}-{year}", f"{year}-{month:02d}-{day:02d}"):
+        only(f"Licence no: {value} expiry {expiry}", value)
+
+
+UNLABELLED = {
+    "no-label": "Ref {v} today.",
+    "order-number": "Order {v} shipped.",
+    "card-number-alone": "Card number: {v}",
+    "card-number-licence-on-another-line": "Driver licence details\nCard number: {v}",
+    "crn": "CRN: {v}",
+    "customer-reference-number": "Customer reference number: {v}",
+    "licence-key": "Licence key: {v}",
+    "label-out-of-reach": "Licence number" + "." * 41 + "{v}",
+}
+
+
+@pytest.mark.parametrize("layout", UNLABELLED.values(), ids=UNLABELLED)
+@pytest.mark.parametrize("shape", ["nine-digits", "spaced-two-two-four"])
+def test_never_found_without_a_label(layout: str, shape: str) -> None:
+    assert found(layout.format(v=number(5, shape))) == []
+
+
+def letters_for(digits: str) -> str:
+    return "".join(chr(ord("A") + int(digit)) for digit in digits)
+
+
+SHAPES: dict[str, Callable[[str], str]] = {
+    "five-characters": lambda v: v[:5],
+    "eleven-digits": lambda v: v + v[0],
+    "three-digits": lambda v: letters_for(v[:4]) + v[4:7],
+    "four-groups": lambda v: f"{v[:3]} {v[3:6]} {v[6:9]} {v[:3]}",
+    "mixed-separators": lambda v: f"{v[:3]} {v[3:6]}-{v[6:]}",
+    "after-a-number": lambda v: f"{v[:2]} {v}",
+    "before-a-number": lambda v: f"{v} {v[:2]}",
+    "in-a-word": lambda v: v + "x",
+}
+
+
+@pytest.mark.parametrize("shape", SHAPES.values(), ids=SHAPES)
+def test_other_shapes_are_not_licences(shape: Callable[[str], str]) -> None:
+    assert found(f"Licence number: {shape(number(6, 'ten-digits'))}") == []
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "Card number: {v}",
+        "Licence card number: {v}",
+        "Driver licence: none. Card number: {v}",
+    ],
+    ids=["card-number", "licence-card-number", "licence-on-the-line"],
+)
+@pytest.mark.parametrize("grouped", [False, True], ids=["compact", "grouped"])
+def test_a_payment_card_number_is_never_masked(layout: str, grouped: bool) -> None:
+    card = docs.credit_card(Random(7))
+    if grouped:
+        card = " ".join(card[i : i + 4] for i in range(0, 16, 4))
+    assert found(layout.format(v=card)) == []
+
+
+@pytest.mark.parametrize("letters", [1, 2], ids=["one-letter", "two-letters"])
+def test_not_looked_for_in_a_machine_readable_zone(letters: int) -> None:
+    rng = Random(8)
+    line = docs.mrz_line(rng, docs.passport(rng, letters))
+    assert found(f"Licence number:\n{line}") == []
+
+
+def test_redact_then_rehydrate_is_byte_identical() -> None:
+    first, second = number(9), number(10, "spaced-three-three-three")
+    text = f"Licence number: {first}\r\nlicence_card_no={second}\nagain {first}\n"
+    redaction = redact(text, scan(text, packs=DEFAULT_PACKS).findings, TAG)
+    assert redaction.text == (
+        f"Licence number: [{KIND}_1_{TAG}]\r\nlicence_card_no=[{KIND}_2_{TAG}]\n"
+        f"again [{KIND}_1_{TAG}]\n"
+    )
+    restored = rehydrate(redaction.text, redaction.token_map)
+    assert restored.text.encode() == text.encode()
+
+
+def test_no_value_in_the_scan_result() -> None:
+    value = number(11, "letter-then-digits")
+    result = scan(f"Licence number: {value}", packs=DEFAULT_PACKS)
+    assert result.counts == {KIND: 1}
+    dumped = result.model_dump_json() + repr(result)
+    assert value not in dumped
+    assert value.lower() not in dumped
+
+
+ADVERSARIAL: dict[str, Callable[[str], str]] = {
+    "labelled-values": lambda v: f"Licence no: {v} " * 50_000,
+    "card-numbers-on-one-line": lambda v: "licence " + f"Card number: {v}, " * 40_000,
+    "grouped-digits": lambda v: (v[:3] + " ") * 260_000,
+    "letters-and-digits": lambda v: (v[:2] + "x" * 6 + " ") * 120_000,
+}
+
+
+@pytest.mark.parametrize("make", ADVERSARIAL.values(), ids=ADVERSARIAL)
+def test_found_in_linear_time(make: Callable[[str], str]) -> None:
+    scans_in_linear_time(make(number(12, "spaced-three-three-four")))

@@ -22,10 +22,14 @@ _LABELLED: dict[KindKey, Callable[[str], bool]] = {
     "AU_BSB": lambda value: checksums.valid_bsb(checksums.digits_only(value)),
     "AU_NDIS": lambda value: checksums.valid_ndis(checksums.digits_only(value)),
     "AU_PASSPORT": checksums.valid_passport,
+    "AU_DRIVER_LICENCE": lambda value: (
+        checksums.valid_driver_licence(value) and not _reads_as_date(value)
+    ),
 }
 _ORDINALS = frozenset({"st", "nd", "rd", "th"})
 _GROUPED = re.compile(r"[ \u00a0\u2007\u202f]")
 _DIGIT_GROUPS = re.compile(r"[0-9]+")
+_GROUP_SEPARATORS = re.compile(r"[ \u00a0\u2007\u202f-]")
 _ISO_DATE_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?=T)")
 # The eight-digit spellings, each a slice of the digits for year, month and day.
 _COMPACT = {
@@ -84,6 +88,29 @@ def _valid_dob(value: str, date_orders: frozenset[str]) -> bool:
     )
 
 
+def _reads_as_date(value: str) -> bool:
+    """Digits grouped 2-2-4, 4-2-2 or 2-2-2 that make a date, as an expiry does.
+
+    A four-digit year counts from 1900 to 2099.
+    """
+    groups = _GROUP_SEPARATORS.split(value)
+    sizes = [len(group) for group in groups]
+    if not all(group.isdigit() for group in groups):
+        return False
+    if sizes == [4, 2, 2]:
+        year, days_and_months = groups[0], [(groups[2], groups[1])]
+    elif sizes in ([2, 2, 4], [2, 2, 2]):
+        year = groups[2]
+        days_and_months = [(groups[0], groups[1]), (groups[1], groups[0])]
+    else:
+        return False
+    if len(year) == 4 and not 1900 <= int(year) <= 2099:
+        return False
+    return any(
+        _calendar_date(year, int(month), int(day)) for day, month in days_and_months
+    )
+
+
 def _older_tfn(kind: KindKey, value: str) -> bool:
     """An 8-digit TFN, in any written form."""
     return kind == "AU_TFN" and len(checksums.digits_only(value)) == 8
@@ -123,6 +150,8 @@ def value_key(kind: KindKey, value: str) -> str:
         return value.replace(" ", "").upper()
     if kind == "AU_PASSPORT":
         return value.upper()
+    if kind == "AU_DRIVER_LICENCE":
+        return checksums.digits_only(value).upper()
     if kind == "AU_PHONE":  # its national form: +61, +61 (0) and (0X) read as 0X
         digits = re.sub(r"[^0-9+]", "", value)
         if digits.startswith("+61"):

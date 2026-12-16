@@ -17,5 +17,6 @@ AU = Pack(
         "AU_NDIS",
         "AU_PHONE",  # mobile and landline
         "AU_PASSPORT",  # found only beside a label
+        "AU_DRIVER_LICENCE",  # a licence or licence card number, beside a label
     ),
 )

@@ -25,6 +25,7 @@ _MEDICARE_WEIGHTS = (1, 3, 7, 9, 1, 3, 7, 9)
 _IHI_PREFIX = "800360"
 _NDIS_PREFIX = "43"
 _PASSPORT_PATTERN = re.compile(r"[A-Z]{1,2}\d{7}", re.ASCII | re.IGNORECASE)
+_LICENCE_SEPARATORS = re.compile(r"[ \u00a0\u2007\u202f-]")
 _DVA_PATTERN = re.compile(
     r"[NVQSWT](?:[A-Z]\d{6}|[A-Z]{2}\d{5}|[A-Z]{3}\d{4}| \d{6})[A-Z]?",
     re.ASCII | re.IGNORECASE,  # ASCII: no other letter folds to A-Z
@@ -168,3 +169,20 @@ def valid_passport(text: str) -> bool:
     ASCII only.
     """
     return _PASSPORT_PATTERN.fullmatch(text) is not None
+
+
+def valid_driver_licence(text: str) -> bool:
+    """A driver licence or licence card number, by format only.
+
+    Neither has a check digit. 6 to 10 letters and digits, at least 4 of
+    them digits, optionally grouped by spaces or hyphens: a shape drawn from
+    state agency pages and identity verification providers, which vary by
+    state. The letters may be in either case, ASCII only.
+    """
+    plain = _LICENCE_SEPARATORS.sub("", text)
+    return (
+        6 <= len(plain) <= 10
+        and plain.isascii()
+        and plain.isalnum()
+        and sum(ch.isdigit() for ch in plain) >= 4
+    )

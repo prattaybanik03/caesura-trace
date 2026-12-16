@@ -8,6 +8,8 @@ from caesura_trace.core.models import KindKey
 
 LABEL_WINDOW = 40
 _S = r"[ \t\u00a0_-]*"  # between the words of a label: tax file, tax_file, tax-file
+_NO = rf"{_S}(?:number|no|num)"
+_HASH = rf"(?={_S}\#)"  # "Licence #": the "#" stays out of the label
 _LABELS = {
     "AU_TFN": rf"TFN|tax{_S}file",
     "AU_ABN": rf"ABN|A\.B\.N\.?|australian{_S}business{_S}number",
@@ -17,7 +19,11 @@ _LABELS = {
     "AU_DVA": r"DVA",
     "AU_BSB": rf"BSB|bank{_S}state{_S}branch",
     "AU_NDIS": r"NDIS",
-    "AU_PASSPORT": rf"passport|travel{_S}document{_S}(?:number|no|num)",
+    "AU_PASSPORT": rf"passport|travel{_S}document{_NO}",
+    "AU_DRIVER_LICENCE": (
+        rf"driver['\u2019]?s?{_S}licen[cs]e"
+        rf"|(?:DL|licen[cs]e(?:{_S}or{_S}permit|{_S}card)?)(?:{_NO}|{_HASH})"
+    ),
     "DOB": rf"DOB|D\.O\.B|date{_S}of{_S}birth|birth{_S}date|birthday",
 }
 # Broad words that are labels only as a whole word or a snake_case part, never
@@ -54,9 +60,10 @@ def key_label(aliases: str, suffix: str = _NUMBER, words: str = "") -> re.Patter
 
 LABEL_GAP = _S  # for labels built elsewhere with key_label
 # A label that counts only where a word of its kind is on its line, or on the
-# value's: "Document number" beside "passport".
+# value's: "Document number" beside "passport", "Card number" beside "licence".
 _GATED = {
-    "AU_PASSPORT": (rf"document{_S}(?:number|no|num)", "passport"),
+    "AU_PASSPORT": (rf"document{_NO}", "passport"),
+    "AU_DRIVER_LICENCE": (rf"card{_NO}", "licen[cs]e"),
 }
 _GATES = {kind: key_label(word, "") for kind, (_, word) in _GATED.items()}
 _Labels = tuple[tuple[re.Pattern[str], bool], ...]  # each with: is it gated?
@@ -134,6 +141,7 @@ _TIME = (
 _LOCAL_CHARS = r"A-Za-z0-9!#$%&'*+/=?^_{}|~\x60\-"
 _DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _G3 = r"[0-9]{3}"
+_FIRST = r"(?=[A-Za-z]{0,3}[0-9])[A-Za-z0-9]{1,4}"  # a group holding a digit
 
 
 def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
@@ -204,6 +212,16 @@ _FORMS = {
     # One or two letters and seven digits, as one word, in either case. Not
     # looked for inside a machine-readable zone, where "<" pads the fields.
     "AU_PASSPORT": r"(?<!<)[A-Za-z]{1,2}[0-9]{7}(?!<)",
+    # A licence or licence card number: 6 to 10 letters and digits, at least 4
+    # of them digits, run together or grouped by single spaces or hyphens, a
+    # digit in the first group. It never touches another number by a space or
+    # hyphen, so part of a longer number is never taken.
+    "AU_DRIVER_LICENCE": (
+        rf"(?<!<)(?<![0-9]{_JOIN})"
+        r"(?:(?=(?:[A-Za-z]{0,6}[0-9]){4})[A-Za-z0-9]{6,10}"
+        rf"|{_FIRST}(?:{_SP}[0-9]{{2,4}}){{1,3}}|{_FIRST}(?:-[0-9]{{2,4}}){{1,3}})"
+        rf"(?!{_JOIN}[0-9]|<)"
+    ),
     "AU_PHONE": _numeric(
         r"(?:0|\+61)4[0-9]{8}|(?:\(0[2378]\)|0[2378]|\+61[2378])[0-9]{8}",
         (rf"0{_MOBILE}|{_PLUS61}{_MOBILE}", _SP, 3),

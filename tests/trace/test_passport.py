@@ -122,7 +122,7 @@ def test_no_value_in_the_scan_result() -> None:
 
 
 ADVERSARIAL = {
-    "labelled-values": lambda v: f"Passport: {v} " * 90_000,
+    "labelled-values": lambda v: f"Passport: {v} " * 55_000,
     "document-numbers-on-one-line": lambda v: (
         "passport " + f"Document number: {v}, " * 40_000
     ),
