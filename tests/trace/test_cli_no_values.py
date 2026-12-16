@@ -37,7 +37,7 @@ def test_scan_outputs_and_errors_hold_no_source(
         patch.setattr(cli, "scan", fail)
         path.write_bytes(value.encode())
         assert cli.main(args) == 2
-        patch.setattr(cli, "verify_lines", fail)
+        patch.setattr(cli, "verify_receipt_file", fail)
         assert cli.main(["verify-receipt", str(receipt)]) == 2
 
     def reject_receipt(*args: object, **kwargs: object) -> None:
@@ -69,6 +69,31 @@ def test_scan_outputs_and_errors_hold_no_source(
     ]
     for stream in (output.out, output.err):
         assert all(term not in stream for term in (value, canary, "Traceback"))
+
+
+def test_folder_scan_outputs_hold_no_values(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forms = written_forms(31)
+    _, email = forms["EMAIL"][0]
+    _, tfn = forms["AU_TFN"][1]
+    canary = "source-" + synthetic_run_id(31)
+    root = tmp_path / "root"
+    (root / email).mkdir(parents=True)
+    (root / email / "note.txt").write_text(f"{canary}\n{tfn}", encoding="utf-8")
+    (root / f"{tfn}.dat").write_bytes(f"{canary}\0".encode())
+    (root / "plain.txt").write_text(f"{canary} {email}", encoding="utf-8")
+    receipt = tmp_path / "receipt.jsonl"
+    for output in ("text", "json"):
+        args = ["scan", str(root), "--format", output, "--receipt", str(receipt)]
+        assert cli.main(args) == 0
+    captured = capsys.readouterr()
+    saved = receipt.read_text(encoding="utf-8")
+    assert len(saved.splitlines()) == 2
+    assert "file 1 (its name holds an AU_TFN)" in captured.out
+    assert "file 3 (its name holds an EMAIL)" in captured.out
+    for stream in (captured.out, captured.err, saved):
+        assert all(term not in stream for term in (email, tfn, canary, "Traceback"))
 
 
 def test_failed_stderr_does_not_escape_main(monkeypatch: pytest.MonkeyPatch) -> None:

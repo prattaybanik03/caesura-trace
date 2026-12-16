@@ -147,6 +147,8 @@ def test_token_length_limit_applies_in_both_directions() -> None:
     assert result.text == too_long
     assert restored.text == limit + too_long
     assert restored.unknown_tokens == (limit,)
+    # Too long to be a token, it still holds the map's tag: checked by hand.
+    assert restored.not_restored == 1
 
 
 def test_max_length_kind_with_digits_and_adjacent_findings() -> None:

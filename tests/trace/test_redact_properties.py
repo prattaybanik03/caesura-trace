@@ -52,3 +52,4 @@ def test_unicode_round_trip(chunks: list[tuple[str, str, bool]]) -> None:
     assert restored.text == text
     assert restored.restored == len(findings)
     assert restored.unknown_tokens == ()
+    assert restored.not_restored == 1  # the over-long near-token holds the tag

@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -471,3 +472,388 @@ def test_git_object_indirection_is_refused(tmp_path: Path) -> None:
     (directory / "alternates").write_text("other-store\n", encoding="utf-8")
     with pytest.raises(_git_provenance.ProvenanceError, match="self-contained"):
         _git_provenance._check_repository(tmp_path)
+
+
+# The window may not name a network module, a browser or Tcl's own socket
+# command, even in a string, and may not reach the Tcl interpreter: a Tcl
+# socket opened there would not pass through Python's audit hooks.
+UI_DIR = PACKAGE_DIR / "ui"
+UI_REFUSED_WORDS = re.compile(
+    r"(?i)(?<![a-z])(?:socket|https?|urllib|ssl|webbrowser)(?![a-z])"
+)
+# tk is the interpreter behind every widget; the others run Tcl commands
+# (call, eval, evalfile, the expr family, send to another application) or
+# make a new interpreter (Tcl).
+UI_REFUSED_ATTRIBUTES = (
+    "tk",
+    "call",
+    "eval",
+    "evalfile",
+    "exprstring",
+    "exprboolean",
+    "exprlong",
+    "exprdouble",
+    "createcommand",
+    "send",
+    "Tcl",
+)
+# A new interpreter, by name: "from tkinter import Tcl" then Tcl().
+UI_REFUSED_NAMES = ("Tcl",)
+# The one permitted direct Tcl call. On X11, Tk's send command lets any
+# client of the same X display run Tcl in this window; Tk's send manual says
+# an application whose send command is removed answers no send request and
+# makes none. app.py removes it right after making the root window. Only this
+# exact statement, once, and only in app.py, is allowed: no other guard,
+# command, argument, receiver or branch.
+SEND_REMOVAL_SOURCE = (
+    'if root._windowingsystem == "x11":\n    root.tk.call("rename", "send", "")\n'
+)
+SEND_REMOVAL = ast.dump(ast.parse(SEND_REMOVAL_SOURCE).body[0])
+
+
+# A string where Tk expects a callback is run as a Tcl script, so the window
+# passes Python callables only. The script's position in each binding call
+# (bind, bind_all, protocol and wm_protocol take it second, bind_class and
+# tag_bind third), and any keyword, item key or key of a dict of options
+# ending in "command" (command, xscrollcommand, yscrollcommand,
+# validatecommand, invalidcommand, postcommand).
+UI_SCRIPT_POSITIONS = {
+    "bind": 1,
+    "bind_all": 1,
+    "protocol": 1,
+    "wm_protocol": 1,
+    "bind_class": 2,
+    "tag_bind": 2,
+}
+
+
+def _option_scripts(node: ast.Call) -> list[str]:
+    """Keys ending in "command" whose value is text, in dicts passed to node."""
+    found = []
+    values = [*node.args, *(keyword.value for keyword in node.keywords)]
+    for value in values:
+        if isinstance(value, ast.Dict):
+            for key, item in zip(value.keys, value.values, strict=True):
+                if (
+                    isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                    and key.value.endswith("command")
+                    and _is_text(item)
+                ):
+                    found.append(key.value)
+    return found
+
+
+def _is_text(node: ast.expr) -> bool:
+    return isinstance(node, ast.JoinedStr) or (
+        isinstance(node, ast.Constant) and isinstance(node.value, str)
+    )
+
+
+def _script_strings(path: Path, tree: ast.Module) -> list[str]:
+    """Strings handed to Tk as a callback, which Tk would run as Tcl."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            name = node.func.attr
+            position = UI_SCRIPT_POSITIONS.get(name)
+            script = None
+            if position is not None and len(node.args) > position:
+                script = node.args[position]
+            if script is not None and _is_text(script):
+                found.append(f"{path.name} passes a Tcl script to {name}")
+            for keyword in node.keywords:
+                is_script = keyword.arg is not None and (
+                    keyword.arg.endswith("command")
+                    or (position is not None and keyword.arg == "func")
+                )
+                if is_script and _is_text(keyword.value):
+                    found.append(f"{path.name} passes a Tcl script as {keyword.arg}")
+        if isinstance(node, ast.Call):
+            found.extend(
+                f"{path.name} passes a Tcl script as {key}"
+                for key in _option_scripts(node)
+            )
+        if isinstance(node, ast.Assign) and _is_text(node.value):
+            for target in node.targets:
+                key = target.slice if isinstance(target, ast.Subscript) else None
+                item = key.value if isinstance(key, ast.Constant) else None
+                if isinstance(item, str) and item.endswith("command"):
+                    found.append(f"{path.name} passes a Tcl script as {item}")
+    return found
+
+
+def _send_removal(path: Path, tree: ast.Module) -> set[int]:
+    """The ids of the .tk and .call nodes of the one permitted Tcl call."""
+    found = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.If) and ast.dump(node) == SEND_REMOVAL
+    ]
+    if path != UI_DIR / "app.py" or len(found) != 1:
+        return set()
+    statement = found[0].body[0]
+    assert isinstance(statement, ast.Expr)
+    assert isinstance(statement.value, ast.Call)
+    call = statement.value.func
+    assert isinstance(call, ast.Attribute)
+    return {id(call), id(call.value)}
+
+
+def ui_breaches(path: Path, source: str) -> list[str]:
+    """Network words and direct Tcl access in one window file."""
+    found = list(breaches(path, source))
+    tree = ast.parse(source)
+    permitted = _send_removal(path, tree)
+    found.extend(_script_strings(path, tree))
+    for node in ast.walk(tree):
+        words: list[str] = []
+        if isinstance(node, ast.Name):
+            words.append(node.id)
+        elif isinstance(node, ast.Attribute):
+            words.append(node.attr)
+            if node.attr in UI_REFUSED_ATTRIBUTES and id(node) not in permitted:
+                found.append(f"{path.name} uses .{node.attr}")
+        elif isinstance(node, ast.alias):
+            words.extend(filter(None, (node.name, node.asname)))
+            if node.name.split(".")[-1] in UI_REFUSED_NAMES:
+                found.append(f"{path.name} imports {node.name}")
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            words.append(node.module)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            words.append(node.value)
+        if isinstance(node, ast.Name) and node.id in UI_REFUSED_NAMES:
+            found.append(f"{path.name} uses {node.id}")
+        found.extend(
+            f"{path.name} names {match[0].lower()}"
+            for word in words
+            for match in UI_REFUSED_WORDS.finditer(word)
+        )
+    return found
+
+
+def test_the_window_names_no_network_and_reaches_no_tcl() -> None:
+    files = sorted(UI_DIR.rglob("*.py"))
+    assert {path.name for path in files} >= {"__init__.py", "app.py", "presenter.py"}
+    assert [b for p in files for b in ui_breaches(p, p.read_text("utf-8"))] == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "root.tk.call('after', 1)\n",
+        "root.call('after', 1)\n",
+        "root.eval('after 1')\n",
+        "root.send('other', 'exit')\n",
+        "from tkinter import Tcl\n",
+        "interpreter = tkinter.Tcl()\n",
+        "COMMAND = 'Socket'\n",
+        "HOME = 'https://example.org'\n",
+        "from http import client\n",
+        "import webbrowser\n",
+        "use_ssl = True\n",
+    ],
+    ids=[
+        "tk-call",
+        "root-call",
+        "root-eval",
+        "send",
+        "import-tcl",
+        "new-tcl",
+        "tcl-socket-string",
+        "url",
+        "http",
+        "webbrowser",
+        "ssl-name",
+    ],
+)
+def test_the_window_rule_catches_a_planted_breach(source: str) -> None:
+    assert ui_breaches(UI_DIR / "app.py", source) != []
+
+
+def test_the_window_rule_allows_ordinary_widget_calls() -> None:
+    source = "root.title('Caesura Trace')\ntext.insert('end', 'classless')\n"
+    assert ui_breaches(UI_DIR / "app.py", source) == []
+
+
+# Drives the presenter through scan, redact, save and restore in a fresh
+# process. The audit hook raises on every watched event, and records it, so
+# an "except Exception" that swallows the refusal still shows in the count.
+PRESENTER_RUN = """
+import sys
+from pathlib import Path
+WATCHED = ("socket.", "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn",
+           "os.spawn", "os.startfile", "os.fork", "webbrowser.open", "ctypes.dlopen")
+events = []
+def hook(event, args):
+    if event.startswith(WATCHED):
+        events.append(event)
+        raise RuntimeError("refused")
+sys.addaudithook(hook)
+from caesura_trace.ui.presenter import Presenter
+folder = Path(sys.argv[1])
+out, mapping = folder / "redacted.txt", folder / "map.json"
+first = Presenter(log=lambda line: None)
+first.load_sample()
+first.redact()
+assert first.save_redacted(out, mapping, lambda question: False).written
+second = Presenter(log=lambda line: None)
+second.restore(out, mapping)
+assert second.save_restored(folder / "restored.txt", lambda question: False).written
+assert second.result_text == first.source_text
+print("WATCHED-EVENTS", len(events), sorted(set(events)), file=sys.stderr)
+"""
+
+
+def test_the_presenter_runs_with_no_socket_or_program_event(tmp_path: Path) -> None:
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", PRESENTER_RUN, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "WATCHED-EVENTS 0 []" in done.stderr
+    assert (tmp_path / "restored.txt").exists()
+
+
+# Every command except ui, run in one fresh process: none may load the
+# window or its toolkit.
+OTHER_COMMANDS_RUN = """
+import json, os, sys
+from caesura_trace.cli import main
+os.chdir(sys.argv[1])
+codes = [
+    main(["--version"]),
+    main(["demo", "--out", "sample.txt"]),
+    main(["scan", "sample.txt"]),
+    main(["redact", "sample.txt", "--out", "r.txt", "--map", "m.json"]),
+    main(["rehydrate", "r.txt", "--out", "back.txt", "--map", "m.json"]),
+    main(["verify-receipt", "caesura_audit.jsonl"]),
+]
+window = ("tkinter", "_tkinter", "caesura_trace.ui")
+loaded = sorted(name for name in sys.modules if name.startswith(window))
+print("RESULT " + json.dumps({"codes": codes, "loaded": loaded}))
+"""
+
+
+def test_other_commands_do_not_load_the_window(tmp_path: Path) -> None:
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", OTHER_COMMANDS_RUN, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    line = [row for row in done.stdout.splitlines() if row.startswith("RESULT ")]
+    result = json.loads(line[-1].removeprefix("RESULT "))
+    assert result == {"codes": [0, 0, 0, 0, 0, 0], "loaded": []}
+
+
+ALLOWED_SEND_REMOVAL = SEND_REMOVAL_SOURCE
+
+
+def test_the_window_rule_allows_only_the_send_removal_in_app() -> None:
+    assert ui_breaches(UI_DIR / "app.py", ALLOWED_SEND_REMOVAL) == []
+    source = (UI_DIR / "app.py").read_text("utf-8")
+    assert source.count('root.tk.call("rename", "send", "")') == 1
+
+
+@pytest.mark.parametrize(
+    ("relative", "source"),
+    [
+        ("presenter.py", ALLOWED_SEND_REMOVAL),
+        ("app.py", ALLOWED_SEND_REMOVAL * 2),
+        ("app.py", 'root.tk.call("rename", "send", "")\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace("x11", "win32")),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace('"send", ""', '"send", "relay"')),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace('"send"', '"after"')),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace("tk.call(", "tk.eval(")),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace("root.tk", "other.tk")),
+        ("app.py", ALLOWED_SEND_REMOVAL + '    root.tk.call("after", 1)\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL + 'else:\n    root.tk.call("after", 1)\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL + 'root.tk.call("after", 1)\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL + 'root.eval("after 1")\n'),
+    ],
+    ids=[
+        "other-file",
+        "twice",
+        "unguarded",
+        "other-system",
+        "renamed-not-removed",
+        "other-command",
+        "eval",
+        "other-root",
+        "extra-call-in-guard",
+        "else-branch",
+        "call-after",
+        "eval-after",
+    ],
+)
+def test_the_window_rule_refuses_any_other_tcl_call(relative: str, source: str) -> None:
+    assert ui_breaches(UI_DIR / relative, source) != []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "root.bind('<Control-KeyPress>', 'exit')\n",
+        "root.bind('<Control-KeyPress>', f'exit {code}')\n",
+        "root.bind(sequence='<Key>', func='exit')\n",
+        "root.bind_all('<Key>', 'exit')\n",
+        "root.bind_class('Text', '<Key>', 'exit')\n",
+        "text.tag_bind('finding', '<Button-1>', 'exit')\n",
+        "ttk.Button(bar, text='Quit', command='exit')\n",
+        "text.configure(xscrollcommand='exit')\n",
+        "tk.Text(frame, yscrollcommand='exit')\n",
+        "entry.configure(validatecommand='exit')\n",
+        "entry.configure(invalidcommand='exit')\n",
+        "combo.configure(postcommand='exit')\n",
+        "button['command'] = 'exit'\n",
+        "root.protocol('WM_DELETE_WINDOW', 'exit')\n",
+        "root.wm_protocol('WM_DELETE_WINDOW', 'exit')\n",
+        "root.protocol(name='WM_DELETE_WINDOW', func='exit')\n",
+        "button.configure({'command': 'exit'})\n",
+        "button.config(cnf={'command': 'exit'})\n",
+        "ttk.Button(bar, {'text': 'Quit', 'command': f'exit {code}'})\n",
+        "text.configure(**{'yscrollcommand': 'exit'})\n",
+    ],
+    ids=[
+        "bind",
+        "bind-f-string",
+        "bind-keyword",
+        "bind-all",
+        "bind-class",
+        "tag-bind",
+        "command",
+        "xscrollcommand",
+        "yscrollcommand",
+        "validatecommand",
+        "invalidcommand",
+        "postcommand",
+        "command-item",
+        "protocol",
+        "wm-protocol",
+        "protocol-keyword",
+        "cnf-positional",
+        "cnf-keyword",
+        "cnf-widget",
+        "cnf-unpacked",
+    ],
+)
+def test_the_window_rule_refuses_a_tcl_script_string(source: str) -> None:
+    assert ui_breaches(UI_DIR / "app.py", source) != []
+
+
+def test_the_window_rule_allows_python_callbacks() -> None:
+    source = (
+        "root.bind('<Control-KeyPress>', self.on_key)\n"
+        "ttk.Button(bar, text='Save', command=self.save)\n"
+        "tk.Text(frame, yscrollcommand=scroll.set)\n"
+        "button['text'] = 'Save'\n"
+        "root.protocol('WM_DELETE_WINDOW', self.close)\n"
+        "button.configure({'command': self.save, 'text': 'Save'})\n"
+    )
+    assert ui_breaches(UI_DIR / "app.py", source) == []

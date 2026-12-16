@@ -8,7 +8,7 @@ so changing a future signature string can leave the chain intact.
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from datetime import UTC, datetime
 from hashlib import sha256
 
@@ -24,6 +24,10 @@ from caesura_trace.core.models import (
 
 GENESIS = "0" * 64
 _FIELDS = frozenset(ReceiptEntry.model_fields)
+# The longest receipt line read, in bytes without its newline. An entry
+# Trace writes is far shorter; the limit bounds what a reader holds at once.
+MAX_LINE_BYTES = 1024 * 1024
+_TOO_LONG = f"longer than {MAX_LINE_BYTES // (1024 * 1024)} MiB"
 
 
 def _canonical(fields: Mapping[str, object]) -> bytes:
@@ -151,19 +155,44 @@ def _verify_fields(
         return _invalid_field(safe_errors(error)[0])
 
 
-def verify_lines(data: bytes, *, known_kinds: Collection[str]) -> VerifyResult:
-    """Verify framing, canonical bytes and links before interpreting metadata."""
-    previous_hash = GENESIS
-    unknown: dict[str, None] = {}
-    entries = 0
+def _split(data: bytes) -> Iterator[bytes]:
+    """Each line of data with its newline; the last may have none."""
     start = 0
     while start < len(data):
         end = data.find(b"\n", start)
-        entry: ReceiptEntry | str
         if end == -1:
+            yield data[start:]
+            return
+        yield data[start : end + 1]
+        start = end + 1
+
+
+def verify_lines(data: bytes, *, known_kinds: Collection[str]) -> VerifyResult:
+    """Verify a receipt held in memory; see verify_stream."""
+    return verify_stream(_split(data), known_kinds=known_kinds)
+
+
+def verify_stream(
+    lines: Iterable[bytes], *, known_kinds: Collection[str]
+) -> VerifyResult:
+    """Verify framing, canonical bytes and links before interpreting metadata.
+
+    lines yields each line with its newline, as a file read a line at a
+    time does. A reader may cut a line after MAX_LINE_BYTES and one more
+    byte: a line longer than MAX_LINE_BYTES is refused by its number. No
+    line is taken after the first that fails.
+    """
+    previous_hash = GENESIS
+    unknown: dict[str, None] = {}
+    entries = 0
+    for raw in lines:
+        entry: ReceiptEntry | str
+        line = raw.removesuffix(b"\n")
+        if len(line) > MAX_LINE_BYTES:
+            entry = _TOO_LONG
+        elif line == raw:
             entry = "newline"
         else:
-            line = data[start:end]
             fields = _read_fields(line)
             entry = (
                 "canonical JSON"
@@ -190,7 +219,6 @@ def verify_lines(data: bytes, *, known_kinds: Collection[str]) -> VerifyResult:
             unknown["sig"] = None
         previous_hash = entry.entry_hash
         entries += 1
-        start = end + 1
     return VerifyResult(
         ok=True,
         entries=entries,

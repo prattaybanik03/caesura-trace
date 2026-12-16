@@ -119,6 +119,18 @@ class Rehydration(Frozen):
     text: str = Field(repr=False)  # holds the restored values
     restored: int = Field(ge=0)  # tokens replaced
     unknown_tokens: tuple[Token, ...] = Field(repr=False)  # tokens left as-is
+    # Of the restored tokens, those the text wrote in another letter case or
+    # with Markdown escapes.
+    rewritten: int = Field(default=0, ge=0)
+    # Text holding the map's tag that is no token this map restores (a token
+    # changed some other way), left as written.
+    not_restored: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _rewritten_were_restored(self) -> Rehydration:
+        if self.rewritten > self.restored:
+            raise ValueError("rewritten tokens are counted among the restored")
+        return self
 
 
 class ReceiptEntry(Frozen):

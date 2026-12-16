@@ -53,7 +53,7 @@
   <div class="wrap">
     <span class="brand">Caesura Trace</span>
     <nav aria-label="On this page">
-      <a href="#run">Run locally</a><a href="#workflow">Workflow</a>
+      <a href="#ai">Ask an AI</a><a href="#run">Run locally</a><a href="#workflow">Workflow</a>
       <a href="#benchmark">Benchmark</a>
     </nav>
   </div>
@@ -75,11 +75,38 @@
       <pre><code>caesura-trace redact case.txt --out redacted.txt --map local-map.json --no-receipt</code></pre>
     </figure>
   </section>
+  <section id="ai">
+    <h2>Ask an AI with the identifiers Trace finds replaced by tokens</h2>
+    <p>Redact the document, ask an AI assistant about the redacted text, then put
+      the original values back into its answer. Trace removes the identifier kinds
+      it knows, not names, street addresses or other details, so redacted text is
+      not automatically safe to share: read it before you paste it.</p>
+    <div class="steps">
+      <article><h3>In the window</h3><p>Run <code>caesura-trace ui</code>. Paste or
+        open the document, press Redact, then Copy redacted, and paste the text into
+        the assistant. The values Trace found are tokens in it; anything it did not
+        find stays as written. Paste its answer into the reply pane, press Restore
+        reply, then Copy restored, which puts the original values on the clipboard,
+        where clipboard history or sync tools can keep a copy. Nothing is written to
+        disk unless you press Save redacted&hellip;, which keeps the map for
+        later.</p></article>
+      <article><h3>On the command line</h3><p>Redact a file into a redacted copy and
+        a local map, paste the redacted text into the assistant, save its answer to
+        a file, then rehydrate that file with the same map.</p></article>
+      <article><h3>Keep the tokens</h3><p>Ask the assistant to keep tokens such as
+        [AU_TFN_1_K7QW2M] exactly as written. A token in another letter case or with
+        Markdown escapes is still restored; other changes are counted and left for
+        you to check.</p></article>
+    </div>
+    <pre><code>caesura-trace redact letter.txt --out redacted.txt --map local-map.json
+caesura-trace rehydrate reply.txt --out answer.txt --map local-map.json</code></pre>
+  </section>
   <section id="run">
     <h2>Run locally</h2>
     <p>Install from a local checkout, then run the seeded demo. Commands run offline after installation.</p>
     <pre><code>python -m pip install .
 caesura-trace demo --out sample.txt
+caesura-trace scan my-folder
 caesura-trace redact sample.txt --out redacted.txt --map local-map.json
 caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
 caesura-trace verify-receipt caesura_audit.jsonl</code></pre>

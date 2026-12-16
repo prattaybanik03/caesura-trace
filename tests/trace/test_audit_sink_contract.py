@@ -6,6 +6,7 @@ import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -117,11 +118,15 @@ def test_read_failure_stops_append_without_touching_existing_bytes(
     initial = entry_line(first)
     path.write_bytes(initial)
 
-    def denied(_: Path) -> bytes:
-        raise PermissionError(synthetic_run_id(0))
+    original = Path.open
+
+    def denied(path: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if mode == "rb":
+            raise PermissionError(synthetic_run_id(0))
+        return original(path, mode, *args, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(Path, "read_bytes", denied)
+        patch.setattr(Path, "open", denied)
         with safe_error(OSError, "receipt read failed"):
             JsonlAuditSink(path).last()
         with safe_error(OSError, "receipt read failed"):
@@ -242,7 +247,9 @@ def test_append_uses_one_binary_write_then_flush_and_sync(
         def fileno(self) -> int:
             return 7
 
-    def open_file(_: Path, mode: str, *, buffering: int) -> AppendFile:
+    def open_file(_: Path, mode: str, *, buffering: int = -1) -> AppendFile:
+        if mode == "rb":
+            raise FileNotFoundError
         assert (mode, buffering) == ("ab", 0)
         steps.append("open")
         return AppendFile()
@@ -251,10 +258,6 @@ def test_append_uses_one_binary_write_then_flush_and_sync(
         assert fd == 7
         steps.append("sync")
 
-    def read_missing(_: Path) -> bytes:
-        raise FileNotFoundError
-
-    monkeypatch.setattr(Path, "read_bytes", read_missing)
     monkeypatch.setattr(Path, "open", open_file)
     monkeypatch.setattr(os, "fsync", sync)
     if fault is None:
