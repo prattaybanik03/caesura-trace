@@ -212,6 +212,12 @@ def build_parser() -> argparse.ArgumentParser:
         )
         _add_receipt_options(transform)
     commands.add_parser("bench", help="score the synthetic benchmark")
+    commands.add_parser(
+        "ui",
+        allow_abbrev=False,
+        help="open a desktop window for the same steps (needs Tk)",
+        description=LOCAL_FILES,
+    )
     verify_parser = commands.add_parser(
         "verify-receipt",
         allow_abbrev=False,
@@ -467,6 +473,7 @@ def main(argv: list[str] | None = None) -> int:
             "demo": ": demo output",
             "bench": ": benchmark",
             "verify-receipt": ": receipt file",
+            "ui": ": desktop window",
             "redact": ": redact input or output",
             "rehydrate": ": rehydrate input or output",
         }[args.command]
@@ -486,6 +493,11 @@ def main(argv: list[str] | None = None) -> int:
             log["policy_version"] = policy
             run_id = uuid.uuid4().hex
             log["run_id"] = run_id
+            if args.command == "ui":
+                # Only this command loads the window and its toolkit.
+                from caesura_trace.ui import run as open_window
+
+                return open_window()
             if args.command == "bench":
                 from caesura_trace.benchmark.cli import main as benchmark
 
