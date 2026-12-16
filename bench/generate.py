@@ -46,6 +46,7 @@ Category = Literal[
     "prose",
     "noisy",
     "names",
+    "documents",
     "negative",
 ]
 
@@ -486,6 +487,100 @@ def name_negatives(rng: Random) -> Iterator[str]:
         yield f"I met {rng.choice(GIVEN)} {rng.choice(FAMILY)} at the clinic."
 
 
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def digit_run(rng: Random, width: int) -> str:
+    """Digits that never start with 0, so none reads as a phone number."""
+    return str(rng.randint(1, 9)) + "".join(rng.choices("0123456789", k=width - 1))
+
+
+def passport(rng: Random, n: int) -> str:
+    """One or two letters and seven digits. No check digit exists."""
+    return "".join(rng.choices(LETTERS, k=1 + n % 2)) + digit_run(rng, 7)
+
+
+def licence(rng: Random, n: int) -> str:
+    """A licence or card number in one of the shapes states use. It passes no
+    other kind's check, so the kind of its span is not in doubt."""
+    while True:
+        group = str(rng.randint(32, 99))  # a first group of 2 that is no day
+        value = (
+            digit_run(rng, 8),
+            digit_run(rng, 9),
+            digit_run(rng, 10),
+            rng.choice(LETTERS) + digit_run(rng, 7),
+            "".join(rng.choices(LETTERS, k=2)) + digit_run(rng, 4),
+            digit_run(rng, 7) + rng.choice(LETTERS),
+            f"{digit_run(rng, 3)} {digit_run(rng, 3)} {digit_run(rng, 3)}",
+            f"{group} {digit_run(rng, 2)} {digit_run(rng, 4)}",
+            f"{digit_run(rng, 3)}-{digit_run(rng, 3)}-{digit_run(rng, 4)}",
+        )[n % 9]
+        digits = value.replace(" ", "").replace("-", "")
+        if not digits.isdigit() or not any(
+            valid(k, digits) for k in ("AU_TFN", "AU_ACN", "AU_MEDICARE")
+        ):
+            return value
+
+
+PASSPORT_LABELS = ("Passport", "Passport No.", "Travel document number")
+LICENCE_LABELS = (
+    "Driver licence number",
+    "Driver's licence",
+    "Licence No",
+    "DL number",
+    "Licence card number",
+)
+
+
+def documents(rng: Random, i: int) -> Text:
+    """Passport and licence numbers beside the labels documents give them."""
+    out = Text()
+    number, card = passport(rng, i), licence(rng, i)
+    match i % 6:
+        case 0:
+            out.add("Travel details\n", rng.choice(PASSPORT_LABELS), ": ")
+            out.value("AU_PASSPORT", number).add("\nNationality: AUS")
+        case 1:
+            out.add('{\n  "passportNumber": "').value("AU_PASSPORT", number)
+            out.add('",\n  "driverLicenceNumber": "').value("AU_DRIVER_LICENCE", card)
+            out.add('"\n}')
+        case 2:
+            out.add(rng.choice(LICENCE_LABELS), ": ").value("AU_DRIVER_LICENCE", card)
+            out.add(", expiry ", later_date(rng))
+        case 3:
+            out.add("Name,Passport No.,Ref")
+            for row in range(2):
+                out.add("\n", rng.choice(("qevix", "zunlo")), ",")
+                out.value("AU_PASSPORT", passport(rng, i + row)).add(f",r{row}")
+        case 4:
+            out.add("Document type: Passport | Document number: ")
+            out.value("AU_PASSPORT", number)
+        case _:
+            out.add("Licence class C. Card number: ").value("AU_DRIVER_LICENCE", card)
+            out.add("\nChecked ").value("AU_DRIVER_LICENCE", card).add(" again.")
+    return out
+
+
+def document_negatives(rng: Random) -> Iterator[str]:
+    """Product codes and card numbers with no passport or licence label."""
+    for _ in range(3):
+        code = "".join(rng.choices(LETTERS, k=2)) + digit_run(rng, 7)
+        yield f"SKU: {code}"
+    yield f"Item {passport(rng, 1)} ships today."
+    for grouped in (False, True):
+        card = digit_run(rng, 16)
+        if grouped:
+            card = " ".join(card[j : j + 4] for j in range(0, 16, 4))
+        yield f"Card number: {card}"
+    yield f"Licence card number: {digit_run(rng, 16)}"
+    for n in range(2):
+        yield f"Card number: {licence(rng, n)}"
+    yield f"Order {licence(rng, 2)} shipped."
+    yield f"CRN: {digit_run(rng, 9)}{rng.choice(LETTERS)}"
+    yield f"Document number: {passport(rng, 0)}"
+
+
 def cases(seed: int) -> Iterator[Case]:
     rng = Random(seed)
     seen: Counter[str] = Counter()
@@ -566,6 +661,20 @@ def cases(seed: int) -> Iterator[Case]:
             entities=tuple(built.spans),
         )
     for text in name_negatives(rng):
+        index += 1
+        yield Case(id=f"case-{index:04d}", category="negative", text=text, entities=())
+    # Passport and licence numbers, added last so the cases above stay as
+    # they were.
+    for i in range(24):
+        built = documents(rng, i)
+        index += 1
+        yield Case(
+            id=f"case-{index:04d}",
+            category="documents",
+            text=built.text,
+            entities=tuple(built.spans),
+        )
+    for text in document_negatives(rng):
         index += 1
         yield Case(id=f"case-{index:04d}", category="negative", text=text, entities=())
 

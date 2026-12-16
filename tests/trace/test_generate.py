@@ -81,6 +81,16 @@ def form(kind: str, value: str) -> str:
         pattern = r"[NVQSWT](?:[ A-Z]\d{6}|[A-Z]{2}\d{5}|[A-Z]{3}\d{4})[A-Z]?"
         assert bool(re.fullmatch(pattern, value))
         return re.sub("[A-Z]", "X", shape)
+    if kind == "AU_PASSPORT":
+        assert bool(re.fullmatch(r"[A-Z]{1,2}\d{7}", value))
+        return re.sub("[A-Z]", "X", shape)
+    if kind == "AU_DRIVER_LICENCE":
+        pattern = r"[A-Z]{0,2}[1-9]\d{3,9}[A-Z]?|[1-9]\d{1,2}([ -])\d{2,3}\1\d{3,4}"
+        assert bool(re.fullmatch(pattern, value))
+        assert 6 <= len(re.sub("[ -]", "", value)) <= 10
+        assert len(digits) >= 4
+        assert not any(valid(k, digits) for k in ("AU_TFN", "AU_ACN", "AU_MEDICARE"))
+        return re.sub("[A-Z]", "X", shape)
     formats = {
         "AU_BSB": r"\d{3}[- ]?\d{3}",
         "AU_TFN": r"\d{3}([- ]?)\d{3}\1\d{3}",
@@ -141,11 +151,11 @@ def check_cases(lines: list[bytes]) -> None:
             assert end <= e.start < e.end <= len(case.text)
             end = e.end
             forms[e.kind][form(e.kind, case.text[e.start : end])] += 1
-    layouts = {"table", "form", "json", "prose", "noisy", "names"}
+    layouts = {"table", "form", "json", "prose", "noisy", "names", "documents"}
     assert counts.keys() == {"clinical", "tax", "legal", "retail", "negative"} | layouts
-    assert counts["negative"] == 40 + 30 + 12
+    assert counts["negative"] == 40 + 30 + 12 + 12
     assert all(counts[name] == 24 for name in layouts)
-    assert counts.total() - sum(counts[name] for name in layouts) - 82 == 192
+    assert counts.total() - sum(counts[name] for name in layouts) - 94 == 192
     assert later.keys() == layouts
     assert all(len(found) >= 4 for found in later.values())
     labels = {"Order ID", "SKU", "Invoice", "Tracking"}

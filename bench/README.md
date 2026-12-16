@@ -36,6 +36,17 @@ name, a street ending "Dr" and names in sentences with no label. The names are
 drawn from short lists of common given and family names from many
 backgrounds. A drawn combination is not a person.
 
+After them come 24 cases with passport and driver licence numbers beside
+their labels: form fields, JSON keys, a table column, a document number on a
+line that says "passport", a licence card number on a line that says
+"licence", an expiry date after a licence number and a repeated value. The
+numbers are drawn at random in the shapes that identity verification
+providers and state agencies describe; neither has a check digit. Twelve
+more negative cases hold product codes shaped like passport numbers,
+payment card numbers after "card number", a card number with no licence on
+its line, an order number, a CRN and a document number with no passport on
+its line.
+
 The same maintainers wrote these cases and Caesura Trace's rules, and revised
 the rules while the cases existed. This is a development set, not a held-out
 test, so its figures favour Caesura Trace.
