@@ -54,8 +54,9 @@ entry's hash where the receipt's writer cannot change it, and compare.
 
 It looks for Australian tax file numbers (TFN), ABNs, ACNs, Medicare card
 numbers (with or without the reference number), IHIs, DVA file numbers, BSBs,
-NDIS numbers, Australian phone numbers, email addresses and dates of birth. It
-does not look for names, street addresses, passport numbers or anything else.
+NDIS numbers, Australian phone numbers, email addresses, dates of birth and
+names where the document labels them. It does not look for names in free text,
+street addresses, passport numbers or anything else.
 
 How it decides:
 
@@ -87,6 +88,19 @@ How it decides:
   the kind of the first copy found beside its label.
 - Where two found values overlap, such as a TFN inside an email address, the
   mask covers every character of both, under the kind that ranks first.
+- A name is found only straight after a field label and its separator
+  ("Name:", "Surname -", `"firstName": "`), after "Dear" or a title (Mr, Mrs,
+  Ms, Miss, Mx, Dr, Prof), or in a table column whose header is a name label.
+  Labels include name, full name, patient, client, customer, member, employee
+  and applicant name, given, first, middle, preferred, last and family name,
+  surname, name of patient and next of kin, in any key style such as
+  `last_name` or `fullName`. A name is one to five capitalised words on its
+  line, with hyphens, apostrophes, accents, initials and the particles van,
+  von, de, da, del, di, le, la, bin, binti, al, el and ap between them.
+  `SURNAME, Given` is read whole under a surname or full-name label.
+  Placeholders and generic words such as N/A, TBC, Unknown, Sir, Madam,
+  Valued Customer and All are not names. A labelled name of two or more words
+  is also found where it appears again, in any case; a one-word name is not.
 - Digits from other scripts, such as fullwidth digits, are read as 0 to 9,
   Unicode dashes and minus signs as hyphens, Unicode spaces as spaces, and
   fullwidth plus signs, slashes and at signs as their ASCII forms. A value is
@@ -112,13 +126,23 @@ What it misses or gets wrong:
   The mask then covers both.
 - A label with a zero-width character inside it counts only on the value's
   own line.
+- A name with no label, title or greeting, such as one in a sentence, a name
+  on the line below its label, and a first name or surname found once that
+  appears again on its own. Other particles end a name: in "van der", only
+  the words before "der" are masked. A title is read as written here (Mr,
+  Dr), not in capitals (MR), and not after a capitalised word, as in a street
+  name ending "Dr".
+- A capitalised phrase after a name label, such as "Name: Annual Report", is
+  masked as a name, and so is a company name in a client-name field. A label
+  such as "file name" or "company name" names a thing and is not read.
 
 ## Benchmark
 
 The comparison uses labelled spans in synthetic text: fielded records, tables,
 forms, JSON records, prose and text pasted from documents, plus negative cases
 that hold order numbers, references and dates ([how the data is made](bench/README.md)).
-Results are scoped to the identifier kinds each system supports. Presidio is
+Results are scoped to the identifier kinds each system supports. The simple
+regex baseline has no name rule. Presidio is
 scored on ABN, ACN, Medicare, TFN, email and phone, with its phone recognizer set
 to region AU and its email check reading a bundled suffix list, so the run stays
 offline. The negative-case rate is the share of negative cases with any finding.
