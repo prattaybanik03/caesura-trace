@@ -110,6 +110,80 @@ def test_a_title_cased_word_after_a_comma_is_not_part_of_the_name() -> None:
     found_alone(f"Name: {value}, Manager\n", value)
 
 
+@pytest.mark.parametrize(
+    "after",
+    [" DOB: 1 May", " Medicare 4", " Email: x", " Phone: 0", "\tTFN"],
+    ids=["dob-label", "medicare-label", "email-word", "phone-word", "tfn-cell"],
+)
+def test_a_name_stops_before_another_label(after: str) -> None:
+    value = names.full(Random(7))
+    found_alone(f"Name: {value}{after}", value)
+
+
+def test_a_name_does_not_cross_a_line() -> None:
+    value = names.full(Random(8))
+    other = names.full(Random(9))
+    found_alone(f"Name: {value}\n{other} wrote this.", value)
+
+
+REFUSED = [
+    ("Name: N/A", "n-a"),
+    ("Name: None", "none"),
+    ("Name: NIL", "nil"),
+    ("Name: Unknown", "unknown"),
+    ("Name: TBC", "tbc"),
+    ("Name: TBA", "tba"),
+]
+
+
+@pytest.mark.parametrize("text", [t for t, _ in REFUSED], ids=[i for _, i in REFUSED])
+def test_a_placeholder_or_generic_word_is_not_a_name(text: str) -> None:
+    assert name_spans(f"{text},\nThanks") == []
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "I met {} at the clinic on Monday.",
+        "{} called about the invoice.",
+        "Name: the applicant must sign below",
+        "Name:\n{}",
+        "File name: {}",
+        "Company name: {}",
+        "Name of company: {}",
+        "Name: {}2",
+        "Name: Annual General Meeting Of The Board",
+        "Name\tEmail\tPhone\nx\ty\tz",
+    ],
+    ids=[
+        "prose",
+        "prose-start",
+        "lower-case-after-label",
+        "next-line",
+        "file-name",
+        "company-name",
+        "name-of-something",
+        "glued-to-digit",
+        "more-than-five-words",
+        "header-row",
+    ],
+)
+def test_text_that_is_not_a_labelled_name_is_left(template: str) -> None:
+    assert name_spans(template.format(names.full(Random(10)))) == []
+
+
+@pytest.mark.parametrize("stop", ["", "."], ids=["letter", "initial"])
+def test_a_lone_letter_or_initial_is_not_a_name(stop: str) -> None:
+    letter = names.given(Random(22))[0]
+    assert name_spans(f"Name: {letter}{stop}\n") == []
+
+
+def test_an_email_address_after_a_name_label_is_not_a_name() -> None:
+    given, family = names.given(Random(11)), names.family(Random(12))
+    local = f"{given}.{family}".encode("ascii", "ignore").decode()
+    assert kinds(f"Name: {local}@example.com") == ["EMAIL"]
+
+
 def test_a_name_loses_an_overlap_to_another_kind() -> None:
     def candidate(kind: str, basis: str) -> Finding:
         return Finding.model_validate(
