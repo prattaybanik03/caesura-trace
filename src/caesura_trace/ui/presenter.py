@@ -74,13 +74,20 @@ class Saved:
     receipt: Path | None = None
 
 
-def describe(error: BaseException) -> str:
-    """A message for any failure that cannot hold a value."""
-    if isinstance(error, SafeError):
-        return str(error)
-    if isinstance(error, ValidationError):
-        return "\n".join(safe_errors(error))
-    return f"{type(error).__name__}: the action failed; nothing more is shown"
+def attempt[T](action: Callable[[], T]) -> tuple[T | None, str | None]:
+    """Run action, and on failure return a message that cannot hold a value.
+
+    Only this package's own messages are shown in full; any other error is
+    named by its type, since its text could repeat a value.
+    """
+    try:
+        return action(), None
+    except SafeError as error:
+        return None, str(error)
+    except ValidationError as error:
+        return None, "\n".join(safe_errors(error))
+    except Exception as error:
+        return None, f"{type(error).__name__}: the action failed; nothing more is shown"
 
 
 def _stderr(line: str) -> None:

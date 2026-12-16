@@ -15,7 +15,7 @@ from caesura_trace.adapters.files import MapFile, SafeError
 from caesura_trace.core.packs import kind_order
 from caesura_trace.core.receipt import verify_lines
 from caesura_trace.packs import DEFAULT_PACKS
-from caesura_trace.ui.presenter import RECEIPT_NAME, Presenter, describe
+from caesura_trace.ui.presenter import RECEIPT_NAME, Presenter, attempt
 from tests.trace.test_recognizers import written_forms
 
 SAMPLE_KINDS = {"AU_TFN", "AU_ABN", "AU_ACN", "AU_MEDICARE", "AU_IHI", "EMAIL"}
@@ -94,11 +94,17 @@ def test_logs_and_errors_hold_no_values(tmp_path: Path) -> None:
     values = sample_values()
     source = tmp_path / "input.txt"
     source.write_bytes(f"{values[0]}\n".encode() + b"\xff")
-    with pytest.raises(SafeError) as refused:
-        presenter.open_file(source)
-    messages = [presenter.summary(), describe(refused.value)]
-    messages.append(describe(RuntimeError(" ".join(values))))
-    assert messages[-1].startswith("RuntimeError")
+    opened, refused = attempt(lambda: presenter.open_file(source))
+    assert opened is None
+    assert refused is not None
+
+    def fail() -> None:
+        raise RuntimeError(" ".join(values))
+
+    _, failed = attempt(fail)
+    assert failed is not None
+    assert failed.startswith("RuntimeError")
+    messages = [presenter.summary(), refused, failed]
     records = [json.loads(line) for line in logs]
     assert [r["action"] for r in records] == ["sample", "redact", "open"]
     assert records[-1]["error"] == "SafeError"

@@ -1,0 +1,115 @@
+"""SYNTHETIC: the real window on the seeded sample, with stand-in dialogs.
+
+Skipped where tkinter is missing or no display can be opened.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from caesura_trace.adapters.demo import demo_text
+from caesura_trace.ui.presenter import RECEIPT_NAME, Presenter
+
+tkinter = pytest.importorskip("tkinter")
+SAMPLE_KINDS = ("AU_TFN", "AU_ABN", "AU_ACN", "AU_MEDICARE", "AU_IHI", "EMAIL")
+
+
+class FakeDialogs:
+    """Answers from lists, and a record of every dialog shown."""
+
+    def __init__(self, paths: list[Path], answers: list[bool]) -> None:
+        self.paths, self.answers = paths, answers
+        self.shown: list[str] = []
+
+    def open_path(self, title: str) -> Path | None:
+        self.shown.append(title)
+        return self.paths.pop(0) if self.paths else None
+
+    def save_path(self, title: str, initial: str) -> Path | None:
+        return self.open_path(title)
+
+    def ask(self, question: str) -> bool:
+        self.shown.append(question)
+        return self.answers.pop(0)
+
+    def error(self, message: str) -> None:
+        self.shown.append(message)
+
+
+@pytest.fixture(scope="module")
+def tk_root() -> Iterator[Any]:
+    # One Tk interpreter per module: on Windows a second one in the same
+    # process can fail to find its own library.
+    from caesura_trace.ui.app import Root
+
+    try:
+        window_root = Root()
+    except tkinter.TclError:
+        pytest.skip("no display")
+    window_root.withdraw()
+    yield window_root
+    window_root.destroy()
+
+
+@pytest.fixture
+def root(tk_root: Any) -> Iterator[Any]:
+    top = tkinter.Toplevel(tk_root)
+    top.withdraw()
+    yield top
+    top.destroy()
+
+
+def window(root: Any, dialogs: FakeDialogs) -> Any:
+    from caesura_trace.ui.app import Window
+
+    return Window(root, Presenter(log=lambda line: None), dialogs)
+
+
+def shown(text: Any) -> str:
+    return str(text.get("1.0", "end-1c"))
+
+
+def test_the_window_opens_on_the_sample_and_redacts(root: Any) -> None:
+    view = window(root, FakeDialogs([], []))
+    root.update_idletasks()
+    assert root.title() == "Caesura Trace"
+    original = shown(view.original)
+    assert original.startswith("SYNTHETIC")
+    assert all(f"‹{kind}›" in original for kind in SAMPLE_KINDS)
+    assert len(view.original.tag_ranges("finding")) == 2 * len(SAMPLE_KINDS)
+    assert str(view.original.cget("font")) == view.text_font.name
+    assert view.text_font.actual("size") >= 11
+    view.redact()
+    assert "[AU_TFN_1_" in shown(view.result)
+    assert "redacted" in view.status.get().lower()
+
+
+def test_the_window_saves_and_restores_through_its_dialogs(
+    root: Any, tmp_path: Path
+) -> None:
+    out, mapping = tmp_path / "redacted.txt", tmp_path / "local-map.json"
+    back = tmp_path / "restored.txt"
+    dialogs = FakeDialogs([out, mapping], [True])
+    view = window(root, dialogs)
+    view.redact()
+    view.save()
+    assert any("original values" in item for item in dialogs.shown)
+    assert str(tmp_path / RECEIPT_NAME) in view.status.get()
+    dialogs.paths, dialogs.answers = [out, mapping, back], [True]
+    view.restore()
+    assert shown(view.result) == demo_text(1)
+    assert back.read_text(encoding="utf-8") == demo_text(1)
+
+
+def test_shortcuts_ignore_caps_lock_and_use_shift_for_restore(root: Any) -> None:
+    dialogs = FakeDialogs([], [])
+    view = window(root, dialogs)
+    view.on_key(SimpleNamespace(keysym="R", state=0x2 | 0x4))
+    assert view.presenter.result_kind == "redacted"
+    view.on_key(SimpleNamespace(keysym="R", state=0x1 | 0x4))
+    assert dialogs.shown == ["Open a redacted file to restore"]
