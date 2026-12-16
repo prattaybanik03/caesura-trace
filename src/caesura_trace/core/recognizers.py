@@ -24,6 +24,7 @@ _LABELLED: dict[KindKey, Callable[[str], bool]] = {
 }
 _ORDINALS = frozenset({"st", "nd", "rd", "th"})
 _GROUPED = re.compile(r"[ \u00a0\u2007\u202f]")
+_DIGIT_GROUPS = re.compile(r"[0-9]+")
 _ISO_DATE_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?=T)")
 # The eight-digit spellings, each a slice of the digits for year, month and day.
 _COMPACT = {
@@ -87,8 +88,18 @@ def _older_tfn(kind: KindKey, value: str) -> bool:
     return kind == "AU_TFN" and len(checksums.digits_only(value)) == 8
 
 
+def _tfn_grouped_unusually(kind: KindKey, value: str) -> bool:
+    """A TFN in more than three groups, such as 3-3-2-1."""
+    return kind == "AU_TFN" and len(_DIGIT_GROUPS.findall(value)) > 3
+
+
 def _needs_label(kind: KindKey, value: str) -> bool:
-    if kind in _LABELLED or kind == "DOB" or _older_tfn(kind, value):
+    if (
+        kind in _LABELLED
+        or kind == "DOB"
+        or _older_tfn(kind, value)
+        or _tfn_grouped_unusually(kind, value)
+    ):
         return True
     # Grouped by spaces, or by hyphens outside a Medicare number, a value
     # needs no label. A compact Medicare card with a separated IRN still does.

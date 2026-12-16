@@ -91,3 +91,48 @@ def test_a_compact_date_of_birth_beside_a_tfn_label_stays_a_date() -> None:
         ("AU_TFN", 5, 5 + len(tfn)),
         ("DOB", len(text) - len(date), len(text)),
     ]
+
+
+def nine_digit_tfn_on_an_eight_digit_one() -> str:
+    """A 9-digit TFN whose first eight digits also pass the 8-digit check."""
+    rng = random.Random(811)
+    return next(
+        tfn for tfn in (make_tfn(rng) for _ in range(10_000)) if valid_tfn(tfn[:8])
+    )
+
+
+GROUPED_3_3_2_1 = {
+    "spaced": lambda value: grouped(value, 3, 3, 2, 1),
+    "no-break-spaced": lambda value: grouped(value, 3, 3, 2, 1, sep="\u00a0"),
+    "hyphenated": lambda value: grouped(value, 3, 3, 2, 1, sep="-"),
+}
+
+
+@pytest.mark.parametrize("form", sorted(GROUPED_3_3_2_1))
+def test_a_labelled_nine_digit_tfn_grouped_3_3_2_1_is_found_whole(form: str) -> None:
+    written = GROUPED_3_3_2_1[form](nine_digit_tfn_on_an_eight_digit_one())
+    text = f"TFN: {written} on file."
+    assert found(text) == [("AU_TFN", 5, 5 + len(written))]
+
+
+@pytest.mark.parametrize("form", sorted(GROUPED_3_3_2_1))
+def test_an_unlabelled_nine_digit_tfn_grouped_3_3_2_1_is_not_found(form: str) -> None:
+    written = GROUPED_3_3_2_1[form](nine_digit_tfn_on_an_eight_digit_one())
+    assert found(f"Order {written} shipped.") == []
+
+
+LONGER = {
+    **GROUPED_3_3_2_1,
+    "compact-then-digit": lambda value: grouped(value, 8, 1),
+    "spaced-then-hyphen-digit": lambda value: (
+        f"{grouped(value[:8], 3, 3, 2)}-{value[8]}"
+    ),
+}
+
+
+@pytest.mark.parametrize("form", sorted(LONGER))
+def test_an_eight_digit_tfn_is_not_taken_from_a_longer_number(form: str) -> None:
+    # Nine digits whose first eight pass the 8-digit check and whose nine fail
+    # the 9-digit check: masking the eight would leave the last digit in clear.
+    value = next(TFN8 + str(d) for d in range(10) if not valid_tfn(TFN8 + str(d)))
+    assert found(f"TFN: {LONGER[form](value)} on file.") == []

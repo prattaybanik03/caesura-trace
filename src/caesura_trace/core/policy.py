@@ -121,14 +121,17 @@ def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
 
 _SPACED9 = f"{_G3}{_SP}{_G3}{_SP}{_G3}"
 _HYPHEN9 = f"{_G3}-{_G3}-{_G3}"
+_NO_MORE = rf"(?!{_JOIN}[0-9])"  # no further group: 3-3-2 is not 3-3-2-1 cut short
 _FORMS = {
-    # An older TFN has 8 digits, grouped 3-3-2; see recognizers._needs_label.
+    # An older TFN has 8 digits, grouped 3-3-2, and never ends where a space or
+    # hyphen and a digit follow, which would leave a digit in clear. A 9-digit
+    # TFN grouped 3-3-2-1 is read whole. See recognizers._needs_label.
     "AU_TFN": _numeric(
-        r"[0-9]{8,9}",
+        rf"[0-9]{{9}}|[0-9]{{8}}{_NO_MORE}",
         (_SPACED9, _SP, 3),
         (_HYPHEN9, "-", 3),
-        (f"{_G3}{_SP}{_G3}{_SP}[0-9]{{2}}", _SP, 2),
-        (f"{_G3}-{_G3}-[0-9]{{2}}", "-", 2),
+        (f"{_G3}{_SP}{_G3}{_SP}[0-9]{{2}}(?:{_SP}[0-9])?{_NO_MORE}", _SP, None),
+        (f"{_G3}-{_G3}-[0-9]{{2}}(?:-[0-9])?{_NO_MORE}", "-", None),
     ),
     "AU_ABN": _numeric(
         r"[0-9]{11}",
