@@ -1,8 +1,9 @@
 """The desktop window: a thin Tk view over the presenter.
 
-It uses tkinter's widgets and standard dialogs only, and never hands a
-command to the Tcl interpreter itself. The title, dialogs and status line
-show messages the presenter wrote; values appear only inside the texts.
+It uses tkinter's widgets and standard dialogs only, and hands one command
+to the Tcl interpreter itself: on X11 it removes Tk's send command. The
+title, dialogs and status line show messages the presenter wrote; values
+appear only inside the texts.
 """
 
 from __future__ import annotations
@@ -49,6 +50,17 @@ class Root(tk.Tk):
         # Tk would print the error and its traceback, which may hold a value.
         if sys.stderr is not None:
             print(f"{exc.__name__}: a window action failed", file=sys.stderr)
+
+
+def remove_send(root: tk.Misc) -> None:
+    """On X11, remove Tk's send command; elsewhere Tk has none to remove.
+
+    With send, any client of the same X display could run Tcl in this window.
+    Tk's manual says an application whose send command is removed answers no
+    send request and makes none.
+    """
+    if root._windowingsystem == "x11":
+        root.tk.call("rename", "send", "")
 
 
 class TkDialogs:
@@ -235,6 +247,7 @@ def open_window() -> int:
         root = Root()
     except tk.TclError:
         raise SafeError("could not open a window: no display was found") from None
+    remove_send(root)
     Window(root, Presenter(), TkDialogs(root))
     root.mainloop()
     return 0

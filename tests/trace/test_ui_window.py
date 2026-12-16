@@ -113,3 +113,49 @@ def test_shortcuts_ignore_caps_lock_and_use_shift_for_restore(root: Any) -> None
     assert view.presenter.result_kind == "redacted"
     view.on_key(SimpleNamespace(keysym="R", state=0x1 | 0x4))
     assert dialogs.shown == ["Open a redacted file to restore"]
+
+
+class FakeRoot:
+    """Stands in for the Tk root: records the Tcl calls made on it."""
+
+    def __init__(self, system: str) -> None:
+        self._windowingsystem = system
+        self.calls: list[tuple[str, ...]] = []
+        self.tk = SimpleNamespace(call=lambda *args: self.calls.append(args))
+
+    def mainloop(self) -> None:
+        self.calls.append(("mainloop",))
+
+
+@pytest.mark.parametrize(
+    ("system", "removed"), [("x11", True), ("win32", False), ("aqua", False)]
+)
+def test_the_window_removes_send_on_x11_only(
+    monkeypatch: pytest.MonkeyPatch, system: str, removed: bool
+) -> None:
+    from caesura_trace.ui import app
+
+    made: list[FakeRoot] = []
+
+    def fake_root() -> FakeRoot:
+        made.append(FakeRoot(system))
+        return made[-1]
+
+    monkeypatch.setattr(app, "Root", fake_root)
+    monkeypatch.setattr(app, "Window", lambda *args: None)
+    monkeypatch.setattr(app, "TkDialogs", lambda root: None)
+    assert app.open_window() == 0
+    expected = [("rename", "send", "")] if removed else []
+    assert made[0].calls == [*expected, ("mainloop",)]
+
+
+def test_removing_send_unregisters_the_command() -> None:
+    from caesura_trace.ui.app import remove_send
+
+    interpreter = tkinter.Tcl()
+    interpreter.tk.call("proc", "send", "args", "")
+    commands = interpreter.tk.splitlist
+    assert commands(interpreter.tk.call("info", "commands", "send")) == ("send",)
+    root: Any = SimpleNamespace(_windowingsystem="x11", tk=interpreter.tk)
+    remove_send(root)
+    assert commands(interpreter.tk.call("info", "commands", "send")) == ()

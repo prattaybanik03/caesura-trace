@@ -499,18 +499,47 @@ UI_REFUSED_ATTRIBUTES = (
 )
 # A new interpreter, by name: "from tkinter import Tcl" then Tcl().
 UI_REFUSED_NAMES = ("Tcl",)
+# The one permitted direct Tcl call. On X11, Tk's send command lets any
+# client of the same X display run Tcl in this window; Tk's send manual says
+# an application whose send command is removed answers no send request and
+# makes none. app.py removes it right after making the root window. Only this
+# exact statement, once, and only in app.py, is allowed: no other guard,
+# command, argument, receiver or branch.
+SEND_REMOVAL_SOURCE = (
+    'if root._windowingsystem == "x11":\n    root.tk.call("rename", "send", "")\n'
+)
+SEND_REMOVAL = ast.dump(ast.parse(SEND_REMOVAL_SOURCE).body[0])
+
+
+def _send_removal(path: Path, tree: ast.Module) -> set[int]:
+    """The ids of the .tk and .call nodes of the one permitted Tcl call."""
+    found = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.If) and ast.dump(node) == SEND_REMOVAL
+    ]
+    if path != UI_DIR / "app.py" or len(found) != 1:
+        return set()
+    statement = found[0].body[0]
+    assert isinstance(statement, ast.Expr)
+    assert isinstance(statement.value, ast.Call)
+    call = statement.value.func
+    assert isinstance(call, ast.Attribute)
+    return {id(call), id(call.value)}
 
 
 def ui_breaches(path: Path, source: str) -> list[str]:
     """Network words and direct Tcl access in one window file."""
     found = list(breaches(path, source))
-    for node in ast.walk(ast.parse(source)):
+    tree = ast.parse(source)
+    permitted = _send_removal(path, tree)
+    for node in ast.walk(tree):
         words: list[str] = []
         if isinstance(node, ast.Name):
             words.append(node.id)
         elif isinstance(node, ast.Attribute):
             words.append(node.attr)
-            if node.attr in UI_REFUSED_ATTRIBUTES:
+            if node.attr in UI_REFUSED_ATTRIBUTES and id(node) not in permitted:
                 found.append(f"{path.name} uses .{node.attr}")
         elif isinstance(node, ast.alias):
             words.extend(filter(None, (node.name, node.asname)))
@@ -648,3 +677,47 @@ def test_other_commands_do_not_load_the_window(tmp_path: Path) -> None:
     line = [row for row in done.stdout.splitlines() if row.startswith("RESULT ")]
     result = json.loads(line[-1].removeprefix("RESULT "))
     assert result == {"codes": [0, 0, 0, 0, 0, 0], "loaded": []}
+
+
+ALLOWED_SEND_REMOVAL = SEND_REMOVAL_SOURCE
+
+
+def test_the_window_rule_allows_only_the_send_removal_in_app() -> None:
+    assert ui_breaches(UI_DIR / "app.py", ALLOWED_SEND_REMOVAL) == []
+    source = (UI_DIR / "app.py").read_text("utf-8")
+    assert source.count('root.tk.call("rename", "send", "")') == 1
+
+
+@pytest.mark.parametrize(
+    ("relative", "source"),
+    [
+        ("presenter.py", ALLOWED_SEND_REMOVAL),
+        ("app.py", ALLOWED_SEND_REMOVAL * 2),
+        ("app.py", 'root.tk.call("rename", "send", "")\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace("x11", "win32")),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace('"send", ""', '"send", "relay"')),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace('"send"', '"after"')),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace("tk.call(", "tk.eval(")),
+        ("app.py", ALLOWED_SEND_REMOVAL.replace("root.tk", "other.tk")),
+        ("app.py", ALLOWED_SEND_REMOVAL + '    root.tk.call("after", 1)\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL + 'else:\n    root.tk.call("after", 1)\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL + 'root.tk.call("after", 1)\n'),
+        ("app.py", ALLOWED_SEND_REMOVAL + 'root.eval("after 1")\n'),
+    ],
+    ids=[
+        "other-file",
+        "twice",
+        "unguarded",
+        "other-system",
+        "renamed-not-removed",
+        "other-command",
+        "eval",
+        "other-root",
+        "extra-call-in-guard",
+        "else-branch",
+        "call-after",
+        "eval-after",
+    ],
+)
+def test_the_window_rule_refuses_any_other_tcl_call(relative: str, source: str) -> None:
+    assert ui_breaches(UI_DIR / relative, source) != []
