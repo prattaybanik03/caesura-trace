@@ -81,6 +81,12 @@ How it decides:
   label. Each copy still needs a supported format and clear boundaries. For
   example, a digit followed by a space before a grouped number can make it
   look like part of a longer number. Dates must repeat in the same spelling.
+  A phone number written with +61, +61 (0) or a leading 0 is one value.
+- When a value passes the rules of more than one kind, the kind whose own
+  label is nearest before it names it. A copy with no label of its own takes
+  the kind of the first copy found beside its label.
+- Where two found values overlap, such as a TFN inside an email address, the
+  mask covers every character of both, under the kind that ranks first.
 - Digits from other scripts, such as fullwidth digits, are read as 0 to 9,
   Unicode dashes and minus signs as hyphens, Unicode spaces as spaces, and
   fullwidth plus signs, slashes and at signs as their ASCII forms. A value is
