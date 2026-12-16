@@ -1,0 +1,248 @@
+{
+  "command": "caesura-trace bench --data bench/data/cases.jsonl --out bench/results/latest.json --repeat 3",
+  "commit": "cceb6c2ccb3503c39dcc11d8387dcfff36f97186",
+  "dirty": false,
+  "generated_at": "2026-12-16T05:36:09.053867Z",
+  "policy_version": "trace-0.3+AU-2+COMMON-2",
+  "repeat": 3,
+  "dataset": {
+    "path": "bench/data/cases.jsonl",
+    "sha256": "43a518d52ea073df1c0d810beadbb9b9f88053a3a55adf0f1b0812950f15a895",
+    "seed": 1,
+    "cases": 382,
+    "negatives": 70,
+    "spans": 858
+  },
+  "environment": {
+    "python": "3.14.3",
+    "platform": "win-amd64"
+  },
+  "systems": {
+    "caesura_trace": {
+      "supported_kinds": [
+        "AU_TFN",
+        "AU_ABN",
+        "AU_ACN",
+        "AU_MEDICARE",
+        "AU_IHI",
+        "AU_DVA",
+        "AU_BSB",
+        "AU_NDIS",
+        "AU_PHONE",
+        "EMAIL",
+        "DOB"
+      ],
+      "precision": 0.9845605700712589,
+      "recall": 0.9662004662004662,
+      "f1": 0.9752941176470589,
+      "false_positive_rate": 0.07142857142857142,
+      "latency_ms": {
+        "p50": 0.2039,
+        "p95": 0.4468
+      },
+      "per_kind": {
+        "AU_TFN": {
+          "precision": 0.967741935483871,
+          "recall": 0.9375,
+          "f1": 0.9523809523809523,
+          "true_positives": 90,
+          "false_positives": 3,
+          "false_negatives": 6
+        },
+        "AU_ABN": {
+          "precision": 1.0,
+          "recall": 0.9743589743589743,
+          "f1": 0.987012987012987,
+          "true_positives": 76,
+          "false_positives": 0,
+          "false_negatives": 2
+        },
+        "AU_ACN": {
+          "precision": 0.9387755102040817,
+          "recall": 0.92,
+          "f1": 0.9292929292929293,
+          "true_positives": 46,
+          "false_positives": 3,
+          "false_negatives": 4
+        },
+        "AU_MEDICARE": {
+          "precision": 1.0,
+          "recall": 0.94,
+          "f1": 0.9690721649484536,
+          "true_positives": 47,
+          "false_positives": 0,
+          "false_negatives": 3
+        },
+        "AU_IHI": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "true_positives": 32,
+          "false_positives": 0,
+          "false_negatives": 0
+        },
+        "AU_DVA": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "true_positives": 24,
+          "false_positives": 0,
+          "false_negatives": 0
+        },
+        "AU_BSB": {
+          "precision": 0.9,
+          "recall": 1.0,
+          "f1": 0.9473684210526315,
+          "true_positives": 54,
+          "false_positives": 6,
+          "false_negatives": 0
+        },
+        "AU_NDIS": {
+          "precision": 1.0,
+          "recall": 0.8333333333333334,
+          "f1": 0.9090909090909091,
+          "true_positives": 30,
+          "false_positives": 0,
+          "false_negatives": 6
+        },
+        "AU_PHONE": {
+          "precision": 0.9921875,
+          "recall": 0.9921875,
+          "f1": 0.9921875,
+          "true_positives": 127,
+          "false_positives": 1,
+          "false_negatives": 1
+        },
+        "EMAIL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "true_positives": 164,
+          "false_positives": 0,
+          "false_negatives": 0
+        },
+        "DOB": {
+          "precision": 1.0,
+          "recall": 0.952054794520548,
+          "f1": 0.9754385964912281,
+          "true_positives": 139,
+          "false_positives": 0,
+          "false_negatives": 7
+        }
+      }
+    },
+    "naive_regex": {
+      "supported_kinds": [
+        "AU_ABN",
+        "AU_ACN",
+        "AU_BSB",
+        "AU_DVA",
+        "AU_IHI",
+        "AU_MEDICARE",
+        "AU_NDIS",
+        "AU_PHONE",
+        "AU_TFN",
+        "DOB",
+        "EMAIL"
+      ],
+      "precision": 0.3978599221789883,
+      "recall": 0.9533799533799534,
+      "f1": 0.5614275909402883,
+      "false_positive_rate": 0.9714285714285714,
+      "latency_ms": {
+        "p50": 0.0586,
+        "p95": 0.137
+      },
+      "per_kind": {
+        "AU_ABN": {
+          "precision": 0.5853658536585366,
+          "recall": 0.9230769230769231,
+          "f1": 0.7164179104477612,
+          "true_positives": 72,
+          "false_positives": 51,
+          "false_negatives": 6
+        },
+        "AU_ACN": {
+          "precision": 0.13664596273291926,
+          "recall": 0.88,
+          "f1": 0.23655913978494625,
+          "true_positives": 44,
+          "false_positives": 278,
+          "false_negatives": 6
+        },
+        "AU_BSB": {
+          "precision": 0.21428571428571427,
+          "recall": 1.0,
+          "f1": 0.35294117647058826,
+          "true_positives": 54,
+          "false_positives": 198,
+          "false_negatives": 0
+        },
+        "AU_DVA": {
+          "precision": 0.6666666666666666,
+          "recall": 1.0,
+          "f1": 0.8,
+          "true_positives": 24,
+          "false_positives": 12,
+          "false_negatives": 0
+        },
+        "AU_IHI": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "true_positives": 32,
+          "false_positives": 0,
+          "false_negatives": 0
+        },
+        "AU_MEDICARE": {
+          "precision": 0.2634730538922156,
+          "recall": 0.88,
+          "f1": 0.4055299539170507,
+          "true_positives": 44,
+          "false_positives": 123,
+          "false_negatives": 6
+        },
+        "AU_NDIS": {
+          "precision": 0.11180124223602485,
+          "recall": 1.0,
+          "f1": 0.2011173184357542,
+          "true_positives": 36,
+          "false_positives": 286,
+          "false_negatives": 0
+        },
+        "AU_PHONE": {
+          "precision": 0.991869918699187,
+          "recall": 0.953125,
+          "f1": 0.9721115537848606,
+          "true_positives": 122,
+          "false_positives": 1,
+          "false_negatives": 6
+        },
+        "AU_TFN": {
+          "precision": 0.25069637883008355,
+          "recall": 0.9375,
+          "f1": 0.3956043956043956,
+          "true_positives": 90,
+          "false_positives": 269,
+          "false_negatives": 6
+        },
+        "DOB": {
+          "precision": 0.8717948717948718,
+          "recall": 0.9315068493150684,
+          "f1": 0.9006622516556292,
+          "true_positives": 136,
+          "false_positives": 20,
+          "false_negatives": 10
+        },
+        "EMAIL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "true_positives": 164,
+          "false_positives": 0,
+          "false_negatives": 0
+        }
+      }
+    }
+  }
+}

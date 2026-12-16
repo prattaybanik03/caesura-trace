@@ -1,7 +1,124 @@
 # Caesura Trace
 
-An offline command-line scanner for Australian identifiers in text files. It is designed to validate check digits where an identifier has one, and to write receipts that record counts by kind, not the values found.
+Caesura Trace finds Australian identifiers in text files on your machine. It can
+replace findings with reversible tokens and write a hash-chained receipt with
+counts and rule versions. Commands run locally after installation.
 
-**Status:** pre-release. No code has shipped yet, and no benchmark has been run.
+## Install
 
-Licence: Apache-2.0, see [LICENSE](LICENSE).
+From a local checkout with Python 3.12 or later:
+
+~~~sh
+python -m pip install .
+caesura-trace --version
+~~~
+
+## Try it
+
+~~~sh
+caesura-trace demo --out sample.txt
+caesura-trace scan sample.txt --format json
+caesura-trace redact sample.txt --out redacted.txt --map local-map.json
+caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
+caesura-trace verify-receipt caesura_audit.jsonl
+~~~
+
+`rehydrate` puts the original values back in place of the tokens, using the map
+from the same redaction, and prints how many tokens it restored.
+
+The offline demo creates a seeded synthetic sample. This separate example is the
+redacted output from the first case in the synthetic benchmark dataset, using
+`caesura-trace redact case.txt --out redacted.txt --map local-map.json --no-receipt`:
+
+~~~text
+Referral [wexnu] | NDIS: [AU_NDIS_1_XM3SZT] | DOB: [DOB_1_XM3SZT] | DVA: [AU_DVA_1_XM3SZT]
+~~~
+
+The six characters at the end of each token are drawn fresh for every
+redaction, so yours will differ. A map restores only tokens with its own
+ending: `rehydrate` refuses a file from another redaction and writes nothing.
+
+Review redacted text before sharing it. Scanner rules cover supported identifier
+forms and can miss others. The local map holds the original values. Keep it on
+your machine and delete it when done. Use one writer per receipt file.
+Choose distinct local filenames for the input, output, map and receipt. Names
+that differ only in case or Unicode normalization are treated as the same.
+
+Receipt verification finds an entry that was changed, or removed from the
+middle of the chain. It does not detect the most recent entries being deleted,
+the file being emptied, or the whole chain being rewritten with new hashes:
+each of these still verifies as intact. To catch them, keep a copy of the last
+entry's hash where the receipt's writer cannot change it, and compare.
+
+## What it finds and what it misses
+
+It looks for Australian tax file numbers (TFN), ABNs, ACNs, Medicare card
+numbers (with or without the reference number), IHIs, DVA file numbers, BSBs,
+NDIS numbers, Australian phone numbers, email addresses and dates of birth. It
+does not look for names, street addresses, passport numbers or anything else.
+
+How it decides:
+
+- TFNs, ABNs, ACNs, Medicare numbers and IHIs must pass their checksums.
+  Supported groups separated by spaces or no-break spaces can match without
+  a label. TFNs, ABNs and ACNs also support hyphens between groups.
+  A TFN, ABN, ACN or Medicare number written as one run of digits needs a label
+  unless it matches a value already identified in the document.
+- A DVA file number, BSB, NDIS number or date of birth needs an initial label.
+  Phone numbers and email addresses need none.
+- A label counts shortly before the value on the same line, at the end of the
+  line directly above a value that starts its line, or at the head of the
+  value's column in a table. Labels inside keys such as `tax_file_number` or
+  `client_tfn` count.
+- The scanner checks for repeats of identified values even without another
+  label. Each copy still needs a supported format and clear boundaries. For
+  example, a digit followed by a space before a grouped number can make it
+  look like part of a longer number. Dates must repeat in the same spelling.
+
+What it misses or gets wrong:
+
+- A label written after the value, as in "(TFN)", two or more lines above it,
+  or followed by other words on the line above.
+- A table column whose header names no identifier, such as "ID".
+- A camelCase key such as `clientTfn`.
+- A TFN, ABN, ACN or Medicare number written as one run of digits in a sentence
+  with no label.
+- Some grouped numbers that are not identifiers, such as order numbers, pass a
+  checksum and are masked as a TFN or ACN. A ten-digit number that starts with
+  a zero can be masked as a phone number, and a number beside a BSB label, such
+  as an account number, as a BSB.
+
+## Benchmark
+
+The comparison uses labelled spans in synthetic text: fielded records, tables,
+forms, JSON records, prose and text pasted from documents, plus negative cases
+that hold order numbers, references and dates ([how the data is made](bench/README.md)).
+Results are scoped to the identifier kinds each system supports, and a match
+needs the same kind and boundaries as the labelled span. The negative-case rate is the share of negative cases with any finding.
+The cases were written alongside Caesura Trace's rules, so this is a
+development set and its figures favour Caesura Trace. Accuracy on real
+documents may differ.
+
+| System | Precision | Recall | F1 | Negative-case rate | p50 latency | p95 latency |
+|---|---:|---:|---:|---:|---:|---:|
+| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->98.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->96.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->97.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->7.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.204 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.447 ms<!-- /result --> |
+| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->39.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->95.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->56.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->97.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.059 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.137 ms<!-- /result --> |
+
+Latency was measured on one machine (platform win-amd64). See the [saved result](bench/results/latest.json)
+for each system's supported kinds, per-kind scores and run provenance.
+
+To reproduce the figures from a checkout at the recorded commit:
+
+~~~sh
+python -m pip install -e .
+caesura-trace bench --data bench/data/cases.jsonl --out bench/results/latest.json --repeat 3
+python scripts/render_results.py
+~~~
+
+Accuracy figures should match exactly; latency depends on the machine.
+
+Open [the offline demo page](docs/index.html) from the checkout to see the workflow.
+
+## Licence
+
+[Apache License 2.0](LICENSE).

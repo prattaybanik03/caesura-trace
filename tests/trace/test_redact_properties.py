@@ -8,6 +8,8 @@ from hypothesis import strategies as st
 from caesura_trace.core.models import TOKEN_BODY, TOKEN_MAX_LENGTH, Finding
 from caesura_trace.core.redact import redact, rehydrate
 
+TAG = "K7QW2M"
+
 _CHARACTERS = st.characters(codec=None)
 _CHUNKS = st.tuples(
     st.text(_CHARACTERS), st.text(_CHARACTERS, min_size=1), st.booleans()
@@ -18,7 +20,7 @@ _CHUNKS = st.tuples(
 @example(chunks=[("X", "X", False)])
 def test_unicode_round_trip(chunks: list[tuple[str, str, bool]]) -> None:
     # Keep near-tokens in the original alongside inserted tokens.
-    text = "[X_]" + f"[{'X' * TOKEN_MAX_LENGTH}_1]" + "\r\n"
+    text = f"[X_1]  [X_1_{TAG[1:]}]  [{'X' * TOKEN_MAX_LENGTH}_1_{TAG}]\r\n"
     expected = [text]
     values_by_kind: dict[str, list[str]] = {"X": [], "Y2": []}
     findings = []
@@ -27,7 +29,8 @@ def test_unicode_round_trip(chunks: list[tuple[str, str, bool]]) -> None:
         values = values_by_kind[kind]
         if payload not in values:
             values.append(payload)
-        expected.append(f"{context}[{kind}_{values.index(payload) + 1}]\n\r\n")
+        token = f"[{kind}_{values.index(payload) + 1}_{TAG}]"
+        expected.append(f"{context}{token}\n\r\n")
         text += context
         start = len(text)
         text += payload + "\n\r\n"
@@ -42,7 +45,7 @@ def test_unicode_round_trip(chunks: list[tuple[str, str, bool]]) -> None:
         )
     assume(all(len(token) > TOKEN_MAX_LENGTH for token in re.findall(TOKEN_BODY, text)))
 
-    result = redact(text, findings)
+    result = redact(text, findings, TAG)
     restored = rehydrate(result.text, result.token_map)
 
     assert result.text == "".join(expected)

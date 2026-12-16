@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 # A kind key is data, not an enum: the core declares no kind and no country.
 # Packs declare the keys (core/packs.py). A country pack's keys start with its
 # name and "_" (AU_TFN); a shared pack's keys have no prefix (EMAIL, DOB). The
-# key is also the token prefix: [AU_TFN_1]. A released key is never renamed,
+# key is also the token prefix: [AU_TFN_1_K7QW2M]. A released key is never renamed,
 # removed or reused.
 KindKey = Annotated[
     str, StringConstraints(pattern=r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$", max_length=40)
@@ -33,15 +33,21 @@ Basis = Literal["checksum", "label", "format"]  # how it was recognised, stronge
 RecognizerName = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length=32)
 ]
-# "[AU_TFN_1]": a kind key, "_", a number, in brackets. Code that finds tokens
+# "[AU_TFN_1_K7QW2M]": a kind key, a number and the redaction's tag, joined by
+# "_", in brackets. Read from the right: a kind key can hold "_" and digits.
+# The tag is six base32 characters drawn for each redaction, so a map restores
+# only the tokens of the run that wrote it. Code that finds tokens
 # in text (rehydrate) uses TOKEN_BODY with TOKEN_MAX_LENGTH, so it never finds
 # a token the model would refuse.
-TOKEN_BODY = r"\[[A-Z][A-Z0-9_]*_[0-9]+\]"  # unanchored: for finding tokens in text
+TOKEN_BODY = (
+    r"\[[A-Z][A-Z0-9_]*_[0-9]+_[A-Z2-7]{6}\]"  # unanchored: for finding tokens in text
+)
 TOKEN_PATTERN = rf"^{TOKEN_BODY}$"  # anchored: for checking one token
 TOKEN_MAX_LENGTH = 60
 Token = Annotated[
     str, StringConstraints(pattern=TOKEN_PATTERN, max_length=TOKEN_MAX_LENGTH)
 ]
+Tag = Annotated[str, StringConstraints(pattern=r"^[A-Z2-7]{6}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 UtcTimestamp = Annotated[
@@ -86,9 +92,22 @@ class ScanResult(Frozen):
     counts: dict[KindKey, Count]  # only kinds found, each above zero
 
 
+def token_parts(token: str) -> tuple[str, int, str]:
+    """Split a token into its kind key, number and tag."""
+    kind, number, tag = token[1:-1].rsplit("_", 2)
+    return kind, int(number), tag
+
+
 class TokenMap(Frozen):
-    # "[AU_TFN_1]" -> the original exactly as written. Holds raw values.
+    tag: Tag  # the redaction's tag, carried by every token below
+    # "[AU_TFN_1_K7QW2M]" -> the original exactly as written. Holds raw values.
     tokens: dict[Token, str] = Field(repr=False)
+
+    @model_validator(mode="after")
+    def _one_redaction(self) -> TokenMap:
+        if any(token_parts(token)[2] != self.tag for token in self.tokens):
+            raise ValueError("every token must carry the map's tag")
+        return self
 
 
 class Redaction(Frozen):

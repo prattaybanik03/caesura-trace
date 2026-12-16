@@ -1,12 +1,12 @@
 """Find candidates by written form, then apply each kind's validation rules."""
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Set
 from datetime import date
 
 from caesura_trace.core import checksums
 from caesura_trace.core.models import Basis, Finding, KindKey
-from caesura_trace.core.policy import FORMS, MONTHS, label_distance
+from caesura_trace.core.policy import FORMS, MONTHS, LabelIndex
 
 _CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
     "AU_TFN": checksums.valid_tfn,
@@ -21,6 +21,8 @@ _LABELLED: dict[KindKey, Callable[[str], bool]] = {
     "AU_BSB": lambda value: checksums.valid_bsb(checksums.digits_only(value)),
     "AU_NDIS": lambda value: checksums.valid_ndis(checksums.digits_only(value)),
 }
+_ORDINALS = frozenset({"st", "nd", "rd", "th"})
+_GROUPED = re.compile(r"[ \u00a0\u2007\u202f]")
 _MONTH_NUMBERS = {
     spelling: number
     for number, name in enumerate(MONTHS, 1)
@@ -37,10 +39,21 @@ def _calendar_date(year: int, month: int, day: int) -> bool:
 
 
 def _valid_dob(value: str, date_orders: frozenset[str]) -> bool:
-    first, second, third = re.split(r"[ /-]", value)
-    if len(first) == 4:
+    first, second, third = (
+        part
+        for part in re.findall(r"[0-9]+|[^\W\d_]+", value)
+        if part.lower() not in _ORDINALS
+    )
+    if len(first) == 4 and first.isdigit():
         return "YMD" in date_orders and _calendar_date(
             int(first), int(second), int(third)
+        )
+    if first.isalpha():  # February 3, 1990: the month name makes it unambiguous
+        month = _MONTH_NUMBERS.get(first.lower())
+        return (
+            bool(date_orders & {"DMY", "MDY"})
+            and month is not None
+            and _calendar_date(int(third), month, int(second))
         )
     if second.isalpha():
         month = _MONTH_NUMBERS.get(second.lower())
@@ -58,28 +71,51 @@ def _valid_dob(value: str, date_orders: frozenset[str]) -> bool:
 def _needs_label(kind: KindKey, value: str) -> bool:
     if kind in _LABELLED or kind == "DOB":
         return True
-    # A compact Medicare card followed by a separated IRN still needs a label.
-    return (
-        kind in _NEEDS_LABEL_IF_COMPACT
-        and " " not in value
-        and (kind != "AU_TFN" or "-" not in value)
+    # Grouped by spaces, or by hyphens outside a Medicare number, a value
+    # needs no label. A compact Medicare card with a separated IRN still does.
+    grouped = _GROUPED.search(value) is not None or (
+        kind != "AU_MEDICARE" and "-" in value
     )
+    return kind in _NEEDS_LABEL_IF_COMPACT and not grouped
+
+
+def value_key(kind: KindKey, value: str) -> str:
+    """What makes two written values the same identifier of one kind."""
+    if kind == "EMAIL":
+        return value.lower()
+    if kind == "DOB":
+        return value
+    if kind == "AU_DVA":
+        return value.replace(" ", "").upper()
+    digits = checksums.digits_only(value)
+    return digits[:10] if kind == "AU_MEDICARE" else digits  # a card, with any IRN
 
 
 def recognize(
-    text: str, kind: KindKey, date_orders: frozenset[str]
+    text: str,
+    kind: KindKey,
+    date_orders: frozenset[str],
+    labels: LabelIndex | None = None,
+    known: Set[str] = frozenset(),
 ) -> Iterator[Finding]:
-    """Yield validated candidates of one enabled kind, with offsets only."""
+    """Yield validated candidates of one enabled kind, with offsets only.
+
+    Pass one LabelIndex of the text when recognizing several kinds. A value
+    whose value_key is in known needs no label: it was found elsewhere.
+    """
     pattern = FORMS.get(kind)
     if pattern is None:
         return
+    if labels is None:
+        labels = LabelIndex(text)
     validator = _CHECKSUMS.get(kind)
     labelled_validator = _LABELLED.get(kind)
     for match in pattern.finditer(text):
         value = match[0]
         if (
             _needs_label(kind, value)
-            and label_distance(kind, text, match.start()) is None
+            and (not known or value_key(kind, value) not in known)
+            and labels.distance(kind, match.start()) is None
         ):
             continue
         basis: Basis = "format"

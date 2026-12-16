@@ -20,7 +20,7 @@ ZZ = Pack(name="ZZ", version=1, kinds=("ZZ_TEST",))
 
 def test_default_policy_version() -> None:
     version = policy_version(DEFAULT_PACKS)
-    assert version == "trace-0.1+AU-1+COMMON-1"
+    assert version == "trace-0.3+AU-2+COMMON-2"
     assert GRAMMAR.fullmatch(version)
 
 
@@ -33,7 +33,7 @@ def test_default_packs_are_sorted_and_ordered() -> None:
 def test_a_test_pack_loads_with_no_core_change() -> None:
     packs = check_packs((*DEFAULT_PACKS, ZZ))
     version = policy_version(packs)
-    assert version == "trace-0.1+AU-1+COMMON-1+ZZ-1"
+    assert version == "trace-0.3+AU-2+COMMON-2+ZZ-1"
     assert GRAMMAR.fullmatch(version)
     assert kind_order(packs)[-1] == "ZZ_TEST"
     found = Finding(kind="ZZ_TEST", start=0, end=4, basis="format", recognizer="zz")
@@ -55,7 +55,7 @@ def test_a_test_pack_loads_with_no_core_change() -> None:
 def test_policy_version_follows_pack_versions() -> None:
     later = Pack(name="ZZ", version=12, kinds=("ZZ_TEST",))
     version = policy_version((later, *DEFAULT_PACKS))
-    assert version == "trace-0.1+AU-1+COMMON-1+ZZ-12"
+    assert version == "trace-0.3+AU-2+COMMON-2+ZZ-12"
     assert GRAMMAR.fullmatch(version)
 
 

@@ -1,25 +1,37 @@
 """Written forms and nearby labels used by the built-in recognizers."""
 
 import re
+from bisect import bisect_right
 
 from caesura_trace.core.models import KindKey
 
 LABEL_WINDOW = 40
+_S = r"[ \t\u00a0_-]*"  # between the words of a label: tax file, tax_file, tax-file
 _LABELS = {
-    "AU_TFN": r"TFN|tax file",
-    "AU_ABN": r"ABN",
-    "AU_ACN": r"ACN",
+    "AU_TFN": rf"TFN|tax{_S}file",
+    "AU_ABN": rf"ABN|australian{_S}business{_S}number",
+    "AU_ACN": rf"ACN|australian{_S}company{_S}number",
     "AU_MEDICARE": r"Medicare",
-    "AU_IHI": r"IHI|healthcare identifier",
-    "AU_DVA": r"DVA|veteran|gold card|white card",
-    "AU_BSB": r"BSB",
+    "AU_IHI": rf"IHI|healthcare{_S}identifier",
+    "AU_DVA": rf"DVA|veteran|(?:gold|white|orange){_S}card",
+    "AU_BSB": rf"BSB|bank{_S}state{_S}branch",
     "AU_NDIS": r"NDIS",
-    "DOB": r"DOB|D\.O\.B|date of birth|born",
+    "DOB": rf"DOB|D\.O\.B|date{_S}of{_S}birth|birth{_S}date|birthday|born",
 }
+# A label is a whole word, but "_" separates words: client_tfn, tax_file_no.
+# It may end in "number", "no" or "num": Tax file number, TFN_no.
 _LABEL_PATTERNS = {
-    kind: re.compile(rf"\b(?:{aliases})\b", re.IGNORECASE)
+    kind: re.compile(
+        rf"(?<![^\W_])(?:{aliases})(?:{_S}(?:number|no|num))?(?![^\W_])",
+        re.IGNORECASE,
+    )
     for kind, aliases in _LABELS.items()
 }
+# The characters str.splitlines() breaks on; "\r\n" is one break.
+_BREAK_CHARS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+_LABEL_TAIL = re.compile(r"[ \t\u00a0:=#.-]*")  # may follow a label that ends a line
+_DELIMITERS = (",", "\t", ";", "|")
 # One extra character preserves the left word boundary at the edge of the slice.
 _LABEL_LOOKBACK = LABEL_WINDOW + max(map(len, _LABELS.values())) + 1
 
@@ -40,45 +52,69 @@ MONTHS = (
 _MONTH_NAMES = "|".join(
     name if len(name) == 3 else f"{name}|{name[:3]}" for name in MONTHS
 )
-_MOBILE = r"4[0-9]{2} ?[0-9]{3} ?[0-9]{3}"
-_LANDLINE = r"[0-9]{4} ?[0-9]{4}"
+# A space between groups may be a no-break, figure or narrow no-break space.
+_SP = r"[ \u00a0\u2007\u202f]"
+_JOIN = r"[ \u00a0\u2007\u202f-]"  # joins a grouped value to a digit before it
+_MOBILE = rf"4[0-9]{{2}}{_SP}?[0-9]{{3}}{_SP}?[0-9]{{3}}"
+_LANDLINE = rf"[0-9]{{4}}{_SP}?[0-9]{{4}}"
+_PLUS61 = rf"\+61{_SP}?(?:\(0\){_SP}?)?"  # +61, +61 (0)
+_MONTH = rf"(?i:{_MONTH_NAMES})\.?"
+_ORDINAL = r"(?i:st|nd|rd|th)?"
 _LOCAL_CHARS = r"A-Za-z0-9!#$%&'*+/=?^_{}|~\x60\-"
 _DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 _G3 = r"[0-9]{3}"
 
 
-def _numeric(compact: str, *grouped: str, sep: str = " ") -> str:
+def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
     """Compact digits, or a grouped form that does not continue a longer number.
 
-    Each grouped form uses one separator. It is not taken after a digit and that
-    separator, nor before that separator and another standalone run of digits.
+    Each grouped form comes with its separator and the size of its last group.
+    It is not taken after a digit and a space or hyphen, which join it to the
+    number before, nor before its separator and another standalone group of
+    that size. A separate number of any other size, such as a count or a date,
+    does not hide the value before it.
     """
-    alternatives = [
-        rf"(?!(?<=[0-9]{s})[0-9])(?:{form})(?!{s}[0-9]+(?![^\W_]))"
-        for form, s in zip(grouped, sep, strict=True)
-    ]
+    alternatives = []
+    for form, sep, size in grouped:
+        after = "" if size is None else rf"(?!{sep}[0-9]{{{size}}}(?![^\W_]))"
+        alternatives.append(rf"(?!(?<=[0-9]{_JOIN})[0-9])(?:{form}){after}")
     return "|".join((compact, *alternatives))
 
 
+_SPACED9 = f"{_G3}{_SP}{_G3}{_SP}{_G3}"
+_HYPHEN9 = f"{_G3}-{_G3}-{_G3}"
 _FORMS = {
-    "AU_TFN": _numeric(
-        r"[0-9]{9}", f"{_G3} {_G3} {_G3}", f"{_G3}-{_G3}-{_G3}", sep=" -"
+    "AU_TFN": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3), (_HYPHEN9, "-", 3)),
+    "AU_ABN": _numeric(
+        r"[0-9]{11}",
+        (rf"[0-9]{{2}}(?:{_SP}[0-9]{{3}}){{3}}", _SP, 3),
+        (r"[0-9]{2}(?:-[0-9]{3}){3}", "-", 3),
     ),
-    "AU_ABN": _numeric(r"[0-9]{11}", r"[0-9]{2}(?: [0-9]{3}){3}"),
-    "AU_ACN": _numeric(r"[0-9]{9}", f"{_G3} {_G3} {_G3}"),
+    "AU_ACN": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3), (_HYPHEN9, "-", 3)),
+    # A lone digit after a grouped card is its reference number.
     "AU_MEDICARE": _numeric(
-        r"[0-9]{10}(?:[/-]?[0-9])?", r"[0-9]{4} [0-9]{5} [0-9](?:[/-][0-9])?"
+        r"[0-9]{10}(?:[/-]?[0-9])?",
+        (
+            rf"[0-9]{{4}}{_SP}[0-9]{{5}}{_SP}[0-9]"
+            r"(?:[ \u00a0\u2007\u202f/-][0-9](?![^\W_]))?",
+            _SP,
+            None,
+        ),
     ),
-    "AU_IHI": _numeric(r"[0-9]{16}", r"[0-9]{4}(?: [0-9]{4}){3}"),
+    "AU_IHI": _numeric(r"[0-9]{16}", (rf"[0-9]{{4}}(?:{_SP}[0-9]{{4}}){{3}}", _SP, 4)),
     "AU_DVA": (
         r"[NVQSWT](?:[A-Z][0-9]{6}|[A-Z]{2}[0-9]{5}|[A-Z]{3}[0-9]{4}| [0-9]{6})[A-Z]?"
     ),
-    "AU_BSB": _numeric(r"[0-9]{6}", f"{_G3} {_G3}", f"{_G3}-{_G3}", sep=" -"),
-    "AU_NDIS": _numeric(r"[0-9]{9}", f"{_G3} {_G3} {_G3}"),
+    "AU_BSB": _numeric(
+        r"[0-9]{6}", (f"{_G3}{_SP}{_G3}", _SP, 3), (f"{_G3}-{_G3}", "-", 3)
+    ),
+    "AU_NDIS": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3)),
     "AU_PHONE": _numeric(
         r"(?:0|\+61)4[0-9]{8}|(?:\(0[2378]\)|0[2378]|\+61[2378])[0-9]{8}",
-        rf"0{_MOBILE}|\+61 ?{_MOBILE}|"
-        rf"(?:\(0[2378]\)|0[2378]|\+61 ?[2378]) ?{_LANDLINE}",
+        (rf"0{_MOBILE}|{_PLUS61}{_MOBILE}", _SP, 3),
+        (rf"04[0-9]{{2}}-{_G3}-{_G3}", "-", 3),
+        (rf"04{_SP}[0-9]{{4}}{_SP}[0-9]{{4}}", _SP, 4),  # 04 dddd dddd
+        (rf"(?:\(0[2378]\)|0[2378]|{_PLUS61}[2378]){_SP}?{_LANDLINE}", _SP, 4),
     ),
     "EMAIL": (
         rf"(?<![{_LOCAL_CHARS}.])"
@@ -89,7 +125,9 @@ _FORMS = {
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}|"
         r"[0-9]{2}-[0-9]{2}-[0-9]{4}|"
         r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|"
-        rf"[0-9]{{1,2}} (?i:{_MONTH_NAMES}) [0-9]{{4}}"
+        r"[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}|"
+        rf"[0-9]{{1,2}}{_ORDINAL}{_SP}{_MONTH}{_SP}[0-9]{{4}}|"
+        rf"{_MONTH}{_SP}[0-9]{{1,2}}{_ORDINAL},?{_SP}[0-9]{{4}}"
     ),
 }
 # No Unicode letter or digit touches a value. A digit after "+" belongs to an
@@ -101,17 +139,155 @@ FORMS = {
 }
 
 
+def _cells(row: str, delimiter: str) -> list[tuple[int, int]]:
+    """The cell spans of one table row. A quoted cell may hold the delimiter."""
+    spans = []
+    start = 0
+    quoted = False
+    for index, char in enumerate(row):
+        if char == '"':
+            quoted = not quoted
+        elif char == delimiter and not quoted:
+            spans.append((start, index))
+            start = index + 1
+    spans.append((start, len(row)))
+    return spans
+
+
+def _row_shape(row: str, previous: tuple[str, int] | None) -> tuple[str, int] | None:
+    """The row's delimiter and cell count, or None if it is not a table row."""
+    fallback = None
+    for delimiter in _DELIMITERS:
+        if delimiter in row:
+            count = (
+                len(_cells(row, delimiter)) if '"' in row else row.count(delimiter) + 1
+            )
+            if count > 1:
+                shape = (delimiter, count)
+                if previous is None or previous == shape:
+                    return shape
+                if fallback is None:
+                    fallback = shape
+    return fallback
+
+
+class LabelIndex:
+    """Finds the label of a value in one text.
+
+    A label counts on the value's own line, within LABEL_WINDOW characters
+    before it. It also counts when it ends the line directly above and the
+    value starts its line, and when it heads the value's column in a table:
+    consecutive rows with the same delimiter and cell count, whose first row
+    is the header. Tables are indexed once, on first use.
+    """
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self._starts: list[int] = []
+        self._ends: list[int] = []
+        self._shapes: list[tuple[str, int] | None] = []
+        self._headers: list[int] = []
+        self._labelled: dict[tuple[int, KindKey], frozenset[int]] = {}
+        self._cached_row = -1
+        self._cells: list[tuple[int, int]] = []
+        self._indexed = False
+
+    def distance(self, kind: KindKey, start: int) -> int | None:
+        """Characters between the label and the value, or None without one.
+
+        A label on another line counts as LABEL_WINDOW, the farthest in reach.
+        """
+        pattern = _LABEL_PATTERNS.get(kind)
+        if pattern is None:
+            return None
+        window = self._text[max(0, start - _LABEL_LOOKBACK) : start]
+        context = (window + " ").splitlines()[-1][:-1]
+        distance = None
+        for match in pattern.finditer(context):
+            gap = len(context) - match.end()
+            if gap <= LABEL_WINDOW:
+                distance = gap
+        if distance is None and (
+            self._above(pattern, start) or self._column(kind, pattern, start)
+        ):
+            distance = LABEL_WINDOW
+        return distance
+
+    def _above(self, pattern: re.Pattern[str], start: int) -> bool:
+        text = self._text
+        index = start
+        while index and text[index - 1] in " \t":
+            index -= 1
+        if not index or text[index - 1] not in _BREAK_CHARS:
+            return False
+        end = index - 1
+        if text[end] == "\n" and end and text[end - 1] == "\r":
+            end -= 1
+        window = text[max(0, end - _LABEL_LOOKBACK) : end]
+        line = _LINE_BREAK.split(window)[-1]
+        labels = list(pattern.finditer(line))
+        return (
+            bool(labels) and _LABEL_TAIL.fullmatch(line, labels[-1].end()) is not None
+        )
+
+    def _index(self) -> None:
+        text = self._text
+        cursor = 0
+        for match in _LINE_BREAK.finditer(text):
+            self._starts.append(cursor)
+            self._ends.append(match.start())
+            cursor = match.end()
+        self._starts.append(cursor)
+        self._ends.append(len(text))
+        previous = None
+        for row, (start, end) in enumerate(zip(self._starts, self._ends, strict=True)):
+            shape = _row_shape(text[start:end], previous)
+            self._shapes.append(shape)
+            if shape is not None and shape == previous:
+                self._headers.append(self._headers[-1])
+            else:
+                self._headers.append(row if shape is not None else -1)
+            previous = shape
+        self._indexed = True
+
+    def _header_columns(
+        self, kind: KindKey, pattern: re.Pattern[str], header: int, delimiter: str
+    ) -> frozenset[int]:
+        """The columns whose header cell holds the kind's label, worked out once."""
+        key = (header, kind)
+        columns = self._labelled.get(key)
+        if columns is None:
+            base = self._starts[header]
+            cells = _cells(self._text[base : self._ends[header]], delimiter)
+            columns = frozenset(
+                column
+                for column, (first, last) in enumerate(cells)
+                if pattern.search(self._text, base + first, base + last)
+            )
+            self._labelled[key] = columns
+        return columns
+
+    def _column(self, kind: KindKey, pattern: re.Pattern[str], start: int) -> bool:
+        if not self._indexed:
+            self._index()
+        row = bisect_right(self._starts, start) - 1
+        header = self._headers[row]
+        shape = self._shapes[row]
+        if header in (-1, row) or shape is None:
+            return False
+        columns = self._header_columns(kind, pattern, header, shape[0])
+        if not columns:
+            return False
+        row_start = self._starts[row]
+        offset = start - row_start
+        if row != self._cached_row:
+            self._cells = _cells(self._text[row_start : self._ends[row]], shape[0])
+            self._cached_row = row
+        column = bisect_right(self._cells, offset, key=lambda cell: cell[0]) - 1
+        prefix = self._text[row_start + self._cells[column][0] : start]
+        return column in columns and not prefix.strip(' \t"')
+
+
 def label_distance(kind: KindKey, text: str, start: int) -> int | None:
-    """Distance to the last matching label on this line, if in range."""
-    pattern = _LABEL_PATTERNS.get(kind)
-    if pattern is None:
-        return None
-    window = text[max(0, start - _LABEL_LOOKBACK) : start]
-    lines = (window + " ").splitlines()
-    context = lines[-1][:-1]
-    distance = None
-    for match in pattern.finditer(context):
-        gap = len(context) - match.end()
-        if gap <= LABEL_WINDOW:
-            distance = gap
-    return distance
+    """Distance to the value's label, if in reach. See LabelIndex."""
+    return LabelIndex(text).distance(kind, start)

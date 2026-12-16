@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Caesura Trace · Offline text redaction</title>
+<style>
+  :root { color-scheme: light; --paper: #f7f6ef; --ink: #142b26; --muted: #415851; --line: #b9c8be; --accent: #175d4a; --night: #112b25; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--paper); font: 1rem/1.6 system-ui, sans-serif; }
+  .wrap { width: min(72rem, calc(100% - 3rem)); margin-inline: auto; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  a:focus-visible, summary:focus-visible { outline: 3px solid #917129; outline-offset: 4px; }
+  header { border-bottom: 1px solid var(--line); }
+  header .wrap, nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.4rem; }
+  header .wrap { justify-content: space-between; padding-block: .9rem; }
+  .brand { font-weight: 750; letter-spacing: -.025em; }
+  nav a { font-size: .9rem; }
+  h1, h2 { margin: 0 0 .65rem; font-family: Georgia, serif; line-height: 1.04; font-weight: 500; }
+  h1 { font-size: clamp(2.9rem, 7vw, 6.4rem); letter-spacing: -.065em; }
+  h2 { font-size: clamp(2rem, 4vw, 3.5rem); letter-spacing: -.04em; }
+  h3, p { margin: 0 0 .8rem; }
+  p { max-width: 66ch; }
+  section { padding-block: clamp(1.7rem, 5vw, 4rem); border-bottom: 1px solid var(--line); }
+  .hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 2.25rem; align-items: center; }
+  .hero > *, .steps > * { min-width: 0; }
+  .lede { font-size: 1.15rem; color: var(--muted); }
+  .button { padding: .6rem 1rem; color: #fff; background: var(--accent); border-radius: .35rem; text-decoration: none; }
+  figure { margin: 0; padding: 1.25rem; border-radius: .65rem; color: #d9eedf; background: var(--night); }
+  figcaption { margin-bottom: .75rem; font-weight: 700; color: #fff; }
+  pre { margin: 0; padding: .85rem 1rem; background: #eaf0e7; border-radius: .35rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  figure pre { padding: .7rem 0; color: #cde9be; background: transparent; }
+  code { font: .9em/1.65 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.4rem; }
+  .steps article { padding: 1rem; border: 1px solid var(--line); border-radius: .45rem; }
+  .steps p, .note { color: var(--muted); }
+  .steps p { margin-bottom: 0; }
+  .scores { display: grid; grid-template-columns: 1fr auto; gap: .15rem .45rem; margin-bottom: 0; }
+  .scores dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+  details { margin-top: 1.25rem; }
+  summary { cursor: pointer; font-weight: 700; }
+  footer { padding-block: 1.8rem; color: var(--muted); }
+  @media (max-width: 48rem) {
+    .hero, .steps { grid-template-columns: 1fr; }
+    .wrap { width: calc(100% - 2rem); }
+    header .wrap { align-items: baseline; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="brand">Caesura Trace</span>
+    <nav aria-label="On this page">
+      <a href="#run">Run locally</a><a href="#workflow">Workflow</a>
+      <a href="#benchmark">Benchmark</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="intro">
+    <div>
+      <h1 id="intro">Redact text on your machine.</h1>
+      <p class="lede">Find Australian identifiers in a text file, replace matches with
+        reversible tokens and check a local record of the run.</p>
+      <div class="actions">
+        <a class="button" href="#run">Try the CLI</a>
+        <a href="#benchmark">Benchmark method</a>
+      </div>
+    </div>
+    <figure>
+      <figcaption>Redacted output from a synthetic benchmark case</figcaption>
+      <pre><code>Referral [wexnu] | NDIS: [AU_NDIS_1_XM3SZT] | DOB: [DOB_1_XM3SZT] | DVA: [AU_DVA_1_XM3SZT]</code></pre>
+      <pre><code>caesura-trace redact case.txt --out redacted.txt --map local-map.json --no-receipt</code></pre>
+    </figure>
+  </section>
+  <section id="run">
+    <h2>Run locally</h2>
+    <p>Install from a local checkout, then run the seeded demo. Commands run offline after installation.</p>
+    <pre><code>python -m pip install .
+caesura-trace demo --out sample.txt
+caesura-trace redact sample.txt --out redacted.txt --map local-map.json
+caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
+caesura-trace verify-receipt caesura_audit.jsonl</code></pre>
+  </section>
+  <section id="workflow">
+    <h2>From text to receipt</h2>
+    <div class="steps">
+      <article><h3>Scan</h3><p>Rules find supported forms and apply Australian identifier
+        checksums where available.</p></article>
+      <article><h3>Redact</h3><p>Matches become tokens. The separate local map stores
+        the originals, and rehydrate puts them back. Review the redacted file before sharing.</p></article>
+      <article><h3>Verify</h3><p>Receipts record rule versions and counts. Verification
+        finds an entry changed or removed mid-chain. It does not detect deleted recent entries,
+        an emptied file or a rewritten chain: keep the last entry's hash elsewhere to catch those.</p></article>
+    </div>
+  </section>
+  <section id="benchmark">
+    <h2>Benchmark</h2>
+    <p>The benchmark uses labelled spans in synthetic text. Scores cover the
+      identifier kinds each system supports. The cases include tables, forms,
+      JSON records, prose and pasted text. The data is synthetic and was written
+      alongside Caesura Trace's rules, so the figures describe this development
+      set, not accuracy on real documents.</p>
+    <div class="steps">
+      <article><h3>Caesura Trace</h3><dl class="scores">
+        <dt>Precision</dt><dd><!-- result: bench/results/latest.json#systems.caesura_trace.precision|.1% -->98.5%<!-- /result --></dd>
+        <dt>Recall</dt><dd><!-- result: bench/results/latest.json#systems.caesura_trace.recall|.1% -->96.6%<!-- /result --></dd>
+        <dt>F1</dt><dd><!-- result: bench/results/latest.json#systems.caesura_trace.f1|.1% -->97.5%<!-- /result --></dd>
+        <dt>Negative-case rate</dt><dd><!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate|.1% -->7.1%<!-- /result --></dd>
+        <dt>p50 latency</dt><dd><!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50|.3f ms -->0.204 ms<!-- /result --></dd>
+        <dt>p95 latency</dt><dd><!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95|.3f ms -->0.447 ms<!-- /result --></dd>
+      </dl></article>
+      <article><h3>Simple regex baseline</h3><dl class="scores">
+        <dt>Precision</dt><dd><!-- result: bench/results/latest.json#systems.naive_regex.precision|.1% -->39.8%<!-- /result --></dd>
+        <dt>Recall</dt><dd><!-- result: bench/results/latest.json#systems.naive_regex.recall|.1% -->95.3%<!-- /result --></dd>
+        <dt>F1</dt><dd><!-- result: bench/results/latest.json#systems.naive_regex.f1|.1% -->56.1%<!-- /result --></dd>
+        <dt>Negative-case rate</dt><dd><!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate|.1% -->97.1%<!-- /result --></dd>
+        <dt>p50 latency</dt><dd><!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50|.3f ms -->0.059 ms<!-- /result --></dd>
+        <dt>p95 latency</dt><dd><!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95|.3f ms -->0.137 ms<!-- /result --></dd>
+      </dl></article>
+    </div>
+    <details>
+      <summary>How scoring works</summary>
+      <p>A match must have the same kind and boundaries as a labelled span. The
+        negative-case rate counts cases with any finding. Latency is measured on
+        one machine (platform win-amd64) and varies by environment.</p>
+    </details>
+  </section>
+</main>
+<footer class="wrap">
+  <p>From 10 December 2026, APPs 1.7 to 1.9 require APP entities to disclose
+    certain uses of personal information in their privacy policy when a computer
+    program makes or substantially and directly assists a decision that can
+    significantly affect an individual's rights or interests. Seek advice for
+    your circumstances.
+    <a href="https://www.oaic.gov.au/privacy/australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information">OAIC guidance</a>.</p>
+  <a href="../LICENSE">Apache License 2.0</a>
+</footer>
+</body>
+</html>

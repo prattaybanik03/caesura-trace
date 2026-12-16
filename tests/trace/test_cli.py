@@ -2,13 +2,14 @@
 
 import io
 import json
+import re
 import socket
 import sys
 from pathlib import Path
 
 import pytest
 
-from caesura_trace.cli import main
+from caesura_trace.cli import LocalParser, main
 from caesura_trace.core.packs import policy_version
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_recognizers import written_forms
@@ -47,7 +48,7 @@ def test_scan_receipt_and_verify_offline(
     assert set(log) == {"run_id", "command", "counts", "policy_version", "elapsed_ms"}
     assert log["counts"] == result["counts"]
     assert main(["verify-receipt", str(receipt)]) == 0
-    assert capsys.readouterr().out == "intact: 1 entries\n"
+    assert capsys.readouterr().out.startswith("intact: 1 entries\nlast entry hash: ")
 
 
 def test_scan_stdin_and_directory(
@@ -91,6 +92,20 @@ def test_paths_refused_before_file_access(
     }.get(command, [command, path])
     assert main(args) == 2
     assert "network and device paths are refused" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["redact", "rehydrate"])
+def test_transform_refuses_each_network_path(
+    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("builtins.open", forbid_io)
+    monkeypatch.setattr(Path, "open", forbid_io)
+    for index in (1, 3, 5, 7):
+        for bad in (r"\\host\share\file", "//host/share/file", r"\\?\C:\file"):
+            args = [command, "in", "--map", "map", "--out", "out", "--receipt", "audit"]
+            args[index] = bad
+            assert main(args) == 2
+            assert "network and device paths are refused" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("option", ["--out", "--receipt"])
@@ -174,5 +189,205 @@ def test_interrupted_sync_keeps_receipt_and_run_id(
     data = receipt.read_bytes()
     assert log["run_id"] == json.loads(data)["run_id"]
     assert main(["verify-receipt", str(receipt)]) == 0
-    assert capsys.readouterr().out == "intact: 1 entries\n"
+    assert capsys.readouterr().out.startswith("intact: 1 entries\nlast entry hash: ")
     assert receipt.read_bytes() == data
+
+
+def test_restore_inclusive_utf8_size_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket, "socket", forbid_io)
+    monkeypatch.setattr(socket, "create_connection", forbid_io)
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    tag = "K7QW2M"
+    token = f"[EMAIL_1_{tag}]"
+    value = "\u00e9" * 2048
+    repeated = token * (16 * 1024 * 1024 // len(value.encode()))
+    source.write_text(repeated, encoding="utf-8")
+    mapping.write_text(
+        json.dumps(
+            {"format": "caesura-trace-map/2", "tag": tag, "tokens": {token: value}}
+        )
+    )
+    destinations = ["--map", str(mapping), "--out", str(output), "--no-receipt"]
+    args = ["rehydrate", str(source), *destinations]
+    assert main(args) == 0
+    assert output.stat().st_size == 16 * 1024 * 1024
+    output.write_bytes(b"preserve me")
+    source.write_text(repeated + "x", encoding="utf-8")
+    assert main(args) == 2
+    assert output.read_bytes() == b"preserve me"
+
+
+def test_redact_aliases_and_map_overwrite_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket, "socket", forbid_io)
+    monkeypatch.setattr(socket, "create_connection", forbid_io)
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    source.write_bytes(b"ordinary text")
+    mapping.write_bytes(b"preserve me")
+    args = ["redact", str(source), "--map", str(mapping), "--no-receipt"]
+    assert main([*args, "--out", str(source), "--force"]) == 2
+    assert source.read_bytes() == b"ordinary text"
+    assert main([*args, "--out", str(output)]) == 2
+    assert mapping.read_bytes() == b"preserve me"
+    assert not output.exists()
+    assert main([*args, "--out", str(output), "--force"]) == 0
+    written = json.loads(mapping.read_bytes())
+    assert written["format"] == "caesura-trace-map/2"
+    assert re.fullmatch("[A-Z2-7]{6}", written["tag"])
+    assert written["tokens"] == {}
+
+
+def test_redact_output_failure_rolls_back_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    source.write_bytes(b"new input")
+    output.write_bytes(b"original output")
+    destinations = ["--map", str(mapping), "--out", str(output), "--no-receipt"]
+    args = ["redact", str(source), *destinations]
+    replace = Path.replace
+
+    def refuse(path: Path, target: Path) -> Path:
+        if target == output:
+            raise PermissionError
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", refuse)
+    assert main(args) == 2
+    assert not mapping.exists()
+    mapping.write_bytes(b"original map")
+    assert main([*args, "--force"]) == 2
+    assert mapping.read_bytes() == b"original map"
+    assert output.read_bytes() == b"original output"
+    assert not list(tmp_path.glob(".caesura-*"))
+
+
+def test_bench_dispatches_to_runner(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from caesura_trace.benchmark import cli as benchmark
+
+    def run(argv: list[str], parser_type: type[LocalParser]) -> int:
+        assert argv == ["--allow-dirty", "--repeat", "3"]
+        assert parser_type is LocalParser
+        return 2
+
+    monkeypatch.setattr(benchmark, "main", run)
+    assert main(["bench", "--allow-dirty", "--repeat", "3"]) == 2
+    (line,) = capsys.readouterr().err.splitlines()
+    assert json.loads(line)["command"] == "bench"
+
+
+@pytest.mark.parametrize("role", ["--data", "--out"])
+@pytest.mark.parametrize(
+    "bad", [r"\\host\share\f.txt", "//host/share/f.txt", r"\\?\C:\f.txt"]
+)
+def test_bench_refuses_network_paths_before_git(
+    role: str,
+    bad: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("builtins.open", forbid_io)
+    monkeypatch.setattr(Path, "open", forbid_io)
+    monkeypatch.setattr("caesura_trace.benchmark.cli._provenance", forbid_io)
+    assert main(["bench", role, bad, "--data", "input", "--out", "output"]) == 2
+    assert "network and device paths are refused" in capsys.readouterr().err
+
+
+COMMAND_NAMES = ("scan", "demo", "redact", "rehydrate", "bench", "verify-receipt")
+
+
+def test_help_describes_every_command_and_argument(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["--help"]) == 0
+    top = capsys.readouterr().out
+    for name in COMMAND_NAMES:
+        assert re.search(rf"^    {re.escape(name)}\s+\w", top, re.MULTILINE), name
+    for name in COMMAND_NAMES:
+        assert main([name, "--help"]) == 0
+        text = capsys.readouterr().out
+        # An argument printed alone on its line, at the first indent, has no help.
+        bare = re.findall(r"^  [^ ]+(?: [A-Z|-]+)?$", text, re.MULTILINE)
+        assert bare == [], name
+
+
+@pytest.mark.parametrize("role", ["map", "output", "new-output"])
+def test_interrupt_after_replace_keeps_matching_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    source, mapping, output = (tmp_path / name for name in ("in", "map", "out"))
+    args = [
+        "redact",
+        str(source),
+        "--map",
+        str(mapping),
+        "--out",
+        str(output),
+        "--no-receipt",
+    ]
+    old, new = (written_forms(seed)["EMAIL"][0][1] for seed in (45, 46))
+    if role != "new-output":
+        source.write_text(old)
+        assert main(args) == 0
+        args.append("--force")
+    source.write_text(new)
+    replace = Path.replace
+    interrupted = False
+
+    def interrupt(path: Path, target: Path) -> Path:
+        nonlocal interrupted
+        result = replace(path, target)
+        if not interrupted and target == (mapping if role == "map" else output):
+            interrupted = True
+            raise KeyboardInterrupt
+        return result
+
+    monkeypatch.setattr(Path, "replace", interrupt)
+    assert main(args) == 2
+    assert interrupted
+    assert mapping.exists()
+    tokens = json.loads(mapping.read_bytes())["tokens"]
+    assert tokens.get(output.read_text()) == (old if role == "map" else new)
+    assert not list(tmp_path.glob(".caesura-*"))
+
+
+@pytest.mark.parametrize("role", ["receipt", "output"])
+def test_redact_rejects_equivalent_new_paths(tmp_path: Path, role: str) -> None:
+    source = tmp_path / "in"
+    source.write_text(written_forms(47)["EMAIL"][0][1])
+    mapping = tmp_path / "caf\u00e9"
+    alias = tmp_path / "CAFE\u0301"
+    output = alias if role == "output" else tmp_path / "out"
+    receipt = alias if role == "receipt" else tmp_path / "receipt"
+    args = ["redact", str(source), "--map", str(mapping), "--out", str(output)]
+    assert main([*args, "--receipt", str(receipt)]) == 2
+    assert not any(p.exists() for p in (mapping, output, receipt))
+
+
+@pytest.mark.parametrize("role", ["map", "output", "combined"])
+def test_new_file_alias_checked_before_publishing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    source, mapping, output, receipt = (
+        tmp_path / n for n in ("in", "map", "out", "audit")
+    )
+    source.write_text(written_forms(48)["EMAIL"][0][1])
+    destination = mapping if role == "map" else output
+    samefile = Path.samefile
+
+    def alias(path: Path, other: Path) -> bool:
+        active = role != "combined" or mapping.exists()
+        if active and {path, other} == {destination, receipt} and destination.exists():
+            assert destination.stat().st_size == 0
+            return True
+        return samefile(path, other)
+
+    monkeypatch.setattr(Path, "samefile", alias)
+    args = ["redact", str(source), "--map", str(mapping), "--out", str(output)]
+    assert main([*args, "--receipt", str(receipt)]) == 2
+    assert not any(p.exists() for p in (mapping, output, receipt))

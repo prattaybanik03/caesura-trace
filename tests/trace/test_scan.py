@@ -4,12 +4,13 @@ import ast
 import random
 import re
 from collections import Counter
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
 import pytest
 
-from caesura_trace.core.checksums import valid_abn
+from caesura_trace.core.checksums import valid_abn, valid_acn, valid_tfn
 from caesura_trace.core.models import ScanResult
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.scan import scan
@@ -169,3 +170,35 @@ def test_core_does_not_define_closed_kinds_or_full_version(forbidden: str) -> No
         source = path.read_text(encoding="utf-8")
         assert not re.search(rf"\b{forbidden}\b", source), path.name
         assert not policy_version_literals(source), path.name
+
+
+def _ndis_passing(check: Callable[[str], bool]) -> str:
+    rng = random.Random(9)
+    return next(
+        digits
+        for _ in range(10_000)
+        if check(digits := f"43{rng.randrange(10**7):07d}")
+    )
+
+
+@pytest.mark.parametrize("grouping", ["compact", "spaced"])
+@pytest.mark.parametrize("check", [valid_tfn, valid_acn], ids=["tfn", "acn"])
+def test_a_labelled_ndis_number_stays_ndis(
+    check: Callable[[str], bool], grouping: str
+) -> None:
+    digits = _ndis_passing(check)
+    value = (
+        digits if grouping == "compact" else f"{digits[:3]} {digits[3:6]} {digits[6:]}"
+    )
+    found = scan(f"NDIS: {value}", packs=DEFAULT_PACKS).findings
+    assert [(f.kind, f.start, f.end) for f in found] == [("AU_NDIS", 6, 6 + len(value))]
+
+
+def test_account_number_after_a_bsb_is_not_a_tfn() -> None:
+    # The digits after the hyphen, with the account number, pass the TFN check.
+    rng = random.Random(9)
+    tfn = make_tfn(rng)
+    bsb = f"{rng.randrange(10**3):03d}-{tfn[:3]}"
+    text = f"BSB: {bsb} {tfn[3:6]} {tfn[6:]}"
+    found = scan(text, packs=DEFAULT_PACKS).findings
+    assert [(f.kind, f.start, f.end) for f in found] == [("AU_BSB", 5, 5 + len(bsb))]

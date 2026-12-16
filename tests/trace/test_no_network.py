@@ -7,15 +7,13 @@ name, call C, a log handler that connects) are refused, and so are calls
 that run code from a string, load a module by name or start a program.
 Then each command runs in a fresh, isolated process under an audit hook,
 which records every socket event and every program start in that process.
-
-The private kit holds the minimum of each list here: narrowing one is the
-owner's decision.
 """
 
 from __future__ import annotations
 
 import ast
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -109,13 +107,86 @@ def inside(name: str, package: str) -> bool:
     return name == package or name.startswith(package + ".")
 
 
+GIT_ADAPTER = PACKAGE_DIR / "benchmark" / "_git_provenance.py"
+GIT_CALL = ast.parse(
+    """subprocess.run(
+        [
+            str(git), "--no-pager", "-c", "core.fsmonitor=false",
+            "-c", f"core.attributesfile={os.devnull}",
+            "-c", f"core.excludesfile={os.devnull}", *_COMMANDS[probe],
+        ],
+        executable=git, cwd=cwd, env=env, capture_output=True, check=True,
+        timeout=15, encoding="utf-8",
+    )""",
+    mode="eval",
+).body
+
+
+def _has_only_scoped_git(tree: ast.Module) -> bool:
+    nodes = list(ast.walk(tree))
+    commands = [
+        node.value
+        for node in nodes
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "_COMMANDS"
+    ]
+    expected = {
+        "config": ("config", "--no-includes", "--show-scope", "--name-only", "--list"),
+        "root": ("rev-parse", "--show-toplevel"),
+        "commit": ("rev-parse", "HEAD"),
+        "index": ("ls-files", "-v", "--stage", "-z"),
+        "status": (
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--ignore-submodules=all",
+            "--",
+            ".",
+            ":(exclude)bench/results/**",
+        ),
+    }
+    if len(commands) != 1 or commands[0] is None:
+        return False
+    try:
+        if ast.literal_eval(commands[0]) != expected:
+            return False
+    except (ValueError, TypeError):
+        return False
+    bindings = [
+        node for node in nodes if isinstance(node, ast.Name) and node.id == "subprocess"
+    ]
+    uses = [
+        node
+        for node in nodes
+        if isinstance(node, ast.Attribute) and node.value in bindings
+    ]
+    calls = [
+        node
+        for node in nodes
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func in uses
+        and node.func.attr == "run"
+    ]
+    return (
+        len(bindings) == len(uses) == 2
+        and sorted(node.attr for node in uses) == ["SubprocessError", "run"]
+        and len(calls) == 1
+        and ast.dump(calls[0]) == ast.dump(GIT_CALL)
+    )
+
+
 def breaches(path: Path, source: str) -> list[str]:
     """The forbidden imports of one file, as 'file imports name' lines."""
     parts = module_name(path)
+    tree = ast.parse(source)
     names = imported_names(source, parts, path.name == "__init__.py")
     in_core = inside(".".join(parts), "caesura_trace.core")
     found = []
     for name in names:
+        if name == "subprocess" and path == GIT_ADAPTER and _has_only_scoped_git(tree):
+            continue
         if any(inside(name, module) for module in NETWORK_MODULES):
             found.append(f"{path.name} imports {name}")
         if any(inside(name, m) for m in INDIRECT_MODULES) and not any(
@@ -127,7 +198,6 @@ def breaches(path: Path, source: str) -> list[str]:
         is_os_function = inside(name, "os") and name.count(".") == 1
         if is_os_function and name.split(".")[1].startswith(OS_CALLS):
             found.append(f"{path.name} imports {name}")
-    tree = ast.parse(source)
     aliases = {  # "import os as o" makes o mean os
         alias.asname: alias.name
         for node in ast.walk(tree)
@@ -302,3 +372,102 @@ def test_version_prints_the_version() -> None:
     assert done.returncode == 0
     assert done.stdout == f"{__version__}\n"
     assert __version__ == "0.1.0"
+
+
+def test_git_adapter_rejects_a_different_process() -> None:
+    source = GIT_ADAPTER.read_text(encoding="utf-8")
+    assert breaches(GIT_ADAPTER, source.replace("str(git),", '"curl",'))
+
+
+def test_git_adapter_rejects_shell_execution() -> None:
+    source = GIT_ADAPTER.read_text(encoding="utf-8")
+    assert breaches(GIT_ADAPTER, source.replace("capture_output=True,", "shell=True,"))
+
+
+def test_git_adapter_rejects_an_added_git_command() -> None:
+    source = GIT_ADAPTER.read_text(encoding="utf-8")
+    assert breaches(GIT_ADAPTER, source.replace('("rev-parse", "HEAD")', '("fetch",)'))
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "filter.custom.process",
+        "include.path",
+        "includeif.x.path",
+        "core.attributesfile",
+        "core.excludesfile",
+        "core.worktree",
+        "extensions.partialclone",
+        "remote.origin.promisor",
+    ],
+)
+def test_provenance_refuses_configured_helpers(
+    key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from caesura_trace.benchmark import _git_provenance
+
+    def config_only(probe: _git_provenance.Probe, cwd: Path) -> str:
+        assert probe == "config"
+        return f"local\t{key}"
+
+    monkeypatch.chdir(PACKAGE_DIR.parents[1])
+    monkeypatch.setattr(_git_provenance, "_git", config_only)
+    with pytest.raises(_git_provenance.ProvenanceError, match="external settings"):
+        _git_provenance.read_provenance()
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_provenance_rejects_concealed_changes_in_real_index(
+    flag: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from caesura_trace.benchmark import _git_provenance
+
+    monkeypatch.chdir(tmp_path)
+    module = tmp_path / "src/caesura_trace/benchmark/_git_provenance.py"
+    monkeypatch.setattr(_git_provenance, "__file__", str(module))
+    foreign_index = tmp_path / "inherited-index"
+    monkeypatch.setenv("GIT_INDEX_FILE", str(foreign_index))
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith("GIT_")
+    }
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+    def fixture_git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True, timeout=15)
+
+    fixture_git("init", "--quiet")
+    tracked = tmp_path / "marker.txt"
+    tracked.write_text("original", encoding="utf-8")
+    fixture_git("add", "marker.txt")
+    fixture_git("update-index", flag, "marker.txt")
+    assert not foreign_index.exists()
+    tracked.write_text("changed", encoding="utf-8")
+    with pytest.raises(_git_provenance.ProvenanceError, match="fully checked-out"):
+        _git_provenance.read_provenance()
+
+
+def test_git_executable_cannot_come_from_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from caesura_trace.benchmark import _git_provenance
+
+    name = "git.exe" if sys.platform == "win32" else "git"
+    monkeypatch.setattr(
+        "caesura_trace.benchmark._git_provenance.shutil.which",
+        lambda *args, **kwargs: str(tmp_path / name),
+    )
+    with pytest.raises(_git_provenance.ProvenanceError, match="local executable path"):
+        _git_provenance._git_executable(tmp_path)
+
+
+def test_git_object_indirection_is_refused(tmp_path: Path) -> None:
+    from caesura_trace.benchmark import _git_provenance
+
+    directory = tmp_path / ".git" / "objects" / "info"
+    directory.mkdir(parents=True)
+    (directory / "alternates").write_text("other-store\n", encoding="utf-8")
+    with pytest.raises(_git_provenance.ProvenanceError, match="self-contained"):
+        _git_provenance._check_repository(tmp_path)

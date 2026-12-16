@@ -108,3 +108,67 @@ def test_demo_keeps_values_in_sample_only(
     assert [log["command"] for log in logs] == ["demo"] * 4
     for stream in (output.out, output.err, before.decode()):
         assert all(term not in stream for term in (*values, canary, "Traceback"))
+
+
+def test_transform_diagnostics_and_receipt_exclude_values(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, value = written_forms(31)["EMAIL"][0]
+    canary = "private-" + synthetic_run_id(41)
+    source = tmp_path / "source.txt"
+    output = tmp_path / "output.txt"
+    restored = tmp_path / "restored.txt"
+    token_map = tmp_path / "map.json"
+    receipt = tmp_path / "receipt.jsonl"
+    source.write_text(f"{canary}\n{value}", encoding="utf-8")
+    redact = ["redact", str(source), "--out", str(output)]
+    rehydrate = ["rehydrate", str(output), "--out", str(restored)]
+    common = ["--map", str(token_map), "--receipt", str(receipt)]
+    assert cli.main(redact + common) == 0
+    assert cli.main(rehydrate + common) == 0
+    saved = receipt.read_text()
+    valid_map = token_map.read_bytes()
+    token_map.write_text(
+        json.dumps(
+            {
+                "format": "caesura-trace-map/2",
+                "tag": "K7QW2M",
+                "tokens": {canary: value},
+            }
+        )
+    )
+    assert cli.main(rehydrate + common) == 2
+    source.write_text(f"{canary}\n[EMAIL_1_K7QW2M]\n{value}", encoding="utf-8")
+    assert cli.main([*redact, *common, "--force"]) == 2
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError(f"{value} {canary}")
+
+    monkeypatch.setattr(cli, "redact", fail)
+    assert cli.main([*redact, *common, "--force"]) == 2
+    token_map.write_bytes(valid_map)
+    monkeypatch.setattr(cli, "rehydrate", fail)
+    assert cli.main(rehydrate + common) == 2
+    assert receipt.read_text() == saved
+    capture = capsys.readouterr()
+    assert "Token collision on line 2" in capture.err
+    assert "RuntimeError" in capture.err
+    for stream in (capture.out, capture.err, saved):
+        assert all(term not in stream for term in (value, canary, "Traceback"))
+
+
+def test_bench_failure_reports_type_only(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canary = "private-" + synthetic_run_id(41)
+
+    def fail() -> None:
+        raise RuntimeError(canary)
+
+    monkeypatch.setattr("caesura_trace.benchmark.cli._provenance", fail)
+    assert cli.main(["bench", "--data", canary, "--out", canary]) == 2
+    result = capsys.readouterr()
+    assert "RuntimeError: benchmark data or output" in result.err
+    assert canary not in result.err
+    assert "Traceback" not in result.err
+    assert not result.out

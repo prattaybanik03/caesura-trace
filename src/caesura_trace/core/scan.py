@@ -7,15 +7,19 @@ from math import inf
 
 from caesura_trace.core.models import Basis, Finding, ScanResult
 from caesura_trace.core.packs import Pack, kind_order
-from caesura_trace.core.policy import label_distance
+from caesura_trace.core.policy import LabelIndex
 from caesura_trace.core.ports import NerPort
-from caesura_trace.core.recognizers import recognize
+from caesura_trace.core.recognizers import recognize, value_key
 
 _BASIS_ORDER: dict[Basis, int] = {"checksum": 0, "label": 1, "format": 2}
 
 
 def resolve_overlaps(
-    findings: Iterable[Finding], *, packs: Sequence[Pack], text: str | None = None
+    findings: Iterable[Finding],
+    *,
+    packs: Sequence[Pack],
+    text: str | None = None,
+    labels: LabelIndex | None = None,
 ) -> tuple[Finding, ...]:
     """Keep the highest-ranked non-overlapping spans from enabled kinds.
 
@@ -23,12 +27,17 @@ def resolve_overlaps(
     within it. Offsets are half-open, so adjacent spans can both survive.
     """
     order = {kind: i for i, kind in enumerate(kind_order(packs))}
+    if text is not None and labels is None:
+        labels = LabelIndex(text)
 
-    def rank(finding: Finding) -> tuple[int, float, int, int, int]:
+    # A kind whose own label is in reach comes first, then the stronger basis:
+    # an NDIS number beside its label stays NDIS though it passes a checksum.
+    def rank(finding: Finding) -> tuple[bool, int, float, int, int, int]:
         distance = (
-            None if text is None else label_distance(finding.kind, text, finding.start)
+            None if labels is None else labels.distance(finding.kind, finding.start)
         )
         return (
+            distance is None,
             _BASIS_ORDER[finding.basis],
             inf if distance is None else distance,
             finding.start - finding.end,
@@ -67,12 +76,30 @@ def resolve_overlaps(
 def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> ScanResult:
     """Find enabled identifiers and return winner offsets and counts by kind."""
     date_orders = frozenset(order for pack in packs for order in pack.date_orders)
+    labels = LabelIndex(text)
     candidates = [
         finding
         for kind in kind_order(packs)
-        for finding in recognize(text, kind, date_orders)
+        for finding in recognize(text, kind, date_orders, labels)
     ]
     if ner is not None:
         candidates.extend(ner.find(text))
-    findings = resolve_overlaps(candidates, packs=packs, text=text)
+    findings = resolve_overlaps(candidates, packs=packs, text=text, labels=labels)
+    # A value found once is found wherever it repeats, label or not. The keys
+    # live only for this call, as the text does.
+    known: dict[str, set[str]] = {}
+    for finding in findings:
+        key = value_key(finding.kind, text[finding.start : finding.end])
+        known.setdefault(finding.kind, set()).add(key)
+    seen = {(f.kind, f.start, f.end) for f in candidates}
+    repeats = [
+        finding
+        for kind, keys in known.items()
+        for finding in recognize(text, kind, date_orders, labels, keys)
+        if (finding.kind, finding.start, finding.end) not in seen
+    ]
+    if repeats:
+        findings = resolve_overlaps(
+            [*candidates, *repeats], packs=packs, text=text, labels=labels
+        )
     return ScanResult(findings=findings, counts=dict(Counter(f.kind for f in findings)))

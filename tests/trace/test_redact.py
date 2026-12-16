@@ -5,8 +5,15 @@ from random import Random
 import pytest
 
 from caesura_trace.core.models import TOKEN_MAX_LENGTH, Finding, TokenMap
-from caesura_trace.core.redact import TokenCollision, redact, rehydrate
+from caesura_trace.core.redact import TokenCollision, TokenMismatch, redact, rehydrate
 from tests.trace.test_checksums import make_medicare, make_tfn
+
+TAG = "K7QW2M"
+OTHER = "B3XZ5P"
+
+
+def tok(kind: str, number: int, tag: str = TAG) -> str:
+    return f"[{kind}_{number}_{tag}]"
 
 
 def _finding(kind: str, start: int, end: int) -> Finding:
@@ -31,14 +38,14 @@ def test_tfn_and_medicare_numbering() -> None:
         ("AU_TFN", first), ("AU_TFN", second), ("AU_MEDICARE", medicare)
     )
 
-    result = redact(text, findings)
+    result = redact(text, findings, TAG)
 
-    assert result.text.splitlines() == ["[AU_TFN_1]", "[AU_TFN_2]", "[AU_MEDICARE_1]"]
-    assert result.token_map.tokens == {
-        "[AU_TFN_1]": first,
-        "[AU_TFN_2]": second,
-        "[AU_MEDICARE_1]": medicare,
-    }
+    tokens = [tok("AU_TFN", 1), tok("AU_TFN", 2), tok("AU_MEDICARE", 1)]
+    assert result.text.splitlines() == tokens
+    assert result.token_map.tag == TAG
+    assert result.token_map.tokens == dict(
+        zip(tokens, (first, second, medicare), strict=True)
+    )
     assert rehydrate(result.text, result.token_map).text == text
 
 
@@ -52,20 +59,20 @@ def test_number_per_kind_and_reuse_exact_values() -> None:
         ("AU_MEDICARE", first),
     )
 
-    result = redact(text, findings)
+    result = redact(text, findings, TAG)
 
     assert result.text.splitlines() == [
-        "[AU_TFN_1]",
-        "[AU_MEDICARE_1]",
-        "[AU_TFN_2]",
-        "[AU_TFN_1]",
-        "[AU_MEDICARE_2]",
+        tok("AU_TFN", 1),
+        tok("AU_MEDICARE", 1),
+        tok("AU_TFN", 2),
+        tok("AU_TFN", 1),
+        tok("AU_MEDICARE", 2),
     ]
     assert result.token_map.tokens == {
-        "[AU_TFN_1]": first,
-        "[AU_TFN_2]": second,
-        "[AU_MEDICARE_1]": other,
-        "[AU_MEDICARE_2]": first,
+        tok("AU_TFN", 1): first,
+        tok("AU_TFN", 2): second,
+        tok("AU_MEDICARE", 1): other,
+        tok("AU_MEDICARE", 2): first,
     }
 
 
@@ -74,21 +81,33 @@ def test_spelling_is_preserved() -> None:
     grouped = " ".join(digits[i : i + 3] for i in range(0, len(digits), 3))
     text, findings = _parts(("AU_TFN", grouped), ("AU_TFN", digits))
 
-    result = redact(text, findings)
+    result = redact(text, findings, TAG)
 
-    assert result.token_map.tokens == {"[AU_TFN_1]": grouped, "[AU_TFN_2]": digits}
+    assert result.token_map.tokens == {
+        tok("AU_TFN", 1): grouped,
+        tok("AU_TFN", 2): digits,
+    }
     assert rehydrate(result.text, result.token_map).text == text
 
 
 @pytest.mark.parametrize("ending", ["\n", "\r\n"], ids=["lf", "crlf"])
 def test_collision_error_names_only_the_line(ending: str) -> None:
-    text = ending.join((f"synthetic-{3:x}", "[AU_TFN_1]"))
+    token = tok("AU_TFN", 1, OTHER)
+    text = ending.join((f"synthetic-{3:x}", token))
 
     with pytest.raises(TokenCollision) as error:
-        redact(text, ())
+        redact(text, (), TAG)
 
     assert str(error.value) == "Token collision on line 2"
-    assert "[AU_TFN_1]" not in repr(error.value)
+    assert token not in repr(error.value)
+
+
+def test_untagged_brackets_are_plain_text() -> None:
+    text = "[AU_TFN_1] and [EMAIL_2] stay as written"
+    result = redact(text, (), TAG)
+    restored = rehydrate(text, result.token_map)
+    assert restored.text == text
+    assert restored.unknown_tokens == ()
 
 
 @pytest.mark.parametrize(
@@ -108,20 +127,21 @@ def test_invalid_findings_error_names_only_the_index(
     findings = [_finding("X", *span) for span in spans]
 
     with pytest.raises(ValueError, match="Invalid finding at index") as error:
-        redact(text, findings)
+        redact(text, findings, TAG)
 
     assert str(error.value) == f"Invalid finding at index {bad_index}"
     assert text not in repr(error.value)
 
 
 def test_token_length_limit_applies_in_both_directions() -> None:
-    limit = f"[{'X' * (TOKEN_MAX_LENGTH - 4)}_0]"
+    limit = tok("X" * (TOKEN_MAX_LENGTH - 11), 0)
+    assert len(limit) == TOKEN_MAX_LENGTH
     too_long = f"[X{limit[1:]}"
 
     with pytest.raises(TokenCollision):
-        redact(limit, ())
+        redact(limit, (), TAG)
 
-    result = redact(too_long, ())
+    result = redact(too_long, (), TAG)
     restored = rehydrate(limit + result.text, result.token_map)
 
     assert result.text == too_long
@@ -134,30 +154,58 @@ def test_max_length_kind_with_digits_and_adjacent_findings() -> None:
     value = f"synthetic-{5:x}"
     text = value * 2
     findings = [_finding(kind, 0, len(value)), _finding(kind, len(value), len(text))]
-    token = f"[{kind}_1]"
 
-    result = redact(text, findings)
+    result = redact(text, findings, TAG)
 
-    assert result.text == token * 2
+    assert result.text == tok(kind, 1) * 2
     assert rehydrate(result.text, result.token_map).text == text
 
 
 def test_unknown_tokens_are_preserved_in_occurrence_order() -> None:
     value = f"synthetic-{6:x}"
-    text = "[X_0][X_1][X_9][X_0][X_1]"
-    token_map = TokenMap(tokens={"[X_0]": f"synthetic-{0:x}", "[X_1]": value})
+    zero, one, nine = tok("X", 0), tok("X", 1), tok("X", 9)
+    text = zero + one + nine + zero + one
+    token_map = TokenMap(tag=TAG, tokens={zero: f"synthetic-{0:x}", one: value})
 
     result = rehydrate(text, token_map)
 
-    assert result.text == f"[X_0]{value}[X_9][X_0]{value}"
+    assert result.text == f"{zero}{value}{nine}{zero}{value}"
     assert result.restored == 2
-    assert result.unknown_tokens == ("[X_0]", "[X_9]", "[X_0]")
+    assert result.unknown_tokens == (zero, nine, zero)
+
+
+def test_tokens_from_another_redaction_are_refused() -> None:
+    value = f"synthetic-{9:x}"
+    text, findings = _parts(("AU_TFN", value))
+    mine = redact(text, findings, TAG)
+    theirs = redact(text, findings, OTHER)
+    assert mine.text != theirs.text
+
+    for foreign in (theirs.text, mine.text + theirs.text * 2):
+        with pytest.raises(TokenMismatch) as error:
+            rehydrate(foreign, mine.token_map)
+        assert "from another redaction" in str(error.value)
+        assert value not in str(error.value)
+        assert OTHER not in str(error.value)
+
+
+def test_edited_text_from_the_same_redaction_is_restored() -> None:
+    first, second = (f"synthetic-{seed:x}" for seed in (10, 11))
+    text, findings = _parts(("AU_TFN", first), ("EMAIL", second))
+    result = redact(text, findings, TAG)
+    lines = result.text.splitlines()
+    edited = f"Reply about {lines[1]}, then {lines[0]} twice: {lines[0]}"
+
+    restored = rehydrate(edited, result.token_map)
+
+    assert restored.text == f"Reply about {second}, then {first} twice: {first}"
+    assert restored.restored == 3
 
 
 def test_result_displays_hide_values() -> None:
     text, findings = _parts(("X", f"synthetic-{7:x}"))
     unmasked = f"synthetic-{8:x}"
-    result = redact(text + unmasked, findings)
+    result = redact(text + unmasked, findings, TAG)
     restored = rehydrate(result.text, result.token_map)
 
     for item in (result, result.token_map, restored):
@@ -168,8 +216,8 @@ def test_result_displays_hide_values() -> None:
 
 
 def test_unknown_token_display_hides_supplied_map_original() -> None:
-    known, original = (f"[X_{seed}]" for seed in range(1, 3))
-    result = rehydrate(known + original, TokenMap(tokens={known: original}))
+    known, original = tok("X", 1), tok("X", 2)
+    result = rehydrate(known + original, TokenMap(tag=TAG, tokens={known: original}))
 
     assert result.text == original * 2
     assert result.restored == 1
