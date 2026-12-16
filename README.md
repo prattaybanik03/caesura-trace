@@ -142,7 +142,11 @@ What it misses or gets wrong:
   Dr), not in capitals (MR). "Dr" after a capitalised word is read as a
   street, as in "Kingfisher Dr", unless the word is a greeting or opens a
   sentence, such as Hi, Thanks, To or Yesterday; so a name after "Dr" and an
-  ordinary capitalised word at the start of a sentence is missed.
+  ordinary capitalised word at the start of a sentence is missed. "Miss" is
+  read as a title only at the start of a line or table cell, after a full
+  stop, question or exclamation mark, a greeting or opener, a name label or
+  another name, so a heading such as "Little Miss ..." is not a name, and a
+  name after "Miss" and any other word is missed.
 - A capitalised phrase after a name label, such as "Name: Annual Report", is
   masked as a name, and so is a company name in a client-name field. A label
   such as "file name" or "company name" names a thing and is not read.

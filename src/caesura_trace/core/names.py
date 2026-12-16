@@ -2,7 +2,8 @@
 
 A name is found straight after a field label and its separator ("Name:",
 "first_name =", '"fullName": "'), after "Dear" or a title (Mr, Mrs, Ms, Miss,
-Mx, Dr, Prof), and in a table cell under a header that is a name label. A
+Mx, Dr, Prof), and in a table cell under a header that is a name label.
+"Miss" is a title only where a name can start, so "Little Miss" is not. A
 labelled name of two or more words is also found where it appears again.
 Nothing else: a name in prose with no label is not found.
 
@@ -71,6 +72,9 @@ _OPENER_WORDS = (
     "then thank thanks to today tomorrow tonight when with yesterday"
 )
 _OPENERS = frozenset(_OPENER_WORDS.split())
+# Before a name's first word, with only spaces between: a line, cell or quote
+# starts, or a sentence ends.
+_NAME_START_MARKS = frozenset("\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029\t,;|\"'(.!?")
 # Placeholders and generic words that follow a label but are not a name.
 _SP = r"[ \u00a0]"
 _REFUSED = re.compile(
@@ -228,15 +232,37 @@ def _is_street(text: str, title: re.Match[str]) -> bool:
     return before[:1].isupper() and before.casefold() not in _OPENERS
 
 
+def _is_ordinary_miss(text: str, title: re.Match[str], stops: Set[int]) -> bool:
+    """Little Miss: "Miss" where a name cannot start, so not a title.
+
+    A name can start at the start of a line or a cell, after a quote, after
+    a sentence's closing mark, after a greeting or sentence opener, and
+    straight after another name ("Ms A Miss B"). After a name label, the
+    label's own reading skips the title.
+    """
+    if not title[0].startswith("Miss"):
+        return False
+    index = title.start()
+    while index and text[index - 1] in " \u00a0":
+        index -= 1
+    if not index or text[index - 1] in _NAME_START_MARKS or index in stops:
+        return False
+    return _word_before(text, title.start()).casefold() not in _OPENERS
+
+
 def _greeted(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
     """The names after "Dear" and after titles in text[start:end]."""
+    stops: set[int] = set()
     for pattern in (_DEAR, _TITLE_LABEL):
         for match in pattern.finditer(text, start, end):
-            if pattern is _TITLE_LABEL and _is_street(text, match):
+            if pattern is _TITLE_LABEL and (
+                _is_street(text, match) or _is_ordinary_miss(text, match, stops)
+            ):
                 continue
             value = _skip_title(text, match.end(), end)
             stop = _value_end(text, value, end, False)
             if stop is not None:
+                stops.add(stop)
                 yield value, stop
 
 

@@ -100,12 +100,48 @@ def test_a_title_after_a_greeting_or_sentence_start_is_a_title(
     found_alone(f"{opener} {title} {value},\nSee you soon.", value)
 
 
-@pytest.mark.parametrize("title", ["Mr", "Mrs", "Ms", "Miss", "Mx", "Prof"])
+@pytest.mark.parametrize("title", ["Mr", "Mrs", "Ms", "Mx", "Prof"])
 def test_a_title_that_is_not_a_street_word_is_a_title_after_any_word(
     title: str,
 ) -> None:
     value = names.full(Random(24))
     found_alone(f"Kingfisher {title} {value} today", value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kingfisher Miss {} today",
+        "We watched Little Miss Sunshine again",
+        "Winner of the Little Miss Sunshine Award",
+        "Little Miss Sunshine, Little Miss Brave",
+    ],
+    ids=["after-a-word", "film-title", "heading", "list-of-titles"],
+)
+def test_miss_after_an_ordinary_word_is_not_a_title(text: str) -> None:
+    assert name_spans(text.format(names.full(Random(29)))) == []
+
+
+MISS_STARTS = [
+    ("Miss {}, thank you", "line-start"),
+    ("Notes\nMiss {} rang back", "after-a-line-break"),
+    ("id,Miss {},yes", "cell-start"),
+    ("id\tMiss {}\tyes", "tab-cell-start"),
+    ('"Miss {}"', "quoted"),
+    ("We spoke. Miss {} will call.", "after-a-full-stop"),
+    ("Done! Miss {} agreed.", "after-an-exclamation"),
+    ("Hi, Miss {}.", "after-a-greeting-and-comma"),
+    ("Thanks to Miss {} today.", "after-an-opener"),
+    ("Patient name: Miss {}\n", "after-a-name-label"),
+]
+
+
+@pytest.mark.parametrize(
+    "template", [t for t, _ in MISS_STARTS], ids=[i for _, i in MISS_STARTS]
+)
+def test_miss_where_a_name_can_start_is_a_title(template: str) -> None:
+    value = names.full(Random(30))
+    found_alone(template.format(value), value)
 
 
 def test_titles_are_read_in_linear_time() -> None:
