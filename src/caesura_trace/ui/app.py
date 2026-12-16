@@ -420,8 +420,10 @@ class Window:
 
     def open_file(self) -> None:
         path = self.dialogs.open_path("Open a UTF-8 text file")
-        if path is not None:
-            self._run(lambda: self.presenter.open_file(path))
+        if path is None:
+            self.status.set(CANCELLED)
+            return
+        self._run(lambda: self.presenter.open_file(path))
 
     def paste(self) -> None:
         """Replace the text worked on with the clipboard's."""
@@ -541,9 +543,11 @@ class Window:
     def restore(self) -> None:
         redacted = self.dialogs.open_path("Open a redacted file to restore")
         if redacted is None:
+            self.status.set(CANCELLED)
             return
         map_path = self.dialogs.open_path("Open the map saved with that file")
         if map_path is None:
+            self.status.set(CANCELLED)
             return
         summary = self._run(lambda: self.presenter.restore(redacted, map_path))
         if summary is not None and self.dialogs.ask(

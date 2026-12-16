@@ -216,6 +216,29 @@ def test_a_cancelled_save_says_nothing_was_saved(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_cancelled_open_dialog_says_so(root: Any) -> None:
+    dialogs = FakeDialogs([], [])
+    view = window(root, dialogs)
+    view.status.set("")
+    view.open_file()
+    assert dialogs.shown == ["Open a UTF-8 text file"]
+    assert view.status.get() == CANCELLED
+    assert view.presenter.source_label == "Built-in sample (SYNTHETIC)"
+
+
+@pytest.mark.parametrize("chosen", [0, 1], ids=["redacted-file", "map"])
+def test_a_cancelled_restore_dialog_says_so(
+    root: Any, tmp_path: Path, chosen: int
+) -> None:
+    dialogs = FakeDialogs([tmp_path / "redacted.txt"][:chosen], [])
+    view = window(root, dialogs)
+    view.status.set("")
+    view.restore()
+    assert len(dialogs.shown) == chosen + 1
+    assert view.status.get() == CANCELLED
+    assert view.presenter.result_kind == "none"
+
+
 def saved_redaction(folder: Path) -> tuple[Path, Path]:
     out, mapping = folder / "redacted.txt", folder / "local-map.json"
     presenter = Presenter(log=lambda line: None)
