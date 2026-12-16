@@ -53,11 +53,10 @@ def _weighted_sum(digits: list[int], weights: tuple[int, ...]) -> int:
 def valid_tfn(digits: str) -> bool:
     """A 9-digit Tax File Number whose weighted sum is divisible by 11.
 
-    Weights 1, 4, 3, 7, 5, 8, 6, 9, 10. The ATO does not publish the
-    algorithm; this rule is from secondary sources that agree (among them
-    python-stdnum). Older 8-digit TFNs are
-    not accepted: sources give conflicting rules for them and none is
-    official.
+    Weights 1, 4, 3, 7, 5, 8, 6, 9, 10. No public ATO page we could read
+    states the check; this rule follows the widely used weights given by
+    secondary sources (among them python-stdnum). Older 8-digit TFNs are
+    not accepted: sources give conflicting rules for them.
     """
     d = _digits(digits, 9)
     return d is not None and _weighted_sum(d, _TFN_WEIGHTS) % 11 == 0
@@ -81,7 +80,8 @@ def valid_acn(digits: str) -> bool:
     """A 9-digit Australian Company Number.
 
     Weight the first eight digits 8 down to 1; the check digit is
-    (10 - sum mod 10) mod 10 and equals the ninth digit (ASIC).
+    (10 - sum mod 10) mod 10 and equals the ninth digit. The algorithm is
+    from secondary sources (among them python-stdnum).
     """
     d = _digits(digits, 9)
     if d is None:
@@ -93,11 +93,11 @@ def valid_acn(digits: str) -> bool:
 def valid_medicare(digits: str) -> bool:
     """A Medicare card number: 10 digits, or 11 with the IRN.
 
-    Layout (Queensland Health QH 040164, AIHW METeOR 270101): eight digits,
-    a check digit, the issue number, and an optional individual reference
-    number. The first digit is 2 to 6, and the sum of the first eight
-    weighted 1, 3, 7, 9, 1, 3, 7, 9, mod 10, equals the ninth digit; the
-    weights and the first-digit range are from secondary sources only.
+    Layout (AIHW METeOR 270101): eight digits, a check digit, the issue
+    number, and an optional individual reference number. The first digit
+    is 2 to 6, and the sum of the first eight weighted 1, 3, 7, 9, 1, 3, 7,
+    9, mod 10, equals the ninth digit; the weights and the first-digit
+    range are from secondary sources.
     The issue number and IRN may be any digit, 0 included: data sets write 0
     when no IRN is known.
     """
@@ -110,8 +110,8 @@ def valid_medicare(digits: str) -> bool:
 def valid_ihi(digits: str) -> bool:
     """A 16-digit Individual Healthcare Identifier.
 
-    It starts 800360 and passes the Luhn check over all 16 digits (HL7 AU
-    Base IHI profile invariants).
+    It starts 800360 and passes the Luhn check over all 16 digits, as the
+    HL7 Australia IHI profile states.
     """
     d = _digits(digits, 16)
     if d is None or not digits.startswith(_IHI_PREFIX):
@@ -147,5 +147,9 @@ def valid_bsb(digits: str) -> bool:
 
 
 def valid_ndis(digits: str) -> bool:
-    """An NDIS participant number, by format only: 9 digits starting 43 (NDIA)."""
+    """An NDIS participant number, by format only: 9 digits starting 43.
+
+    The length and prefix are from secondary sources; no check digit is
+    applied.
+    """
     return _digits(digits, 9) is not None and digits.startswith(_NDIS_PREFIX)
