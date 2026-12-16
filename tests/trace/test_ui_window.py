@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -170,16 +171,30 @@ def test_the_window_removes_send_on_x11_only(
     assert made[0].calls == [*expected, ("mainloop",)]
 
 
-def test_removing_send_unregisters_the_command() -> None:
+def send_before_and_after_removal() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Define send in a bare interpreter, remove it, and list it before and after."""
     from caesura_trace.ui.app import remove_send
 
     interpreter = tkinter.Tcl()
     interpreter.tk.call("proc", "send", "args", "")
     commands = interpreter.tk.splitlist
-    assert commands(interpreter.tk.call("info", "commands", "send")) == ("send",)
+    before = commands(interpreter.tk.call("info", "commands", "send"))
     root: Any = SimpleNamespace(_windowingsystem="x11", tk=interpreter.tk)
     remove_send(root)
-    assert commands(interpreter.tk.call("info", "commands", "send")) == ()
+    return before, commands(interpreter.tk.call("info", "commands", "send"))
+
+
+def test_removing_send_unregisters_the_command() -> None:
+    # Tcl keeps each thread's open channels by OS handle, its standard
+    # channels among them. pytest swaps the handles behind stdout and stderr
+    # between tests, so the main thread's Tcl, which opened this module's
+    # window, can hold a closed handle that Windows then reuses for the next
+    # file opened. A new interpreter there could take its init.tcl for that
+    # channel and fail to read it. A fresh thread starts with no channels.
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        before, after = worker.submit(send_before_and_after_removal).result()
+    assert before == ("send",)
+    assert after == ()
 
 
 CANCELLED = "Cancelled; nothing was saved."
