@@ -9,14 +9,9 @@ import re
 import secrets
 import stat
 import sys
-import unicodedata
 import uuid
-from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager, suppress
-from itertools import combinations
+from contextlib import suppress
 from pathlib import Path
-from shutil import copyfileobj
-from tempfile import NamedTemporaryFile
 from typing import Literal, NoReturn, TextIO
 
 from pydantic import ValidationError
@@ -25,6 +20,16 @@ from caesura_trace import __version__
 from caesura_trace.adapters.audit_jsonl import JsonlAuditSink
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.adapters.demo import demo_text
+from caesura_trace.adapters.files import (
+    MapExists,
+    check_distinct,
+    check_local_paths,
+    check_new_paths,
+    leftover_warning,
+    publish,
+    publish_pair,
+)
+from caesura_trace.adapters.files import SafeError as UsageError
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import (
@@ -55,14 +60,6 @@ _MAP_TOKEN = re.compile(TOKEN_BODY)
 _COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
 DEFAULT_RECEIPT = "caesura_audit.jsonl"
 LOCAL_FILES = "Use ordinary files in user-controlled local directories."
-
-
-class UsageError(Exception):
-    """A CLI diagnostic whose message is set by this module."""
-
-
-class RecoveryError(UsageError):
-    """A staged recovery map must be retained."""
 
 
 class OutputError(Exception):
@@ -237,18 +234,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _check_local_paths(*paths: str | None) -> None:
-    if any(
-        path is not None and path.replace("\\", "/").startswith("//") for path in paths
-    ):
-        raise UsageError("network and device paths are refused")
-
-
 def _selected_path(paths: list[str] | None, default: str | None = None) -> str | None:
     # Validate repeated options before applying argparse's usual last-value rule.
     if paths is None:
         return None
-    _check_local_paths(*paths)
+    check_local_paths(*paths)
     return paths[-1] if paths else default
 
 
@@ -322,20 +312,9 @@ def _receipt(
 
 
 def _warn_leftovers(*paths: Path) -> None:
-    """Report staging files an interrupted run left behind, by count only."""
-    folders = {path.resolve().parent for path in paths}
-    count = 0
-    for folder in folders:
-        with suppress(OSError):
-            count += sum(1 for item in folder.glob(".caesura-*") if item.is_file())
-    if count:
-        noun = "file" if count == 1 else "files"
-        _print_output(
-            f"found {count} leftover .caesura- {noun} next to the output or map "
-            "from an interrupted run; they may hold original values: "
-            "delete them",
-            file=sys.stderr,
-        )
+    warning = leftover_warning(*paths)
+    if warning is not None:
+        _print_output(warning, file=sys.stderr)
 
 
 def _check_receipt(path: str | None) -> None:
@@ -366,7 +345,7 @@ def _tokens(count: int) -> str:
 
 
 def _read_input(args: ScanArgs | TransformArgs, role: str = "scan input") -> str:
-    _check_local_paths(args.path)
+    check_local_paths(args.path)
     path = Path(args.path)
     limit = _READ_LIMITS.get(role, MAX_RESTORED_BYTES)
     if args.path == "-":
@@ -465,55 +444,21 @@ def _check_distinct(args: TransformArgs) -> None:
     paths = [Path(value) for value in (args.out, args.map_file)]
     if args.receipt is not None:
         paths.append(Path(args.receipt))
-    if args.path != "-":
-        paths.append(Path(args.path))
-    if os.name == "nt" and any(
-        part != ".." and (part.endswith((" ", ".")) or ":" in part)
-        for path in paths
-        for part in path.parts
-        if part != path.anchor
-    ):
-        raise UsageError("use ordinary file names without trailing spaces or dots")
+    source = None
     if args.path == "-":
-        try:
+        with suppress(OSError):
             source = os.fstat(sys.stdin.fileno())
-        except OSError:
-            source = None
-        if source is not None and stat.S_ISREG(source.st_mode):
-            for path in paths:
-                with suppress(FileNotFoundError):
-                    if os.path.samestat(source, path.stat()):
-                        raise UsageError(
-                            "stdin and its destination must be different files"
-                        )
-    # New destinations cannot be checked with samefile yet. Treat case and
-    # canonical Unicode variants as aliases even on case-sensitive volumes.
-    names = [
-        unicodedata.normalize("NFC", str(path.resolve()).casefold()) for path in paths
-    ]
-    for (left, a), (right, b) in combinations(zip(paths, names, strict=True), 2):
-        same = a == b
-        if not same:
-            with suppress(FileNotFoundError):
-                same = left.samefile(right)
-        if same:
-            raise UsageError("input, output, map and receipt must be different files")
+    else:
+        paths.append(Path(args.path))
+    if source is not None and not stat.S_ISREG(source.st_mode):
+        source = None
+    check_distinct(paths, source)
 
 
 def _check_new_paths(args: TransformArgs, *, redact: bool) -> None:
-    # Some aliases (such as short names) only exist once the filesystem has
-    # assigned a name. Probe with empty files before publishing any values.
     paths = [Path(args.map_file)] if redact else []
     paths.append(Path(args.out))
-    with ExitStack() as cleanup:
-        for path in paths:
-            try:
-                probe = path.open("xb")
-            except FileExistsError:
-                continue
-            cleanup.callback(path.unlink)
-            probe.close()
-        _check_distinct(args)
+    check_new_paths(paths, lambda: _check_distinct(args))
 
 
 def _fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) -> None:
@@ -549,72 +494,6 @@ def _fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) -
         raise UsageError("restored output exceeds 16 MiB")
 
 
-@contextmanager
-def _staged(path: Path, data: bytes | None) -> Iterator[Path]:
-    temp = None
-    try:
-        with NamedTemporaryFile(
-            dir=path.parent, prefix=".caesura-", delete=False
-        ) as stream:
-            temp = Path(stream.name)
-            if data is None:
-                with path.open("rb") as source:
-                    copyfileobj(source, stream)
-            else:
-                stream.write(data)
-        try:
-            yield temp
-        except RecoveryError:
-            if data is None:
-                temp = None
-            raise
-    finally:
-        if temp is not None:
-            with suppress(OSError):
-                temp.unlink(missing_ok=True)
-
-
-def _publish_pair(args: TransformArgs, mapping: MapFile, text: str) -> None:
-    target, map_path = Path(args.out), Path(args.map_file)
-    with (
-        _staged(target, text.encode("utf-8")) as out,
-        _staged(map_path, mapping.model_dump_json().encode()) as staged,
-    ):
-        if args.force and map_path.exists():
-            with _staged(map_path, None) as backup:
-                try:
-                    staged.replace(map_path)
-                    out.replace(target)
-                except (OSError, KeyboardInterrupt):
-                    # An interrupt may arrive just after a successful rename.
-                    # Only undo the map if the output has not moved yet.
-                    try:
-                        if out.exists() and not staged.exists():
-                            backup.replace(map_path)
-                    except (OSError, KeyboardInterrupt):
-                        raise RecoveryError(
-                            "output failed; find the previous map in a .caesura- file "
-                            "next to the map"
-                        ) from None
-                    raise
-        else:
-            try:
-                if os.name == "nt":
-                    staged.rename(map_path)
-                else:
-                    map_path.hardlink_to(staged)
-            except FileExistsError:
-                raise UsageError(
-                    "map file already exists; use --force to overwrite it"
-                ) from None
-            try:
-                out.replace(target)
-            except (OSError, KeyboardInterrupt):
-                if out.exists():
-                    map_path.unlink()
-                raise
-
-
 def _transform(
     args: TransformArgs, command: str, run_id: str, policy: str, counts: dict[str, int]
 ) -> None:
@@ -647,7 +526,18 @@ def _transform(
             tokens=result.token_map.tokens,
         )
         _check_new_paths(args, redact=True)
-        _publish_pair(args, mapping, result.text)
+        try:
+            publish_pair(
+                Path(args.out),
+                Path(args.map_file),
+                result.text,
+                mapping.model_dump_json().encode(),
+                force=args.force,
+            )
+        except MapExists:
+            raise UsageError(
+                "map file already exists; use --force to overwrite it"
+            ) from None
         if not scan_result.findings:
             _print_output(
                 "no identifiers found; the output is the same as the input",
@@ -674,9 +564,7 @@ def _transform(
             ) from None
         counts.update(restored_counts)
         _check_new_paths(args, redact=False)
-        target = Path(args.out)
-        with _staged(target, restored.text.encode("utf-8")) as staged:
-            staged.replace(target)
+        publish(Path(args.out), restored.text.encode("utf-8"))
         message = f"restored {_tokens(restored.restored)}"
         if left := len(restored.unknown_tokens):
             verb = "was" if left == 1 else "were"
@@ -691,7 +579,7 @@ def _transform(
 
 
 def _verify(args: VerifyArgs) -> int:
-    _check_local_paths(args.path)
+    check_local_paths(args.path)
     data = Path(args.path).read_bytes()
     result = verify_lines(data, known_kinds=kind_order(DEFAULT_PACKS))
     if not result.ok:
@@ -764,7 +652,7 @@ def main(argv: list[str] | None = None) -> int:
                         receipt=receipt,
                     )
                 )
-                _check_local_paths(transform.path)
+                check_local_paths(transform.path)
                 _transform(transform, args.command, run_id, policy, counts)
                 return 0
             if args.command == "demo":
