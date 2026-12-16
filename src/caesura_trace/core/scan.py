@@ -2,9 +2,10 @@
 
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from math import inf
 
+from caesura_trace.core.fold import FoldedText
 from caesura_trace.core.models import Basis, Finding, ScanResult
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.policy import LabelIndex
@@ -74,32 +75,52 @@ def resolve_overlaps(
 
 
 def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> ScanResult:
-    """Find enabled identifiers and return winner offsets and counts by kind."""
+    """Find enabled identifiers and return winner offsets and counts by kind.
+
+    The recognizers read the folded text (see core/fold.py): a value written
+    with other digits, dashes or spaces, or with zero-width characters inside
+    it, is found as if written in ASCII. Offsets are into text as given.
+    """
+    folded = FoldedText(text)
     date_orders = frozenset(order for pack in packs for order in pack.date_orders)
-    labels = LabelIndex(text)
+    labels = LabelIndex(folded.text)
     candidates = [
         finding
         for kind in kind_order(packs)
-        for finding in recognize(text, kind, date_orders, labels)
+        for finding in recognize(folded.text, kind, date_orders, labels)
     ]
     if ner is not None:
-        candidates.extend(ner.find(text))
-    findings = resolve_overlaps(candidates, packs=packs, text=text, labels=labels)
+        candidates.extend(_moved(ner.find(text), folded.to_folded))
+    findings = resolve_overlaps(
+        candidates, packs=packs, text=folded.text, labels=labels
+    )
     # A value found once is found wherever it repeats, label or not. The keys
     # live only for this call, as the text does.
     known: dict[str, set[str]] = {}
     for finding in findings:
-        key = value_key(finding.kind, text[finding.start : finding.end])
+        key = value_key(finding.kind, folded.text[finding.start : finding.end])
         known.setdefault(finding.kind, set()).add(key)
     seen = {(f.kind, f.start, f.end) for f in candidates}
     repeats = [
         finding
         for kind, keys in known.items()
-        for finding in recognize(text, kind, date_orders, labels, keys)
+        for finding in recognize(folded.text, kind, date_orders, labels, keys)
         if (finding.kind, finding.start, finding.end) not in seen
     ]
     if repeats:
         findings = resolve_overlaps(
-            [*candidates, *repeats], packs=packs, text=text, labels=labels
+            [*candidates, *repeats], packs=packs, text=folded.text, labels=labels
         )
+    if folded.text is not text:
+        findings = tuple(_moved(findings, folded.to_original))
     return ScanResult(findings=findings, counts=dict(Counter(f.kind for f in findings)))
+
+
+def _moved(
+    findings: Iterable[Finding], move: Callable[[int, int], tuple[int, int]]
+) -> Iterator[Finding]:
+    """The findings at their spans in the other text; any left empty is dropped."""
+    for finding in findings:
+        start, end = move(finding.start, finding.end)
+        if start < end:
+            yield finding.model_copy(update={"start": start, "end": end})
