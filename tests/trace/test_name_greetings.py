@@ -64,10 +64,40 @@ def test_a_generic_greeting_is_not_a_name(word: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "before", ["Kingfisher", "12 Kingfisher", "Saw"], ids=["street", "address", "verb"]
+    "before", ["Kingfisher", "12 Kingfisher"], ids=["street", "address"]
 )
-def test_a_title_after_a_capitalised_word_is_not_a_title(before: str) -> None:
+def test_dr_after_a_street_name_is_not_a_title(before: str) -> None:
     assert name_spans(f"{before} Dr {names.full(Random(23))} today") == []
+
+
+OPENERS = [
+    ("Hi", "hi"),
+    ("Hello", "hello"),
+    ("Thanks", "thanks"),
+    ("Attention", "attention"),
+    ("Contact", "contact"),
+    ("Cc", "cc"),
+    ("Yesterday", "yesterday"),
+    ("Saw", "saw"),
+]
+TITLES = ["Mr", "Mrs", "Ms", "Miss", "Mx", "Dr", "Dr.", "Prof", "Prof."]
+
+
+@pytest.mark.parametrize("title", TITLES, ids=TITLES)
+@pytest.mark.parametrize("opener", [o for o, _ in OPENERS], ids=[i for _, i in OPENERS])
+def test_a_title_after_a_greeting_or_sentence_start_is_a_title(
+    opener: str, title: str
+) -> None:
+    value = names.full(Random(len(opener) + len(title)))
+    found_alone(f"{opener} {title} {value},\nSee you soon.", value)
+
+
+@pytest.mark.parametrize("title", ["Mr", "Mrs", "Ms", "Miss", "Mx", "Prof"])
+def test_a_title_that_is_not_a_street_word_is_a_title_after_any_word(
+    title: str,
+) -> None:
+    value = names.full(Random(24))
+    found_alone(f"Kingfisher {title} {value} today", value)
 
 
 def test_titles_are_read_in_linear_time() -> None:

@@ -130,8 +130,10 @@ What it misses or gets wrong:
   on the line below its label, and a first name or surname found once that
   appears again on its own. Other particles end a name: in "van der", only
   the words before "der" are masked. A title is read as written here (Mr,
-  Dr), not in capitals (MR), and not after a capitalised word, as in a street
-  name ending "Dr".
+  Dr), not in capitals (MR). "Dr" after a capitalised word is read as a
+  street, as in "Kingfisher Dr", unless the word is a greeting or opens a
+  sentence, such as Hi, Thanks, To or Yesterday; so a name after "Dr" and an
+  ordinary capitalised word at the start of a sentence is missed.
 - A capitalised phrase after a name label, such as "Name: Annual Report", is
   masked as a name, and so is a company name in a client-name field. A label
   such as "file name" or "company name" names a thing and is not read.

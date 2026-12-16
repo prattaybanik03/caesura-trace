@@ -58,6 +58,14 @@ _TITLE = r"(?:Mrs|Mr|Ms|Miss|Mx|Dr|Prof)"
 _TITLE_LABEL = re.compile(rf"(?<![^\W_]){_TITLE}(?:\.[ \u00a0]*|[ \u00a0]+)")
 _LEADING_TITLE = re.compile(rf"{_TITLE}\.?[ \u00a0]+")
 _DEAR = re.compile(r"(?<![^\W_])(?:Dear|DEAR)[ \u00a0]+")
+# "Dr" after a capitalised word is a street (Kingfisher Dr) unless the word is
+# one of these greetings or sentence openers. Other titles are never streets.
+_OPENER_WORDS = (
+    "after also and ask attention attn bcc before but by call cc cheers contact "
+    "dear for from fw fwd hello hey hi if meet met phone please re ring saw see "
+    "then thank thanks to today tomorrow tonight when with yesterday"
+)
+_OPENERS = frozenset(_OPENER_WORDS.split())
 # Placeholders and generic words that follow a label but are not a name.
 _SP = r"[ \u00a0]"
 _REFUSED = re.compile(
@@ -188,13 +196,20 @@ def _labelled(
             yield value, stop
 
 
+def _is_street(text: str, title: re.Match[str]) -> bool:
+    """Kingfisher Dr: "Dr" after a capitalised word that does not open a sentence."""
+    if not title[0].startswith("Dr"):
+        return False
+    before = _word_before(text, title.start())
+    return before[:1].isupper() and before.casefold() not in _OPENERS
+
+
 def _greeted(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
     """The names after "Dear" and after titles in text[start:end]."""
     for pattern in (_DEAR, _TITLE_LABEL):
         for match in pattern.finditer(text, start, end):
-            before = _word_before(text, match.start())
-            if pattern is _TITLE_LABEL and before[:1].isupper():
-                continue  # Kingfisher Dr: a street, not a title
+            if pattern is _TITLE_LABEL and _is_street(text, match):
+                continue
             value = _skip_title(text, match.end(), end)
             stop = _value_end(text, value, end, False)
             if stop is not None:
