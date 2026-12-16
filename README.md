@@ -50,6 +50,33 @@ the file being emptied, or the whole chain being rewritten with new hashes:
 each of these still verifies as intact. To catch them, keep a copy of the last
 entry's hash where the receipt's writer cannot change it, and compare.
 
+## Desktop window
+
+~~~sh
+caesura-trace ui
+~~~
+
+This opens a window on your machine. It starts on the built-in synthetic
+sample, already scanned, with each finding highlighted and its kind written
+beside it. From there:
+
+- **Open file…** (Ctrl+O) opens a UTF-8 text file of up to 16 MiB.
+- **Redact** (Ctrl+R) shows the redacted text beside the original.
+- **Save…** (Ctrl+S) saves the redacted text and its map together. You choose
+  where the map goes. It holds the original values: keep it on your machine and
+  delete it when done.
+- **Restore…** (Ctrl+Shift+R) opens a redacted file and its map, shows the
+  restored text and offers to save it.
+
+The window asks before replacing an existing file and does not display the
+map's contents. Each save adds a receipt entry to `caesura_audit.jsonl` in the
+folder of the saved output; viewing the sample writes nothing. Like the
+commands, the window works offline.
+
+The window uses Tk from Python's standard library. On Linux, install the system
+Tk package first, for example `python3-tk`. Without Tk, `caesura-trace ui` says
+so and exits.
+
 ## What it finds and what it misses
 
 It looks for Australian tax file numbers (TFN), ABNs, ACNs, Medicare card
