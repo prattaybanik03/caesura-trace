@@ -65,7 +65,7 @@ def test_a_folder_lists_files_with_findings_and_skips_by_reason(
     assert "nothing is written" in first
     messages = finish(presenter)
     assert [row.label for row in presenter.folder_rows] == [
-        "file 2 (its name holds a AU_TFN): EMAIL 1",
+        "file 2 (its name holds an AU_TFN): EMAIL 1",
         "a.txt: AU_TFN 1, EMAIL 1",
     ]
     assert messages[-1] == (
@@ -91,7 +91,7 @@ def test_a_listed_file_opens_in_the_main_view_under_its_masked_name(
     presenter.start_folder(sample_folder(tmp_path))
     finish(presenter)
     message = presenter.open_listed(0)
-    assert presenter.source_label == "file 2 (its name holds a AU_TFN)"
+    assert presenter.source_label == "file 2 (its name holds an AU_TFN)"
     assert presenter.source_text == EMAIL
     assert message == "1 finding: EMAIL 1"
     assert TFN not in message

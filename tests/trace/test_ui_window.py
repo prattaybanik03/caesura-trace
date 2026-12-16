@@ -365,7 +365,7 @@ def test_scan_folder_lists_masked_names_and_opens_one(
     items = view.folder_list.get_children()
     names = [str(view.folder_list.item(item, "text")) for item in items]
     found = [str(view.folder_list.set(item, "found")) for item in items]
-    assert names == ["file 1 (its name holds a AU_TFN)", "notes.txt"]
+    assert names == ["file 1 (its name holds an AU_TFN)", "notes.txt"]
     assert found[0] == "EMAIL 1"
     assert view.status.get() == (
         "3 files scanned, 2 with findings, 1 skipped (not UTF-8 text: 1); "
@@ -377,7 +377,7 @@ def test_scan_folder_lists_masked_names_and_opens_one(
         assert EMAIL not in text
     view.folder_list.selection_set(items[0])
     root.update()
-    assert view.source_title.get() == "Original: file 1 (its name holds a AU_TFN)"
+    assert view.source_title.get() == "Original: file 1 (its name holds an AU_TFN)"
     assert shown(view.original).startswith(EMAIL)
     assert TFN not in view.source_title.get()
     assert sorted(path.name for path in folder.iterdir()) == before

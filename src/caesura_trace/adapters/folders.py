@@ -56,7 +56,7 @@ class FolderFinding(Finding):
 
 
 class FileReport(Frozen):
-    path: str  # relative, "/"-separated, or "file N (its name holds a KIND)"
+    path: str  # relative, "/"-separated, or "file N (its name holds an AU_TFN)"
     findings: tuple[FolderFinding, ...]
     counts: dict[KindKey, Count]
 
@@ -96,10 +96,15 @@ def _printable(path: str) -> str:
     )
 
 
+def with_article(kind: str) -> str:
+    """The kind after "an" if it starts with a vowel letter, else after "a"."""
+    return f"{'an' if kind.startswith(tuple('AEIOU')) else 'a'} {kind}"
+
+
 def _shown(path: str, number: int, packs: Sequence[Pack]) -> str:
     named = scan(path, packs=packs, ner=NullNer()).findings
     if named:
-        return f"file {number} (its name holds a {named[0].kind})"
+        return f"file {number} (its name holds {with_article(named[0].kind)})"
     return _printable(path)
 
 

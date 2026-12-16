@@ -15,6 +15,8 @@ from caesura_trace.adapters import folders
 from caesura_trace.adapters.files import MAX_RESTORED_BYTES, SafeError, map_data
 from caesura_trace.adapters.folders import FolderScan, folder_summary, scan_folder
 from caesura_trace.core.models import TokenMap
+from caesura_trace.core.packs import kind_order
+from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_recognizers import written_forms
 
 FORMS = written_forms(31)
@@ -211,16 +213,29 @@ def test_a_name_holding_an_identifier_is_shown_by_position(tmp_path: Path) -> No
     report = scan_folder(tmp_path)
     # Digits sort before letters: the two numbered names come first.
     assert [item.path for item in report.files] == [
-        "file 2 (its name holds a AU_TFN)",
+        "file 2 (its name holds an AU_TFN)",
         "a.txt",
-        "file 4 (its name holds a EMAIL)",
+        "file 4 (its name holds an EMAIL)",
     ]
     assert [item.path for item in report.skipped] == [
-        "file 1 (its name holds a AU_TFN)"
+        "file 1 (its name holds an AU_TFN)"
     ]
     dumped = report.model_dump_json() + repr(report) + folder_summary(report)
     assert TFN not in dumped
     assert EMAIL not in dumped
+
+
+@pytest.mark.parametrize("kind", kind_order(DEFAULT_PACKS))
+def test_each_kind_takes_the_article_its_first_letter_calls_for(kind: str) -> None:
+    article = "an" if kind[0] in "AEIOU" else "a"
+    assert folders.with_article(kind) == f"{article} {kind}"
+
+
+def test_articles_for_vowel_and_consonant_kinds() -> None:
+    assert folders.with_article("AU_TFN") == "an AU_TFN"
+    assert folders.with_article("EMAIL") == "an EMAIL"
+    assert folders.with_article("DOB") == "a DOB"
+    assert folders.with_article("NAME") == "a NAME"
 
 
 def test_names_that_cannot_be_printed_are_escaped() -> None:

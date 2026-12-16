@@ -41,7 +41,7 @@ def test_folder_text_output_summary_and_receipt(
     assert main(["scan", str(root), "--receipt", str(receipt)]) == 0
     output = capsys.readouterr()
     assert output.out.splitlines() == [
-        "file 2 (its name holds a AU_TFN):1:1 EMAIL",
+        "file 2 (its name holds an AU_TFN):1:1 EMAIL",
         "notes/a.md:1:6 AU_TFN",
         "notes/a.md:1:22 EMAIL",
         "notes/b.txt:2:3 EMAIL",
@@ -72,7 +72,7 @@ def test_folder_json_shape(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
     assert result["policy_version"] == policy_version(DEFAULT_PACKS)
     assert result["counts"] == {"AU_TFN": 1, "EMAIL": 3}
     assert [item["path"] for item in result["files"]] == [
-        "file 2 (its name holds a AU_TFN)",
+        "file 2 (its name holds an AU_TFN)",
         "clean.txt",
         "notes/a.md",
         "notes/b.txt",

@@ -90,8 +90,8 @@ def test_folder_scan_outputs_hold_no_values(
     captured = capsys.readouterr()
     saved = receipt.read_text(encoding="utf-8")
     assert len(saved.splitlines()) == 2
-    assert "file 1 (its name holds a AU_TFN)" in captured.out
-    assert "file 3 (its name holds a EMAIL)" in captured.out
+    assert "file 1 (its name holds an AU_TFN)" in captured.out
+    assert "file 3 (its name holds an EMAIL)" in captured.out
     for stream in (captured.out, captured.err, saved):
         assert all(term not in stream for term in (email, tfn, canary, "Traceback"))
 
