@@ -6,6 +6,7 @@ from datetime import date
 
 from caesura_trace.core import checksums
 from caesura_trace.core.models import Basis, Finding, KindKey
+from caesura_trace.core.names import NAME_KIND, find_names
 from caesura_trace.core.policy import FORMS, MONTH_SPELLINGS, LabelIndex
 
 _CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
@@ -129,11 +130,14 @@ def recognize(
     span, only text[start:end] is read for values: give whole lines, as no
     value crosses a line. Labels may lie outside it.
     """
+    if labels is None:
+        labels = LabelIndex(text)
+    if kind == NAME_KIND:
+        yield from find_names(text, labels, span=span)
+        return
     pattern = FORMS.get(kind)
     if pattern is None:
         return
-    if labels is None:
-        labels = LabelIndex(text)
     validator = _CHECKSUMS.get(kind)
     labelled_validator = _LABELLED.get(kind)
     for match in pattern.finditer(text, *(span or (0, len(text)))):

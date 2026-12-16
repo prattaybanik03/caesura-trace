@@ -1,0 +1,198 @@
+"""Find names where the document labels them.
+
+A name is found straight after a field label and its separator ("Name:",
+"first_name =", '"fullName": "'). A title (Mr, Mrs, Ms, Miss, Mx, Dr, Prof)
+before the name is left out. A name in prose with no label is not found.
+
+A name is one to five name words on one line. A name word starts with an
+upper-case letter; it may hold Unicode letters, combining accents, hyphens and
+apostrophes. A lower-case particle (van, de, bin, ...) may stand between name
+words, and a single capital with a full stop is an initial. Initials or single
+letters alone are not a name. The name stops at a comma, a sentence's full
+stop, a word that is not a name word, a label, or the end of the line or cell.
+"SURNAME, Given" is read whole under a surname or full-name label. A word
+joined to a digit, "_", "@" or ".x" marks the value as something else, such as
+an email address or a user ID, and is not a name.
+
+No pattern here matches a line break, so a name never crosses a line. Each
+start reads a bounded number of words, so the time is linear in the length
+of the text.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+
+from caesura_trace.core.models import Finding
+from caesura_trace.core.policy import LABEL_GAP, LabelIndex, key_label, starts_label
+
+NAME_KIND = "NAME"
+MAX_WORDS = 5
+_MAX_PARTICLES = 2  # in a row: de la
+
+_G = LABEL_GAP
+# Labels whose value may be written SURNAME, Given.
+_FULL = (
+    rf"full{_G}name|(?:patient|client|customer|member|employee|applicant){_G}name|"
+    rf"name{_G}of{_G}patient|next{_G}of{_G}kin|surname|(?:last|family){_G}name"
+)
+_PART = rf"given{_G}names?|first{_G}name|middle{_G}names?|preferred{_G}name"
+_LABEL = key_label(rf"(?P<full>{_FULL})|(?P<part>{_PART})|(?P<bare>name)", "")
+# A bare "name" after one of these words names a thing, not a person.
+_THING_WORDS = (
+    "app brand business city class clinic column company country course database "
+    "device directory display domain drug event facility field file folder function "
+    "group host hospital key medication medicine method model module organisation "
+    "organization package path pet place practice product project role screen server "
+    "service site street suburb table tag team test town trading user variable venue"
+)
+_THINGS = frozenset(_THING_WORDS.split())
+# Between a label and its value: a key's closing quote, spaces or a tab, then
+# ":", "=" or "-", then the value's opening quote.
+_SEPARATOR = re.compile(r"[\"']?[ \t\u00a0]*(?:[:=-][ \t\u00a0]*)?[\"']?")
+_TITLE = r"(?:Mrs|Mr|Ms|Miss|Mx|Dr|Prof)"
+_LEADING_TITLE = re.compile(rf"{_TITLE}\.?[ \u00a0]+")
+# Placeholders and generic words that follow a label but are not a name.
+_SP = r"[ \u00a0]"
+_REFUSED = re.compile(
+    rf"(?:n/a|none|nil|unknown|tbc|tba|sir{_SP}*/{_SP}*madam|sir|madam|"
+    r"customers?|clients?|team|all|colleagues?|friends?|members?|patients?|"
+    rf"applicants?|valued|(?:to{_SP}+)?whom{_SP}+it{_SP}+may{_SP}+concern)"
+    r"(?![^\W_])",
+    re.IGNORECASE,
+)
+# Words that head another field, so a name before them has ended.
+_HEADINGS = (
+    "address age city country date e-mail email fax gender id mobile phone postcode "
+    "ref reference sex signature state status suburb tel title"
+)
+_FIELD_WORDS = frozenset(_HEADINGS.split())
+_PARTICLE_WORDS = "van von de da del di le la bin binti al el ap"
+_PARTICLES = frozenset(_PARTICLE_WORDS.split())
+_MARKS = r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]"
+_LETTERS = rf"(?:[^\W\d_]{_MARKS}*)+"
+_WORD = re.compile(rf"{_LETTERS}(?:['\u2019-]{_LETTERS})*")
+_TWO_LETTERS = re.compile(rf"[^\W\d_]{_MARKS}*[^\W\d_]")
+_GAP = re.compile(rf"{_SP}+")
+
+
+def _word_before(text: str, index: int) -> str:
+    """The word that ends at index, past spaces, "_" and "-": one camelCase hump."""
+    while index and text[index - 1] in " \t\u00a0_-":
+        index -= 1
+    end = index
+    while index and text[index - 1].isalpha():
+        index -= 1
+        if text[index].isupper() and index and text[index - 1].islower():
+            break
+    return text[index:end]
+
+
+def _name_ends(
+    text: str, start: int, limit: int, comma: bool
+) -> tuple[list[int], bool]:
+    """The end of the name after each of its words, from start.
+
+    Reads at most MAX_WORDS + 1 name words. The flag is False when the text
+    at start is not a name at all: a word joined to a digit, "_", "@" or ".x".
+    """
+    ends: list[int] = []
+    index = start
+    particles = 0
+    upper = True  # every word so far is all upper case: SURNAME, Given
+    while len(ends) <= MAX_WORDS:
+        match = _WORD.match(text, index, limit)
+        if match is None:
+            break
+        word, after = match[0], match.end()
+        if word in _PARTICLES:
+            gap = _GAP.match(text, after, limit)
+            particles += 1
+            if not ends or gap is None or particles > _MAX_PARTICLES:
+                break
+            index = gap.end()
+            continue
+        if not word[0].isupper() or word.casefold() in _FIELD_WORDS:
+            break
+        if starts_label(text, index) or _LABEL.match(text, index):
+            break
+        following = text[after : min(after + 2, limit)]
+        initial = len(word) == 1 and following[:1] == "."
+        if initial:
+            after += 1
+        elif following[:1] == "." and following[1:2].isalnum():
+            return ends, False  # a file name, an address or a dotted ID
+        elif following[:1].isdigit() or following[:1] in ("_", "@"):
+            return ends, False
+        ends.append(after)
+        particles = 0
+        upper = upper and word.isupper()
+        if following[:1] == "." and not initial:
+            break  # a full stop that ends the sentence
+        gap = _GAP.match(text, after, limit)
+        if gap is not None:
+            index = gap.end()
+        elif initial and after < limit and text[after].isalpha():
+            index = after  # J.R.
+        elif comma and upper and text.startswith(",", after):
+            gap = _GAP.match(text, after + 1, limit)
+            if gap is None:
+                break
+            comma = False
+            index = gap.end()
+        else:
+            break
+    return ends, True
+
+
+def _value_end(text: str, start: int, limit: int, comma: bool) -> int | None:
+    """The end of the name that starts at start, or None if it is not one."""
+    if _REFUSED.match(text, start, limit):
+        return None
+    ends, name = _name_ends(text, start, limit, comma)
+    if not name or not ends or len(ends) > MAX_WORDS:
+        return None
+    if _TWO_LETTERS.search(text, start, ends[-1]) is None:
+        return None  # only initials or single letters: A, J.
+    return ends[-1]
+
+
+def _skip_title(text: str, start: int, limit: int) -> int:
+    title = _LEADING_TITLE.match(text, start, limit)
+    return start if title is None else title.end()
+
+
+def _labelled(
+    text: str, labels: LabelIndex, start: int, end: int
+) -> Iterator[tuple[int, int]]:
+    """The names after field labels in text[start:end]."""
+    for match in _LABEL.finditer(text, start, end):
+        if match["bare"] and _word_before(text, match.start()).lower() in _THINGS:
+            continue
+        separator = _SEPARATOR.match(text, match.end(), end)
+        if separator is None or separator.end() == match.end():
+            continue
+        value = _skip_title(text, separator.end(), end)
+        stop = _value_end(text, value, end, match["part"] is None)
+        if stop is not None:
+            yield value, stop
+
+
+def find_names(
+    text: str,
+    labels: LabelIndex,
+    span: tuple[int, int] | None = None,
+) -> Iterator[Finding]:
+    """Yield the labelled names in text[start:end], once each."""
+    start, end = span or (0, len(text))
+    seen: set[tuple[int, int]] = set()
+    found = [
+        *_labelled(text, labels, start, end),
+    ]
+    for first, last in found:
+        if (first, last) not in seen:
+            seen.add((first, last))
+            yield Finding(
+                kind=NAME_KIND, start=first, end=last, basis="label", recognizer="name"
+            )

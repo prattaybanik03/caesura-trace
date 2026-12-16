@@ -133,6 +133,6 @@ def written(seed: int) -> list[tuple[str, str]]:
     rng = Random(seed)
     return [
         ("Name: ", full(rng)),
-        ("Dear ", family(rng)),
+        ("First name: ", given(rng)),
         ("Surname: ", surname_first(rng)),
     ]

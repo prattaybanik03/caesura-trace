@@ -17,4 +17,5 @@ def test_baseline_flags_checksum_invalid_labelled_value() -> None:
     text = prefix + value
     assert any(s.kind == "AU_TFN" and s.start == len(prefix) for s in find(text))
     assert "AU_TFN" not in scan(text, packs=DEFAULT_PACKS).counts
-    assert set(SUPPORTED_KINDS) == set(kind_order(DEFAULT_PACKS))
+    # The baseline has no name rule: names are scored for Caesura Trace only.
+    assert set(SUPPORTED_KINDS) == set(kind_order(DEFAULT_PACKS)) - {"NAME"}

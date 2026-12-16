@@ -7,6 +7,7 @@ from math import inf
 
 from caesura_trace.core.fold import FoldedText, zero_width_at
 from caesura_trace.core.models import Basis, Finding, KindKey, ScanResult
+from caesura_trace.core.names import NAME_KIND
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.policy import LabelIndex
 from caesura_trace.core.ports import NerPort
@@ -48,8 +49,11 @@ def resolve_overlaps(
     # a value. Then the nearer own label: an NDIS number after its label stays
     # NDIS though it passes a checksum and a TFN label sits earlier on its
     # line. Without a label, the kind that named the value elsewhere comes
-    # first. Then the stronger basis.
-    def rank(finding: Finding) -> tuple[bool, bool, bool, float, int, int, int, int]:
+    # first. Then the stronger basis. A name loses to every other kind: it
+    # never swallows a number or an address.
+    def rank(
+        finding: Finding,
+    ) -> tuple[bool, bool, bool, bool, float, int, int, int, int]:
         distance = (
             None
             if labels is None
@@ -59,6 +63,7 @@ def resolve_overlaps(
         namer = None if distance is not None or named is None else named(finding)
         return (
             distance is None,
+            finding.kind == NAME_KIND,
             index == len(marks) or marks[index] >= finding.end,
             namer not in (None, finding.kind),
             inf if distance is None else distance,
