@@ -1,0 +1,74 @@
+"""SYNTHETIC: every name is drawn from tests/trace/synthetic_names.py by seed.
+
+Test IDs name the greeting, title or refusal, never a name.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from random import Random
+
+import pytest
+
+from tests.trace import synthetic_names as names
+from tests.trace.test_names import found_alone, name_spans, scans_in_linear_time
+
+GREETINGS = [
+    ("Dear ", "dear"),
+    ("Dear Mr ", "dear-title"),
+    ("Mr ", "mr"),
+    ("Mrs ", "mrs"),
+    ("Ms ", "ms"),
+    ("Miss ", "miss"),
+    ("Mx ", "mx"),
+    ("Dr ", "dr"),
+    ("Dr. ", "dr-stop"),
+    ("Prof ", "prof"),
+    ("Prof. ", "prof-stop"),
+]
+
+
+@pytest.mark.parametrize(
+    "greeting", [g for g, _ in GREETINGS], ids=[i for _, i in GREETINGS]
+)
+@pytest.mark.parametrize("make", [names.family, names.full], ids=["family", "full"])
+def test_a_name_after_a_greeting_or_title_is_found(
+    greeting: str, make: Callable[[Random], str]
+) -> None:
+    value = make(Random(len(greeting)))
+    found_alone(f"I spoke with {greeting}{value} today.", value)
+
+
+REFUSED = [
+    ("Sir", "sir"),
+    ("Madam", "madam"),
+    ("Sir/Madam", "sir-or-madam"),
+    ("Sir or Madam", "sir-then-madam"),
+    ("Customer", "customer"),
+    ("Client", "client"),
+    ("Team", "team"),
+    ("All", "all"),
+    ("Colleagues", "colleagues"),
+    ("Friend", "friend"),
+    ("Member", "member"),
+    ("Patient", "patient"),
+    ("Applicant", "applicant"),
+    ("Valued Customer", "valued"),
+    ("Whom It May Concern", "whom-it-may-concern"),
+]
+
+
+@pytest.mark.parametrize("word", [t for t, _ in REFUSED], ids=[i for _, i in REFUSED])
+def test_a_generic_greeting_is_not_a_name(word: str) -> None:
+    assert name_spans(f"Dear {word},\nThanks") == []
+
+
+@pytest.mark.parametrize(
+    "before", ["Kingfisher", "12 Kingfisher", "Saw"], ids=["street", "address", "verb"]
+)
+def test_a_title_after_a_capitalised_word_is_not_a_title(before: str) -> None:
+    assert name_spans(f"{before} Dr {names.full(Random(23))} today") == []
+
+
+def test_titles_are_read_in_linear_time() -> None:
+    scans_in_linear_time("Dr Mr Ms " * 120_000)

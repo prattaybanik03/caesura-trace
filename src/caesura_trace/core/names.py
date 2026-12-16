@@ -1,8 +1,8 @@
 """Find names where the document labels them.
 
 A name is found straight after a field label and its separator ("Name:",
-"first_name =", '"fullName": "'). A title (Mr, Mrs, Ms, Miss, Mx, Dr, Prof)
-before the name is left out. A name in prose with no label is not found.
+"first_name =", '"fullName": "'), after "Dear" or a title (Mr, Mrs, Ms, Miss,
+Mx, Dr, Prof). Nothing else: a name in prose with no label is not found.
 
 A name is one to five name words on one line. A name word starts with an
 upper-case letter; it may hold Unicode letters, combining accents, hyphens and
@@ -52,7 +52,9 @@ _THINGS = frozenset(_THING_WORDS.split())
 # ":", "=" or "-", then the value's opening quote.
 _SEPARATOR = re.compile(r"[\"']?[ \t\u00a0]*(?:[:=-][ \t\u00a0]*)?[\"']?")
 _TITLE = r"(?:Mrs|Mr|Ms|Miss|Mx|Dr|Prof)"
+_TITLE_LABEL = re.compile(rf"(?<![^\W_]){_TITLE}(?:\.[ \u00a0]*|[ \u00a0]+)")
 _LEADING_TITLE = re.compile(rf"{_TITLE}\.?[ \u00a0]+")
+_DEAR = re.compile(r"(?<![^\W_])(?:Dear|DEAR)[ \u00a0]+")
 # Placeholders and generic words that follow a label but are not a name.
 _SP = r"[ \u00a0]"
 _REFUSED = re.compile(
@@ -179,6 +181,19 @@ def _labelled(
             yield value, stop
 
 
+def _greeted(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    """The names after "Dear" and after titles in text[start:end]."""
+    for pattern in (_DEAR, _TITLE_LABEL):
+        for match in pattern.finditer(text, start, end):
+            before = _word_before(text, match.start())
+            if pattern is _TITLE_LABEL and before[:1].isupper():
+                continue  # Kingfisher Dr: a street, not a title
+            value = _skip_title(text, match.end(), end)
+            stop = _value_end(text, value, end, False)
+            if stop is not None:
+                yield value, stop
+
+
 def find_names(
     text: str,
     labels: LabelIndex,
@@ -189,6 +204,7 @@ def find_names(
     seen: set[tuple[int, int]] = set()
     found = [
         *_labelled(text, labels, start, end),
+        *_greeted(text, start, end),
     ]
     for first, last in found:
         if (first, last) not in seen:
