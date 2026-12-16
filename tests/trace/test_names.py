@@ -95,7 +95,15 @@ def test_each_name_shape_is_found_whole(shape: str, end: str) -> None:
     found_alone(f"Name: {value}{end}", value)
 
 
-@pytest.mark.parametrize("particle", ["al", "el"])
+@pytest.mark.parametrize("particle", ["ibn", "bint"])
+@pytest.mark.parametrize("lead", ["Name: ", "Dear "], ids=["label", "greeting"])
+def test_ibn_and_bint_stand_between_name_words(lead: str, particle: str) -> None:
+    rng = Random(len(particle) + len(lead) + 40)
+    value = f"{names.given(rng)} {particle} {names.family(rng)}"
+    found_alone(f"{lead}{value},\n", value)
+
+
+@pytest.mark.parametrize("particle", ["al", "el", "ibn", "bint"])
 @pytest.mark.parametrize("lead", ["Name: ", "Dear "], ids=["label", "greeting"])
 def test_a_particle_joined_by_a_hyphen_is_part_of_the_family_name(
     lead: str, particle: str

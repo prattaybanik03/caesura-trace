@@ -147,9 +147,9 @@ How it decides:
   surname, name of patient and next of kin, in any key style such as
   `last_name` or `fullName`. A name is one to five capitalised words on its
   line, with hyphens, apostrophes, accents, initials and the particles van,
-  von, de, da, del, di, le, la, bin, binti, al, el and ap between them. A
-  particle joined by a hyphen to a capitalised word, as in al- or el-, is
-  part of that word.
+  von, de, da, del, di, le, la, bin, binti, ibn, bint, al, el and ap between
+  them. A particle joined by a hyphen to a capitalised word, as in al-, el-
+  or ibn-, is part of that word.
   `SURNAME, Given` is read whole under a surname or full-name label.
   Placeholders and generic words such as N/A, TBC, Unknown, Not Provided,
   Withheld, Anonymous, See Attached, Sir, Madam, Hiring Manager, Valued

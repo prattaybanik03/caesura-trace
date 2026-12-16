@@ -90,7 +90,7 @@ _HEADINGS = (
     "ref reference sex signature state status suburb tel title"
 )
 _FIELD_WORDS = frozenset(_HEADINGS.split())
-_PARTICLE_WORDS = "van von de da del di le la bin binti al el ap"
+_PARTICLE_WORDS = "van von de da del di le la bin binti ibn bint al el ap"
 _PARTICLES = frozenset(_PARTICLE_WORDS.split())
 _MARKS = r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]"
 _LETTERS = rf"(?:[^\W\d_]{_MARKS}*)+"
