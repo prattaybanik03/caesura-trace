@@ -93,21 +93,29 @@ What it misses or gets wrong:
 The comparison uses labelled spans in synthetic text: fielded records, tables,
 forms, JSON records, prose and text pasted from documents, plus negative cases
 that hold order numbers, references and dates ([how the data is made](bench/README.md)).
-Results are scoped to the identifier kinds each system supports. Presidio is
-scored on ABN, ACN, Medicare, TFN, email and phone, with its phone recognizer set
-to region AU and its email check reading a bundled suffix list, so the run stays
-offline. The negative-case rate is the share of negative cases with any finding.
-The figures measure performance on this synthetic dataset. Accuracy on real
+Results are scoped to the identifier kinds each system supports, and a match
+needs the same kind and boundaries as the labelled span. The negative-case rate is the share of negative cases with any finding.
+The cases were written alongside Caesura Trace's rules, so this is a
+development set and its figures favour Caesura Trace. Accuracy on real
 documents may differ.
 
 | System | Precision | Recall | F1 | Negative-case rate | p50 latency | p95 latency |
 |---|---:|---:|---:|---:|---:|---:|
-| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->98.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->96.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->97.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->7.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.149 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.352 ms<!-- /result --> |
-| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->39.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->95.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->56.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->97.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.031 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.080 ms<!-- /result --> |
-| Presidio | <!-- result: bench/results/latest.json#systems.presidio.precision\|.1% -->84.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.recall\|.1% -->87.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.f1\|.1% -->85.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.false_positive_rate\|.1% -->20.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p50\|.3f ms -->7.501 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.presidio.latency_ms.p95\|.3f ms -->11.213 ms<!-- /result --> |
+| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->98.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->96.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->97.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->7.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.204 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.447 ms<!-- /result --> |
+| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->39.8%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->95.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->56.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->97.1%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.059 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.137 ms<!-- /result --> |
 
 Latency was measured on one machine (platform win-amd64). See the [saved result](bench/results/latest.json)
 for each system's supported kinds, per-kind scores and run provenance.
+
+To reproduce the figures from a checkout at the recorded commit:
+
+~~~sh
+python -m pip install -e .
+caesura-trace bench --data bench/data/cases.jsonl --out bench/results/latest.json --repeat 3
+python scripts/render_results.py
+~~~
+
+Accuracy figures should match exactly; latency depends on the machine.
 
 Open [the offline demo page](docs/index.html) from the checkout to see the workflow.
 
