@@ -43,7 +43,7 @@ def test_real_dataset_and_deterministic_rerun(
     )
     assert first.commit == COMMIT
     assert first.command.startswith("caesura-trace bench")
-    assert first.systems["presidio"] == "not run"
+    assert set(first.systems) == {"caesura_trace", "naive_regex"}
     trace = first.systems["caesura_trace"]
     assert isinstance(trace, SystemScore)
     assert trace.latency_ms == {"p50": 1.0, "p95": 1.0}

@@ -32,7 +32,6 @@ class DatasetError(ValueError):
 class System:
     kinds: tuple[str, ...]
     detect: Callable[[str], tuple[Span, ...]]
-    ignored: tuple[str, ...] = ()
 
 
 def read_cases(path: Path, label: str) -> tuple[tuple[BenchCase, ...], DatasetInfo]:
@@ -98,8 +97,7 @@ def _measure(
         "p50": samples[(count * 50 + 99) // 100 - 1] / 1_000_000,
         "p95": samples[(count * 95 + 99) // 100 - 1] / 1_000_000,
     }
-    result = score(cases, predictions, system.kinds, latency)
-    return result.model_copy(update={"ignored_entity_types": system.ignored})
+    return score(cases, predictions, system.kinds, latency)
 
 
 def run(

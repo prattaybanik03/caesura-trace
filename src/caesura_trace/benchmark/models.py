@@ -85,7 +85,6 @@ class SystemScore(Frozen):
     false_positive_rate: Ratio
     latency_ms: dict[Percentile, Annotated[float, Field(ge=0, allow_inf_nan=False)]]
     per_kind: dict[KindKey, KindScore]
-    ignored_entity_types: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _latency_keys(self) -> "SystemScore":
@@ -112,4 +111,4 @@ class BenchResult(Frozen):
     repeat: int = Field(gt=0)
     dataset: DatasetInfo
     environment: dict[str, str]
-    systems: dict[str, SystemScore | Literal["not run"]]
+    systems: dict[str, SystemScore]

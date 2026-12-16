@@ -32,13 +32,6 @@ dependencies = [
     "pydantic>=2,<3",
 ]
 
-[project.optional-dependencies]
-bench = [
-    "presidio-analyzer==2.2.366; python_version < '3.15'",
-    "spacy==3.8.21; python_version < '3.15'",
-    "en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl#sha256=293e9547a655b25499198ab15a525b05b9407a75f10255e405e8c3854329ab63 ; python_version < '3.15'",
-]
-
 [project.scripts]
 caesura-trace = "caesura_trace.cli:main"
 
@@ -49,9 +42,6 @@ dev = [
     "mypy",
     "ruff",
 ]
-
-[tool.hatch.metadata]
-allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/caesura_trace"]
@@ -79,10 +69,6 @@ strict = true
 python_version = "3.12"
 files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
-
-[[tool.mypy.overrides]]
-module = ['presidio_analyzer.*', 'spacy.*', 'tldextract.*']
-ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 88

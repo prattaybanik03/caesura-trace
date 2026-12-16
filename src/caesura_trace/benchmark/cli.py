@@ -7,7 +7,7 @@ from contextlib import suppress
 from pathlib import Path
 from sysconfig import get_platform
 from tempfile import NamedTemporaryFile
-from typing import Literal, Never
+from typing import Never
 
 from pydantic import Field, ValidationError
 
@@ -31,7 +31,6 @@ class BenchError(ValueError):
 class Options(Frozen):
     data: Path
     out: Path
-    baseline: Literal["naive", "presidio", "all"]
     repeat: int = Field(gt=0)
     allow_dirty: bool
 
@@ -57,12 +56,6 @@ def add_options(parser: argparse.ArgumentParser) -> None:
         help="file for the result (JSON)",
     )
     parser.add_argument(
-        "--baseline",
-        choices=("naive", "presidio", "all"),
-        default="naive",
-        help="systems to compare with (default naive)",
-    )
-    parser.add_argument(
         "--repeat",
         default=_DEFAULT_REPEAT,
         type=int,
@@ -81,7 +74,6 @@ def _options(args: argparse.Namespace) -> Options:
     return Options(
         data=args.data[-1],
         out=args.out[-1],
-        baseline=args.baseline,
         repeat=args.repeat,
         allow_dirty=args.allow_dirty,
     )
@@ -125,29 +117,16 @@ def _run(options: Options) -> None:
     cases, dataset = runner.read_cases(options.data, data_name)
     command = (
         f"caesura-trace bench --data {data_name} --out {out_name}"
-        f" --baseline {options.baseline} --repeat {options.repeat}"
+        f" --repeat {options.repeat}"
     )
     if options.allow_dirty:
         command += " --allow-dirty"
     clock = SystemClock()
-    systems = {"caesura_trace": runner.TRACE}
+    systems = {"caesura_trace": runner.TRACE, "naive_regex": runner.NAIVE}
     environment = {
         "python": sys.version.split()[0],
         "platform": get_platform(),
-        "presidio": "not run",
-        "spacy": "not run",
-        "model": "not run",
     }
-    if options.baseline in ("naive", "all"):
-        systems["naive_regex"] = runner.NAIVE
-    if options.baseline in ("presidio", "all"):
-        from caesura_trace.benchmark.presidio_baseline import BaselineUnavailable, load
-
-        try:
-            systems["presidio"], versions = load()
-        except BaselineUnavailable as error:
-            raise BenchError(str(error)) from None
-        environment.update(versions)
     base = BenchResult(
         command=command,
         commit=commit,
@@ -157,7 +136,7 @@ def _run(options: Options) -> None:
         repeat=options.repeat,
         dataset=dataset,
         environment=environment,
-        systems={"presidio": "not run", "naive_regex": "not run"},
+        systems={},
     )
     result = runner.run(base, cases, systems, clock)
     _write_result(options.out, result)
