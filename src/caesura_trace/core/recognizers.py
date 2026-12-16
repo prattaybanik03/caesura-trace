@@ -9,14 +9,15 @@ from caesura_trace.core.models import Basis, Finding, KindKey
 from caesura_trace.core.names import NAME_KIND, find_names, name_key
 from caesura_trace.core.policy import FORMS, MONTH_SPELLINGS, LabelIndex
 
-_CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
+# Kinds with a check digit, each with its check of the value's digits.
+CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
     "AU_TFN": checksums.valid_tfn,
     "AU_ABN": checksums.valid_abn,
     "AU_ACN": checksums.valid_acn,
     "AU_MEDICARE": checksums.valid_medicare,
     "AU_IHI": checksums.valid_ihi,
 }
-_NEEDS_LABEL_IF_COMPACT = frozenset(_CHECKSUMS) - {"AU_IHI"}
+_NEEDS_LABEL_IF_COMPACT = frozenset(CHECKSUMS) - {"AU_IHI"}
 _LABELLED: dict[KindKey, Callable[[str], bool]] = {
     "AU_DVA": checksums.valid_dva,
     "AU_BSB": lambda value: checksums.valid_bsb(checksums.digits_only(value)),
@@ -221,7 +222,7 @@ def recognize(
     pattern = FORMS.get(kind)
     if pattern is None:
         return
-    validator = _CHECKSUMS.get(kind)
+    validator = CHECKSUMS.get(kind)
     labelled_validator = _LABELLED.get(kind)
     for match in pattern.finditer(text, *(span or (0, len(text)))):
         value = match[0]

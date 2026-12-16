@@ -166,10 +166,14 @@ A file whose relative path holds an identifier, such as an email address in
 its name, is shown as `file N (its name holds an EMAIL)`, so the output does
 not repeat the value. A name carries no label, so a number in it is also
 checked on its own: digits, with at most one space, hyphen, dot or underscore
-between two of them, that pass the TFN, ABN, ACN, Medicare or IHI check are
-shown as `file N (its name may hold an AU_TFN)`, naming each kind whose check
-passed. Numbers that pass none of these checks, such as dates and version
-numbers, are shown as they are.
+between two of them, that pass the same TFN (9 or 8 digits), ABN, ACN,
+Medicare or IHI check the scanner uses are shown as
+`file N (its name may hold an AU_TFN)`, naming each kind whose check passed.
+The name is read as text is: digits from other scripts as 0 to 9, Unicode
+dashes and spaces as ASCII ones, and zero-width characters both ways. Numbers
+that pass none of these checks, such as dates and version numbers, are shown
+as they are. The 8-digit TFN check is weak, so some 8-digit dates and
+counters in names are masked too.
 
 N counts every entry the scan reports, skipped ones included, in the order of
 the walk: names in each folder sorted by character code, and a folder's

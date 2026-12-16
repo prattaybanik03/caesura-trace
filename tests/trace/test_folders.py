@@ -15,9 +15,9 @@ import pytest
 from caesura_trace.adapters import folders
 from caesura_trace.adapters.files import MAX_RESTORED_BYTES, SafeError, map_data
 from caesura_trace.adapters.folders import FolderScan, folder_summary, scan_folder
-from caesura_trace.core import checksums as cs
 from caesura_trace.core.models import TokenMap
 from caesura_trace.core.packs import kind_order
+from caesura_trace.core.recognizers import CHECKSUMS
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_checksums import (
     make_abn,
@@ -33,13 +33,6 @@ EMAIL = FORMS["EMAIL"][0][1]
 TFN = FORMS["AU_TFN"][2][1]
 
 
-CHECKS: dict[str, Callable[[str], bool]] = {
-    "AU_ABN": cs.valid_abn,
-    "AU_ACN": cs.valid_acn,
-    "AU_IHI": cs.valid_ihi,
-    "AU_MEDICARE": cs.valid_medicare,
-    "AU_TFN": cs.valid_tfn,
-}
 MAKERS: dict[str, Callable[[random.Random], str]] = {
     "AU_ABN": make_abn,
     "AU_ACN": make_acn,
@@ -52,7 +45,7 @@ MAKERS: dict[str, Callable[[random.Random], str]] = {
 
 def passing(value: str) -> list[str]:
     """The kinds whose check the digits pass, sorted."""
-    return [kind for kind, valid in CHECKS.items() if valid(value)]
+    return sorted(kind for kind, valid in CHECKSUMS.items() if valid(value))
 
 
 def numbered(maker: str, seed: int, kinds: Sequence[str] = ()) -> str:

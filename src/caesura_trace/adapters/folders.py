@@ -14,7 +14,7 @@ import os
 import re
 import stat
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal
@@ -29,15 +29,10 @@ from caesura_trace.adapters.files import (
     read_limit,
 )
 from caesura_trace.adapters.null_ner import NullNer
-from caesura_trace.core.checksums import (
-    valid_abn,
-    valid_acn,
-    valid_ihi,
-    valid_medicare,
-    valid_tfn,
-)
+from caesura_trace.core.fold import FoldedText
 from caesura_trace.core.models import Count, Finding, Frozen, KindKey
 from caesura_trace.core.packs import Pack, kind_order
+from caesura_trace.core.recognizers import CHECKSUMS
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 
@@ -47,14 +42,8 @@ _VERSION_CONTROL = frozenset({".git", ".hg", ".svn"})
 # Digits, with at most one space, hyphen, dot or underscore between two of them.
 _NUMBER = re.compile(r"[0-9]+(?:[ ._-][0-9]+)*")
 _NUMBER_GAP = re.compile(r"[ ._-]")
-# A name carries no label, so a number is checked against every one of these.
-_NUMBER_CHECKS: tuple[tuple[str, Callable[[str], bool]], ...] = (
-    ("AU_ABN", valid_abn),
-    ("AU_ACN", valid_acn),
-    ("AU_IHI", valid_ihi),
-    ("AU_MEDICARE", valid_medicare),
-    ("AU_TFN", valid_tfn),
-)
+# A name carries no label, so a number is checked against every check the
+# recognizers apply (CHECKSUMS), up to the longest such number.
 _LONGEST_NUMBER = 16
 
 SkipReason = Literal[
@@ -127,20 +116,26 @@ def with_article(kind: str) -> str:
 def _numbered_kinds(path: str) -> list[str]:
     """The kinds whose checksum some number in path passes, sorted.
 
-    Each run of digits is split at its separators, and every stretch of
-    whole groups up to 16 digits is checked, so a number beside a date or a
-    counter in the same name is still found.
+    The name is read as the scanner reads text: digits of any script as 0
+    to 9, Unicode dashes and spaces as ASCII ones, and with and without its
+    zero-width characters. Each run of digits is split at its separators,
+    and every stretch of whole groups up to 16 digits is checked, so a
+    number beside a date or a counter in the same name is still found.
     """
+    folded = FoldedText(path)
     kinds: set[str] = set()
-    for run in _NUMBER.finditer(path):
-        groups = _NUMBER_GAP.split(run.group())
-        for first in range(len(groups)):
-            digits = ""
-            for group in groups[first:]:
-                digits += group
-                if len(digits) > _LONGEST_NUMBER:
-                    break
-                kinds.update(kind for kind, valid in _NUMBER_CHECKS if valid(digits))
+    for view in {folded.aligned, folded.text}:
+        for run in _NUMBER.finditer(view):
+            groups = _NUMBER_GAP.split(run.group())
+            for first in range(len(groups)):
+                digits = ""
+                for group in groups[first:]:
+                    digits += group
+                    if len(digits) > _LONGEST_NUMBER:
+                        break
+                    kinds.update(
+                        kind for kind, valid in CHECKSUMS.items() if valid(digits)
+                    )
     return sorted(kinds)
 
 
