@@ -154,6 +154,8 @@ def separate_numbers() -> dict[str, str]:
         "spelled-date": f"{day} {MONTHS[month - 1].title()} {year}",
         "two-digit-day-spelled-date": f"{day + 10} {MONTHS[month - 1][:3]} {year}",
         "hyphenated-spelled-date": f"{day + 10}-{MONTHS[month - 1][:3]}-{year}",
+        "iso-date": f"{year}-{month:02d}-{day:02d}",
+        "time": f"{day + 10}:{month + 30}",
     }
 
 
@@ -237,3 +239,40 @@ LONGER_GROUPS = {
 def test_no_tfn_is_masked_in_part_of_a_longer_grouped_number(form: str) -> None:
     # Masking the eight digits would leave the rest of the number in clear.
     assert found(f"TFN: {LONGER_GROUPS[form](longer_value())} on file.") == []
+
+
+def four_digit_groups() -> dict[str, str]:
+    """Four digits after a space, drawn from a seed: years and others."""
+    rng = random.Random(814)
+    other = next(
+        group
+        for group in (f"{rng.randrange(10_000):04d}" for _ in range(1_000))
+        if group[:2] not in ("19", "20")
+    )
+    return {
+        "year-1900s": f"{rng.randrange(1900, 2000)}",
+        "year-2000s": f"{rng.randrange(2000, 2100)}",
+        "other": other,
+        "leading-zero": f"0{rng.randrange(1000):03d}",
+    }
+
+
+@pytest.mark.parametrize("form", sorted(WRITTEN))
+@pytest.mark.parametrize("group", ["year-1900s", "year-2000s"])
+def test_an_eight_digit_tfn_before_a_plausible_year_is_found(
+    form: str, group: str
+) -> None:
+    written = WRITTEN[form](TFN8)
+    text = f"TFN: {written} {four_digit_groups()[group]} on file."
+    assert found(text) == [("AU_TFN", 5, 5 + len(written))]
+
+
+@pytest.mark.parametrize("sep", [" ", "\u00a0"], ids=["space", "no-break-space"])
+@pytest.mark.parametrize("form", sorted(WRITTEN))
+@pytest.mark.parametrize("group", ["other", "leading-zero"])
+def test_an_eight_digit_tfn_before_four_digits_that_are_no_year_is_not_found(
+    form: str, group: str, sep: str
+) -> None:
+    # 3-3-2-4 or 8-4: the four digits may be the rest of a longer number.
+    text = f"TFN: {WRITTEN[form](TFN8)}{sep}{four_digit_groups()[group]} on file."
+    assert found(text) == []
