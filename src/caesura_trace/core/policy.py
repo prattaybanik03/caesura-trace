@@ -25,14 +25,31 @@ _LABELS = {
 # "number", "no" or "num": Tax file number, TFN_no, patientMedicareNo.
 _CAMEL = r"(?-i:(?<=[a-z])(?=[A-Z]))"  # clientTfn: lower case, then upper case
 _CAMEL_END = rf"(?:{_CAMEL}|(?-i:(?<=[A-Z])(?=[A-Z][a-z])))"  # TFNValue
-_LABEL_PATTERNS = {
-    kind: re.compile(
-        rf"(?:(?<![^\W_])|{_CAMEL})(?:{aliases})(?:{_S}(?:number|no|num))?"
-        rf"(?:(?![^\W_])|{_CAMEL_END})",
+_NUMBER = rf"(?:{_S}(?:number|no|num))?"
+
+
+def key_label(aliases: str, suffix: str = _NUMBER) -> re.Pattern[str]:
+    """A label pattern that reads labels inside keys, in any case style.
+
+    Join the words of an alias with LABEL_GAP: tax file, tax_file, tax-file.
+    A change of case also parts words: taxFile.
+    """
+    return re.compile(
+        rf"(?:(?<![^\W_])|{_CAMEL})(?:{aliases}){suffix}(?:(?![^\W_])|{_CAMEL_END})",
         re.IGNORECASE,
     )
-    for kind, aliases in _LABELS.items()
-}
+
+
+LABEL_GAP = _S  # for labels built elsewhere with key_label
+_LABEL_PATTERNS = {kind: key_label(aliases) for kind, aliases in _LABELS.items()}
+_ANY_LABEL = key_label("|".join(_LABELS.values()))
+
+
+def starts_label(text: str, index: int) -> bool:
+    """Whether a label of a kind above starts at index."""
+    return _ANY_LABEL.match(text, index) is not None
+
+
 # A label in parentheses straight after the value, on its line: "... (TFN)".
 _AFTER_OPEN = re.compile(r"[ \t\u00a0]*\([ \t\u00a0]*")
 _AFTER_CLOSE = re.compile(r"[ \t\u00a0]*\)")
