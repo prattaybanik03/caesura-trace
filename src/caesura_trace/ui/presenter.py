@@ -1,6 +1,7 @@
 """Everything the desktop window does, without a window, so it runs headless.
 
-Open the sample or a file, scan it and redact it. Values appear
+Open the sample or a file, scan it, redact it, restore a redacted file,
+and save results with the command line's file guarantees. Values appear
 only in the texts the view shows. Messages, logs and receipts hold none.
 """
 
@@ -21,21 +22,40 @@ from pydantic import ValidationError
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.files import (
+    MapExists,
     SafeError,
+    append_receipt,
+    check_distinct,
     check_local_paths,
+    check_new_paths,
+    check_receipt,
     collision_message,
+    fit_restored_output,
+    leftover_warning,
+    map_data,
     new_tag,
+    publish,
+    publish_pair,
     read_input_file,
+    read_map,
+    restore_summary,
 )
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import Finding, TokenMap
 from caesura_trace.core.packs import policy_version
-from caesura_trace.core.redact import TokenCollision, redact
+from caesura_trace.core.redact import TokenCollision, TokenMismatch, redact, rehydrate
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 
+RECEIPT_NAME = "caesura_audit.jsonl"
 SAMPLE_SEED = 1
+MAP_WARNING = (
+    "The map file holds the original values. Keep it on this machine, in a "
+    "private folder, and delete it when done."
+)
+
+Confirm = Callable[[str], bool]
 
 
 @dataclass(frozen=True)
@@ -45,6 +65,13 @@ class Segment:
     text: str
     role: Literal["plain", "finding", "label"]
     kind: str | None = None
+
+
+@dataclass(frozen=True)
+class Saved:
+    written: bool
+    message: str
+    receipt: Path | None = None
 
 
 def describe(error: BaseException) -> str:
@@ -60,6 +87,12 @@ def _stderr(line: str) -> None:
     # A windowed Python can run with no stderr at all.
     if sys.stderr is not None:
         print(line, file=sys.stderr, flush=True)
+
+
+def _replace_question(names: list[str]) -> str:
+    if len(names) == 1:
+        return f"The {names[0]} already exists. Replace it?"
+    return f"The {' and the '.join(names)} already exist. Replace them?"
 
 
 class _Record:
@@ -112,6 +145,7 @@ class Presenter:
         self._source_path: Path | None = None
         self._counts: dict[str, int] = {}
         self._token_map: TokenMap | None = None
+        self._restore_inputs: tuple[Path, Path] = (Path(), Path())
 
     def _record(self, action: str) -> _Record:
         return _Record(self._log, self._policy, action)
@@ -175,3 +209,100 @@ class Presenter:
         if not self.findings:
             return "No identifiers found; the output is the same as the input."
         return "Redacted. Review the result, then save it with its map."
+
+    def _destinations(self, out: Path, *extra: Path) -> tuple[Path, list[Path]]:
+        """The receipt beside out, and every path that must name its own file."""
+        check_local_paths(str(out), *(str(path) for path in extra))
+        receipt = out.parent / RECEIPT_NAME
+        paths = [out, *extra, receipt]
+        check_distinct(paths)
+        return receipt, paths
+
+    def _finish(
+        self, entry: dict[str, object], receipt: Path, command: str, done: str
+    ) -> Saved:
+        entry["counts"] = self._counts
+        try:
+            append_receipt(
+                receipt, str(entry["run_id"]), self._policy, self._counts, command
+            )
+        except SafeError as error:
+            raise SafeError(
+                f"{error}; the files were saved; this run may not be recorded"
+            ) from None
+        return Saved(True, f"{done} Receipt: {receipt}", receipt)
+
+    def save_redacted(self, out: Path, map_path: Path, confirm: Confirm) -> Saved:
+        """Save the redacted text and its map together, asking before replacing."""
+        with self._record("save") as entry:
+            if self.result_kind != "redacted" or self._token_map is None:
+                raise SafeError("redact the text before saving it")
+            sources = [] if self._source_path is None else [self._source_path]
+            receipt, paths = self._destinations(out, map_path, *sources)
+            existing = [
+                name
+                for path, name in ((out, "output file"), (map_path, "map file"))
+                if path.exists()
+            ]
+            if existing and not confirm(_replace_question(existing)):
+                return Saved(False, "Nothing was saved.")
+            warning = leftover_warning(out, map_path)
+            check_receipt(str(receipt))
+            check_new_paths([map_path, out], lambda: check_distinct(paths))
+            try:
+                publish_pair(
+                    out,
+                    map_path,
+                    self.result_text,
+                    map_data(self._token_map),
+                    force=bool(existing),
+                )
+            except MapExists:
+                raise SafeError(
+                    "a map file appeared while saving; nothing was written"
+                ) from None
+            done = "Saved the redacted text and its map."
+            if warning is not None:
+                done = f"{done} Also {warning}."
+            return self._finish(entry, receipt, "redact", done)
+
+    def restore(self, redacted: Path, map_path: Path) -> str:
+        """Put the original values back, using the map from the same redaction."""
+        with self._record("restore") as entry:
+            check_local_paths(str(redacted), str(map_path))
+            check_distinct([redacted, map_path])
+            text = read_input_file(redacted, "rehydrate input")
+            mapping = read_map(map_path)
+            counts: dict[str, int] = {}
+            fit_restored_output(text, mapping, counts)
+            try:
+                restored = rehydrate(text, mapping)
+            except TokenMismatch as error:
+                raise SafeError(
+                    f"{error}: this map belongs to a different redaction"
+                ) from None
+            self.source_text, self.source_label = text, redacted.name
+            self.findings, self.can_redact = (), False
+            self._source_path, self._counts = redacted, counts
+            self.result_kind, self.result_text = "restored", restored.text
+            self._token_map, self._restore_inputs = None, (redacted, map_path)
+            entry["counts"] = counts
+        return restore_summary(restored)
+
+    def save_restored(self, out: Path, confirm: Confirm) -> Saved:
+        """Save the restored text, asking before replacing a file."""
+        with self._record("save") as entry:
+            if self.result_kind != "restored":
+                raise SafeError("restore a redacted file before saving it")
+            redacted, map_path = self._restore_inputs
+            receipt, paths = self._destinations(out, map_path, redacted)
+            if out.exists() and not confirm(_replace_question(["output file"])):
+                return Saved(False, "Nothing was saved.")
+            warning = leftover_warning(out, map_path)
+            check_receipt(str(receipt))
+            check_new_paths([out], lambda: check_distinct(paths))
+            publish(out, self.result_text.encode("utf-8"))
+            done = "Saved the restored text."
+            if warning is not None:
+                done = f"{done} Also {warning}."
+            return self._finish(entry, receipt, "rehydrate", done)
