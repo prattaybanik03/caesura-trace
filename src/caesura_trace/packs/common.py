@@ -3,4 +3,4 @@ date orders. A name is found only where the document labels it."""
 
 from caesura_trace.core.packs import Pack
 
-COMMON = Pack(name="COMMON", version=2, prefixed=False, kinds=("EMAIL", "DOB", "NAME"))
+COMMON = Pack(name="COMMON", version=3, prefixed=False, kinds=("EMAIL", "DOB", "NAME"))

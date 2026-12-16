@@ -4,7 +4,7 @@ from caesura_trace.core.packs import Pack
 
 AU = Pack(
     name="AU",
-    version=2,
+    version=3,
     date_orders=("DMY", "YMD"),
     kinds=(
         "AU_TFN",
