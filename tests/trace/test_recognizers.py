@@ -193,7 +193,7 @@ def test_boundary_matrix(kind: str, before: str, after: str) -> None:
         pytest.param("TFN:\r", True, id="carriage-return"),
         pytest.param("TFN:\u2028", True, id="unicode-line-break"),
         pytest.param("TFN:\nx ", False, id="value-not-first-on-its-line"),
-        pytest.param("notTFN: ", False, id="embedded-label"),
+        pytest.param("nottfn: ", False, id="embedded-label"),
         pytest.param("TFNs: ", False, id="label-suffix"),
         pytest.param("", False, id="unlabelled-compact"),
     ],

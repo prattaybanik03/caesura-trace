@@ -9,8 +9,8 @@ LABEL_WINDOW = 40
 _S = r"[ \t\u00a0_-]*"  # between the words of a label: tax file, tax_file, tax-file
 _LABELS = {
     "AU_TFN": rf"TFN|tax{_S}file",
-    "AU_ABN": rf"ABN|australian{_S}business{_S}number",
-    "AU_ACN": rf"ACN|australian{_S}company{_S}number",
+    "AU_ABN": rf"ABN|A\.B\.N\.?|australian{_S}business{_S}number",
+    "AU_ACN": rf"ACN|A\.C\.N\.?|australian{_S}company{_S}number",
     "AU_MEDICARE": r"Medicare",
     "AU_IHI": rf"IHI|healthcare{_S}identifier",
     "AU_DVA": rf"DVA|veteran|(?:gold|white|orange){_S}card",
@@ -19,14 +19,23 @@ _LABELS = {
     "DOB": rf"DOB|D\.O\.B|date{_S}of{_S}birth|birth{_S}date|birthday|born",
 }
 # A label is a whole word, but "_" separates words: client_tfn, tax_file_no.
-# It may end in "number", "no" or "num": Tax file number, TFN_no.
+# So does a change of case in a camelCase key: clientTfn, ClientTFN,
+# clientTfnValue. A word that only holds a label's letters, such as
+# "abnormal", "isAbnormal" or "ABNORMAL", is not a label. A label may end in
+# "number", "no" or "num": Tax file number, TFN_no, patientMedicareNo.
+_CAMEL = r"(?-i:(?<=[a-z])(?=[A-Z]))"  # clientTfn: lower case, then upper case
+_CAMEL_END = rf"(?:{_CAMEL}|(?-i:(?<=[A-Z])(?=[A-Z][a-z])))"  # TFNValue
 _LABEL_PATTERNS = {
     kind: re.compile(
-        rf"(?<![^\W_])(?:{aliases})(?:{_S}(?:number|no|num))?(?![^\W_])",
+        rf"(?:(?<![^\W_])|{_CAMEL})(?:{aliases})(?:{_S}(?:number|no|num))?"
+        rf"(?:(?![^\W_])|{_CAMEL_END})",
         re.IGNORECASE,
     )
     for kind, aliases in _LABELS.items()
 }
+# A label in parentheses straight after the value, on its line: "... (TFN)".
+_AFTER_OPEN = re.compile(r"[ \t\u00a0]*\([ \t\u00a0]*")
+_AFTER_CLOSE = re.compile(r"[ \t\u00a0]*\)")
 # The characters str.splitlines() breaks on; "\r\n" is one break.
 _BREAK_CHARS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
 _LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
@@ -176,10 +185,12 @@ class LabelIndex:
     """Finds the label of a value in one text.
 
     A label counts on the value's own line, within LABEL_WINDOW characters
-    before it. It also counts when it ends the line directly above and the
-    value starts its line, and when it heads the value's column in a table:
-    consecutive rows with the same delimiter and cell count, whose first row
-    is the header. Tables are indexed once, on first use.
+    before it, or alone in parentheses straight after it, as in "(TFN)",
+    when the value's end is given. It also counts when it ends the line
+    directly above and the value starts its line, and when it heads the
+    value's column in a table: consecutive rows with the same delimiter and
+    cell count, whose first row is the header. Tables are indexed once, on
+    first use.
     """
 
     def __init__(self, text: str) -> None:
@@ -193,10 +204,11 @@ class LabelIndex:
         self._cells: list[tuple[int, int]] = []
         self._indexed = False
 
-    def distance(self, kind: KindKey, start: int) -> int | None:
+    def distance(self, kind: KindKey, start: int, end: int | None = None) -> int | None:
         """Characters between the label and the value, or None without one.
 
         A label on another line counts as LABEL_WINDOW, the farthest in reach.
+        A label after the value is looked for only when end is given.
         """
         pattern = _LABEL_PATTERNS.get(kind)
         if pattern is None:
@@ -208,11 +220,26 @@ class LabelIndex:
             gap = len(context) - match.end()
             if gap <= LABEL_WINDOW:
                 distance = gap
+        if end is not None:
+            after = self._after(pattern, end)
+            if after is not None and (distance is None or after < distance):
+                distance = after
         if distance is None and (
             self._above(pattern, start) or self._column(kind, pattern, start)
         ):
             distance = LABEL_WINDOW
         return distance
+
+    def _after(self, pattern: re.Pattern[str], end: int) -> int | None:
+        """The gap to a label alone in parentheses straight after the value."""
+        text = self._text
+        opening = _AFTER_OPEN.match(text, end)
+        if opening is None:
+            return None
+        label = pattern.match(text, opening.end())
+        if label is None or _AFTER_CLOSE.match(text, label.end()) is None:
+            return None
+        return label.start() - end
 
     def _above(self, pattern: re.Pattern[str], start: int) -> bool:
         text = self._text
@@ -289,6 +316,8 @@ class LabelIndex:
         return column in columns and not prefix.strip(' \t"')
 
 
-def label_distance(kind: KindKey, text: str, start: int) -> int | None:
+def label_distance(
+    kind: KindKey, text: str, start: int, end: int | None = None
+) -> int | None:
     """Distance to the value's label, if in reach. See LabelIndex."""
-    return LabelIndex(text).distance(kind, start)
+    return LabelIndex(text).distance(kind, start, end)

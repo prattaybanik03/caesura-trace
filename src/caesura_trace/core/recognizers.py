@@ -118,7 +118,7 @@ def recognize(
         if (
             _needs_label(kind, value)
             and (not known or value_key(kind, value) not in known)
-            and labels.distance(kind, match.start()) is None
+            and labels.distance(kind, match.start(), match.end()) is None
         ):
             continue
         basis: Basis = "format"

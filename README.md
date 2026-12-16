@@ -66,10 +66,13 @@ How it decides:
   unless it matches a value already identified in the document.
 - A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
-- A label counts shortly before the value on the same line, at the end of the
-  line directly above a value that starts its line, or at the head of the
-  value's column in a table. Labels inside keys such as `tax_file_number` or
-  `client_tfn` count.
+- A label counts shortly before the value on the same line, alone in
+  parentheses straight after it as in "(TFN)", at the end of the line directly
+  above a value that starts its line, or at the head of the value's column in
+  a table. Labels inside snake_case and camelCase keys such as
+  `tax_file_number`, `client_tfn` or `clientTfn` count, and so do the dotted
+  labels "A.B.N." and "A.C.N.". A word that only contains a label's letters,
+  such as "abnormal", does not.
 - The scanner checks for repeats of identified values even without another
   label. Each copy still needs a supported format and clear boundaries. For
   example, a digit followed by a space before a grouped number can make it
@@ -84,10 +87,10 @@ How it decides:
 
 What it misses or gets wrong:
 
-- A label written after the value, as in "(TFN)", two or more lines above it,
-  or followed by other words on the line above.
+- A label written after the value in any other way, as in "is my TFN", a
+  label two or more lines above the value, or one followed by other words on
+  the line above.
 - A table column whose header names no identifier, such as "ID".
-- A camelCase key such as `clientTfn`.
 - A TFN, ABN, ACN or Medicare number written as one run of digits in a sentence
   with no label.
 - Some grouped numbers that are not identifiers, such as order numbers, pass a

@@ -46,7 +46,9 @@ def resolve_overlaps(
     # NDIS though it passes a checksum.
     def rank(finding: Finding) -> tuple[bool, bool, int, float, int, int, int]:
         distance = (
-            None if labels is None else labels.distance(finding.kind, finding.start)
+            None
+            if labels is None
+            else labels.distance(finding.kind, finding.start, finding.end)
         )
         index = bisect_left(marks, finding.start)
         return (
