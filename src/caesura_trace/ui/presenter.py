@@ -2,8 +2,10 @@
 
 Open the sample or a file, or take typed or pasted text, scan it, redact
 it, restore a redacted file or an AI's reply, and save results with the
-command line's file guarantees. Values appear only in the texts the view
-shows. Messages, logs and receipts hold none, and the map is never shown.
+command line's file guarantees. A folder is scanned a few entries at a
+time, so the window stays responsive and can stop it; that writes nothing.
+Values appear only in the texts the view shows. Messages, logs and receipts
+hold none, and the map is never shown.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ from caesura_trace.adapters.files import (
     read_map,
     restore_summary,
 )
+from caesura_trace.adapters.folders import FolderScan, folder_summary
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import Finding, TokenMap
@@ -71,6 +74,10 @@ NO_MAP = (
     "redaction the reply answers"
 )
 
+# Entries a folder scan lists or scans between two redraws of the window.
+FOLDER_STEPS = 50
+FOLDER_NOTHING_WRITTEN = "nothing was written (no receipt)"
+
 Confirm = Callable[[str], bool]
 
 
@@ -89,6 +96,19 @@ class Copied:
 
     text: str
     message: str
+
+
+@dataclass(frozen=True)
+class FolderRow:
+    """A scanned file with findings: its name, masked if it holds a value."""
+
+    name: str
+    counts: dict[str, int]
+
+    @property
+    def label(self) -> str:
+        kinds = ", ".join(f"{k} {n}" for k, n in sorted(self.counts.items()))
+        return f"{self.name}: {kinds}"
 
 
 @dataclass(frozen=True)
@@ -178,6 +198,25 @@ class _Record:
             self._log(json.dumps(self.entry))
 
 
+class _EndOnError:
+    """Call end with the error's type if the block raises; the error goes on."""
+
+    def __init__(self, end: Callable[[type[BaseException]], None]) -> None:
+        self._end = end
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        if kind is not None:
+            self._end(kind)
+
+
 class Presenter:
     def __init__(
         self,
@@ -202,6 +241,10 @@ class Presenter:
         # The latest redaction's map, kept for a reply after the text changes.
         self._session_map: TokenMap | None = None
         self._map_unsaved = False
+        self._folder: FolderScan | None = None
+        self._folder_record: _Record | None = None
+        self.folder_rows: tuple[FolderRow, ...] = ()
+        self._folder_paths: tuple[Path, ...] = ()
 
     def _record(self, action: str) -> _Record:
         return _Record(self._log, self._policy, action)
@@ -221,11 +264,12 @@ class Presenter:
             entry["counts"] = self._counts
         return message
 
-    def open_file(self, path: Path) -> str:
+    def open_file(self, path: Path, label: str | None = None) -> str:
+        """Open a text file; label, if given, is shown in place of its name."""
         with self._record("open") as entry:
             check_local_paths(str(path))
             text = _read_text(path, "scan input")
-            message = self._show(text, path.name, path)
+            message = self._show(text, path.name if label is None else label, path)
             entry["counts"] = self._counts
         return message
 
@@ -294,6 +338,70 @@ class Presenter:
     def close_question(self) -> str | None:
         """The question to ask before closing, if a map exists only in memory."""
         return CLOSE_QUESTION if self._map_unsaved else None
+
+    @property
+    def folder_running(self) -> bool:
+        return self._folder is not None
+
+    def start_folder(self, path: Path) -> str:
+        """Begin scanning the folder at path; folder_step does the work."""
+        self.cancel_folder()
+        check_local_paths(str(path))
+        if not path.is_dir():
+            raise SafeError("choose a folder, not a file")
+        self.folder_rows, self._folder_paths = (), ()
+        self._folder_record = self._record("scan folder")
+        self._folder_record.__enter__()["cancelled"] = False
+        self._folder = FolderScan(path)
+        return self._folder_progress(self._folder)
+
+    @staticmethod
+    def _folder_progress(folder: FolderScan) -> str:
+        if folder.listing:
+            done = f"Listing the folder: {folder.listed:,} found"
+        else:
+            done = f"Scanning the folder: {folder.scanned:,} of {folder.listed:,}"
+        return f"{done}; nothing is written. Cancel scan stops it."
+
+    def _end_folder(self, kind: type[BaseException] | None = None) -> None:
+        """Forget the running scan and log it, with the type of what stopped it."""
+        record, self._folder, self._folder_record = self._folder_record, None, None
+        if record is not None:
+            record.__exit__(kind, None, None)
+
+    def folder_step(self, steps: int = FOLDER_STEPS) -> str:
+        """List or scan a few more entries; the message says how far it got."""
+        folder = self._folder
+        if folder is None or self._folder_record is None:
+            raise SafeError("no folder scan is running")
+        with _EndOnError(self._end_folder):
+            done = folder.advance(steps)
+        if not done:
+            return self._folder_progress(folder)
+        report = folder.report()
+        listed = [
+            (index, item) for index, item in enumerate(report.files) if item.findings
+        ]
+        self.folder_rows = tuple(
+            FolderRow(item.path, dict(item.counts)) for _, item in listed
+        )
+        self._folder_paths = tuple(folder.source(index) for index, _ in listed)
+        self._folder_record.entry["counts"] = dict(report.counts)
+        self._end_folder()
+        return f"{folder_summary(report)}; {FOLDER_NOTHING_WRITTEN}"
+
+    def cancel_folder(self) -> str:
+        """Stop a running folder scan; what it found so far is dropped."""
+        if self._folder_record is None:
+            return "No folder scan is running."
+        self._folder_record.entry["cancelled"] = True
+        self._end_folder()
+        return "Folder scan cancelled; nothing was written."
+
+    def open_listed(self, index: int) -> str:
+        """Open a file the folder scan listed, as Open file… would."""
+        row, path = self.folder_rows[index], self._folder_paths[index]
+        return self.open_file(path, label=row.name)
 
     def redact(self) -> str:
         with self._record("redact") as entry:
