@@ -44,13 +44,17 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.12"
+          # A release build restores no cache that another run could have written.
+          enable-cache: false
+      # The environment uses setup-python's interpreter; the build tools go
+      # into that environment, installed from wheels matching their hashes.
       - name: Install the locked package and the pinned build tools
         env:
-          UV_PYTHON: python
           UV_PYTHON_PREFERENCE: only-system
         run: |
-          uv sync --locked --no-dev
-          uv pip install --require-hashes -r packaging/requirements-build.txt
+          uv sync --locked --no-dev --python python
+          uv pip install --python .venv --no-build --require-hashes \
+            -r packaging/requirements-build.txt
       - name: Build the app
         run: >
           uv run --no-sync pyinstaller --noconfirm --clean --windowed
@@ -66,25 +70,38 @@ jobs:
         run: mv "dist/Caesura Trace.exe" "dist/$ASSET"
       - name: Check the Windows app runs the command line
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $app = Join-Path dist $env:ASSET
-          $p = Start-Process -FilePath $app -Wait -PassThru -ArgumentList @(
+          $p = Start-Process -FilePath $app -PassThru -ArgumentList @(
             'demo', '--out', 'smoke-sample.txt', '--receipt', 'smoke-receipt.jsonl')
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force
+            throw "demo did not finish in 2 minutes"
+          }
+          $p.WaitForExit()
           if ($p.ExitCode -ne 0) { throw "demo exited $($p.ExitCode)" }
           if (-not (Test-Path smoke-sample.txt)) { throw "no sample written" }
           uv run --no-sync caesura-trace verify-receipt smoke-receipt.jsonl
           if ($LASTEXITCODE -ne 0) { throw "receipt did not verify" }
       - name: Check the Windows app opens its window
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $p = Start-Process -FilePath (Join-Path dist $env:ASSET) -PassThru
           Start-Sleep -Seconds 20
           if ($p.HasExited) { throw "the app closed by itself: $($p.ExitCode)" }
-          Stop-Process -Id $p.Id
+          # A one-file app runs its window in a child process; an error dialog
+          # would keep the process alive without this window.
+          $window = Get-Process | Where-Object { $_.MainWindowTitle -eq 'Caesura Trace' }
+          Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:ASSET" } |
+            Stop-Process -Force
+          if (-not $window) { throw "no window titled Caesura Trace" }
       - name: Check the macOS app runs the command line and opens its window
         if: runner.os == 'macOS'
+        timeout-minutes: 5
         run: |
           app="dist/Caesura Trace.app/Contents/MacOS/Caesura Trace"
           "$app" demo --out smoke-sample.txt --receipt smoke-receipt.jsonl
@@ -95,7 +112,7 @@ jobs:
           kill -0 "$pid"
           kill "$pid"
       - name: Attest the build
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/${{ matrix.asset }}
@@ -106,7 +123,7 @@ jobs:
           if-no-files-found: error
 
   draft-release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
