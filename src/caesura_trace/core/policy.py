@@ -104,7 +104,14 @@ def _numeric(compact: str, *grouped: tuple[str, str, int | None]) -> str:
 _SPACED9 = f"{_G3}{_SP}{_G3}{_SP}{_G3}"
 _HYPHEN9 = f"{_G3}-{_G3}-{_G3}"
 _FORMS = {
-    "AU_TFN": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3), (_HYPHEN9, "-", 3)),
+    # An older TFN has 8 digits, grouped 3-3-2; see recognizers._needs_label.
+    "AU_TFN": _numeric(
+        r"[0-9]{8,9}",
+        (_SPACED9, _SP, 3),
+        (_HYPHEN9, "-", 3),
+        (f"{_G3}{_SP}{_G3}{_SP}[0-9]{{2}}", _SP, 2),
+        (f"{_G3}-{_G3}-[0-9]{{2}}", "-", 2),
+    ),
     "AU_ABN": _numeric(
         r"[0-9]{11}",
         (rf"[0-9]{{2}}(?:{_SP}[0-9]{{3}}){{3}}", _SP, 3),

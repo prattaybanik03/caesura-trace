@@ -81,8 +81,13 @@ def _valid_dob(value: str, date_orders: frozenset[str]) -> bool:
     )
 
 
+def _older_tfn(kind: KindKey, value: str) -> bool:
+    """An 8-digit TFN, in any written form."""
+    return kind == "AU_TFN" and len(checksums.digits_only(value)) == 8
+
+
 def _needs_label(kind: KindKey, value: str) -> bool:
-    if kind in _LABELLED or kind == "DOB":
+    if kind in _LABELLED or kind == "DOB" or _older_tfn(kind, value):
         return True
     # Grouped by spaces, or by hyphens outside a Medicare number, a value
     # needs no label. A compact Medicare card with a separated IRN still does.
@@ -138,7 +143,9 @@ def recognize(
         if validator is not None:
             if not validator(checksums.digits_only(value)):
                 continue
-            basis = "checksum"
+            # An 8-digit TFN's check is weak and from secondary sources: its
+            # label found it, so a nearer label of another kind outranks it.
+            basis = "label" if _older_tfn(kind, value) else "checksum"
         elif labelled_validator is not None or kind == "DOB":
             valid = (
                 _valid_dob(value, date_orders)

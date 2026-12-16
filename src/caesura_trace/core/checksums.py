@@ -51,15 +51,17 @@ def _weighted_sum(digits: list[int], weights: tuple[int, ...]) -> int:
 
 
 def valid_tfn(digits: str) -> bool:
-    """A 9-digit Tax File Number whose weighted sum is divisible by 11.
+    """A Tax File Number of 9 digits, or an older one of 8.
 
-    Weights 1, 4, 3, 7, 5, 8, 6, 9, 10. No public ATO page we could read
-    states the check; this rule follows the widely used weights given by
-    secondary sources (among them python-stdnum). Older 8-digit TFNs are
-    not accepted: sources give conflicting rules for them.
+    Weights 1, 4, 3, 7, 5, 8, 6, 9, 10, and the weighted sum is divisible
+    by 11. An 8-digit TFN takes the first eight weights. No public ATO page
+    we could read states either check: both follow the widely used weights
+    given by secondary sources (among them python-stdnum), not a published
+    ATO specification. Other secondary sources give other rules for 8
+    digits, so the scanner takes an 8-digit TFN only beside a TFN label.
     """
-    d = _digits(digits, 9)
-    return d is not None and _weighted_sum(d, _TFN_WEIGHTS) % 11 == 0
+    d = _digits(digits, 8, 9)
+    return d is not None and _weighted_sum(d, _TFN_WEIGHTS[: len(d)]) % 11 == 0
 
 
 def valid_abn(digits: str) -> bool:

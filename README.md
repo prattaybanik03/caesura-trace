@@ -64,6 +64,10 @@ How it decides:
   a label. TFNs, ABNs and ACNs also support hyphens between groups.
   A TFN, ABN, ACN or Medicare number written as one run of digits needs a label
   unless it matches a value already identified in the document.
+- An older 8-digit TFN, run together or grouped 3-3-2 with spaces or hyphens,
+  always needs a label unless it matches a value already identified in the
+  document. Its check uses weights given by secondary sources, not a
+  published ATO specification.
 - A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
 - A label counts shortly before the value on the same line, alone in

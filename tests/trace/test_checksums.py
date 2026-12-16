@@ -35,6 +35,19 @@ def make_tfn(rng: random.Random) -> str:
             return _text([*body, check])
 
 
+TFN8_WEIGHTS = (1, 4, 3, 7, 5, 8, 6, 9)
+
+
+def make_tfn8(rng: random.Random) -> str:
+    """An older 8-digit TFN: draw 7 digits, solve the 8th (weight 9) mod 11."""
+    while True:
+        body = _digits(rng, 7)
+        total = sum(d * w for d, w in zip(body, TFN8_WEIGHTS[:7], strict=True))
+        last = (-total * 5) % 11  # 5 is the inverse of 9 mod 11
+        if last < 10:
+            return _text([*body, last])
+
+
 def make_abn(rng: random.Random) -> str:
     """Draw the last 9 digits; pick the first two so the sum is 0 mod 89."""
     while True:
@@ -142,10 +155,26 @@ def test_wrong_length_non_digits_and_empty(kind: str) -> None:
     assert not valid(value[:-1] + "٣")  # an Arabic-Indic digit is not 0-9
 
 
-def test_eight_digit_tfn_is_refused() -> None:
+def test_eight_digit_tfn_follows_its_weighted_sum() -> None:
     rng = random.Random(SEED)
-    for _ in range(200):
-        assert not cs.valid_tfn(_text(_digits(rng, 8)))
+    accepted = 0
+    for _ in range(2000):
+        value = _digits(rng, 8)
+        total = sum(d * w for d, w in zip(value, TFN8_WEIGHTS, strict=True))
+        assert cs.valid_tfn(_text(value)) is (total % 11 == 0)
+        accepted += total % 11 == 0
+    assert 0 < accepted < 400  # about one in eleven
+
+
+def test_eight_digit_tfn_catches_each_single_digit_change() -> None:
+    rng = random.Random(SEED)
+    for _ in range(20):
+        value = make_tfn8(rng)
+        assert cs.valid_tfn(value)
+        for i in range(8):
+            for digit in range(10):
+                if str(digit) != value[i]:
+                    assert not cs.valid_tfn(_changed(value, i, digit))
 
 
 def test_medicare_first_digit_range() -> None:
