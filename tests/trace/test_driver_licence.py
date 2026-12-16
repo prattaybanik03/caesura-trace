@@ -7,6 +7,7 @@ from random import Random
 import pytest
 
 from caesura_trace.core.checksums import valid_acn, valid_medicare, valid_tfn
+from caesura_trace.core.policy import MONTHS
 from caesura_trace.core.redact import redact, rehydrate
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
@@ -126,6 +127,46 @@ def ranges_and_service_numbers() -> dict[str, str]:
 )
 def test_a_range_or_service_number_is_not_a_licence(label: str, shape: str) -> None:
     assert found(f"{label}{ranges_and_service_numbers()[shape]}") == []
+
+
+def dates_after() -> dict[str, str]:
+    """A date in each form the date-of-birth rules read, drawn from a seed."""
+    rng = Random(19)
+    day, month = rng.randrange(13, 29), rng.randrange(1, 10)
+    year = rng.randrange(2026, 2036)
+    name = MONTHS[month - 1]
+    return {
+        "dd/mm/yyyy": f"{day}/{month:02d}/{year}",
+        "d/m/yy": f"{day}/{month}/{year % 100:02d}",
+        "yyyy-mm-dd": f"{year}-{month:02d}-{day}",
+        "iso-date-time": f"{year}-{month:02d}-{day}T{month + 10}:{day + 20}",
+        "yyyy/mm/dd": f"{year}/{month:02d}/{day}",
+        "dd-mm-yyyy": f"{day}-{month:02d}-{year}",
+        "d.m.yyyy": f"{day}.{month}.{year}",
+        "d-mon-yyyy": f"{day}-{name[:3].title()}-{year}",
+        "d-month-yyyy": f"{day} {name.title()} {year}",
+        "ordinal-month-yyyy": f"{day}th {name[:3]} {year}",
+    }
+
+
+@pytest.mark.parametrize("after", sorted(dates_after()))
+@pytest.mark.parametrize(
+    "shape", ["eight-digits", "spaced-three-three-four", "hyphens-two-two-four"]
+)
+def test_found_before_a_space_and_a_date(shape: str, after: str) -> None:
+    value = number(20, shape)
+    only(f"Licence number: {value} {dates_after()[after]}", value)
+
+
+@pytest.mark.parametrize("after", ["year", "compact-date", "four-digits"])
+def test_not_found_before_a_space_and_a_plain_number(after: str) -> None:
+    rng = Random(21)
+    plain = {
+        "year": f"{rng.randrange(2026, 2036)}",
+        "compact-date": f"{rng.randrange(13, 29)}0{rng.randrange(1, 10)}2030",
+        "four-digits": f"{rng.randrange(10_000):04d}",
+    }
+    assert found(f"Licence number: {number(22)} {plain[after]}") == []
 
 
 UNLABELLED = {

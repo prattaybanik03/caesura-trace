@@ -140,6 +140,19 @@ _TIME = (
 )
 _LOCAL_CHARS = r"A-Za-z0-9!#$%&'*+/=?^_{}|~\x60\-"
 _DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+# The date forms the date-of-birth rules read, but for eight digits run
+# together, which cannot be told from any other number.
+_SEPARATED_DATE = (
+    rf"[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}(?:{_TIME})?|"
+    r"[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}|"
+    rf"[0-9]{{2}}-[0-9]{{2}}-{_YEAR}|"
+    rf"[0-9]{{1,2}}/[0-9]{{1,2}}/{_YEAR}|"
+    rf"[0-9]{{1,2}}\.[0-9]{{1,2}}\.{_YEAR}|"
+    rf"[0-9]{{1,2}}-{_MONTH}-{_YEAR}|"
+    rf"[0-9]{{1,2}}{_ORDINAL}{_SP}{_MONTH}(?:,?{_SP}[0-9]{{4}}|{_SP}[0-9]{{2}})|"
+    rf"{_MONTH}{_SP}[0-9]{{1,2}}{_ORDINAL},?{_SP}[0-9]{{4}}"
+)
+_NO_DATE = rf"(?!(?:{_SEPARATED_DATE})(?![^\W_]))"  # no date starts here
 _G3 = r"[0-9]{3}"
 _FIRST = r"(?=[A-Za-z]{0,3}[0-9])[A-Za-z0-9]{1,4}"  # a group holding a digit
 
@@ -221,13 +234,16 @@ _FORMS = {
     "AU_PASSPORT": r"(?<!<)[A-Za-z]{1,2}[0-9]{7}(?!<)",
     # A licence or licence card number: 6 to 10 letters and digits, at least 4
     # of them digits, run together or grouped by single spaces or hyphens, a
-    # digit in the first group. It never touches another number by a space or
-    # hyphen, so part of a longer number is never taken.
+    # digit in the first group. It never touches another number by a hyphen,
+    # nor by a space unless that number is a date, so part of a longer number
+    # is not taken. A spaced group never starts a date, and the value never
+    # ends where a date or time goes on: 12/, 12:.
     "AU_DRIVER_LICENCE": (
         rf"(?<!<)(?<![0-9]{_JOIN})"
         r"(?:(?=(?:[A-Za-z]{0,6}[0-9]){4})[A-Za-z0-9]{6,10}"
-        rf"|{_FIRST}(?:{_SP}[0-9]{{2,4}}){{1,3}}|{_FIRST}(?:-[0-9]{{2,4}}){{1,3}})"
-        rf"(?!{_JOIN}[0-9]|<)"
+        rf"|{_FIRST}(?:{_SP}{_NO_DATE}[0-9]{{2,4}}){{1,3}}"
+        rf"|{_FIRST}(?:-[0-9]{{2,4}}){{1,3}})"
+        rf"(?!-[0-9]|[/.:][0-9]|<|{_SP}{_NO_DATE}[0-9])"
     ),
     "AU_PHONE": _numeric(
         r"(?:0|\+61)4[0-9]{8}|(?:\(0[2378]\)|0[2378]|\+61[2378])[0-9]{8}",
@@ -241,17 +257,8 @@ _FORMS = {
         rf"[{_LOCAL_CHARS}]+(?:\.[{_LOCAL_CHARS}]+)*"
         rf"@(?:{_DOMAIN_LABEL}\.)+[A-Za-z]{{2,63}}(?!-|\.[^\W_])"
     ),
-    "DOB": (
-        rf"[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}(?:{_TIME})?|"
-        r"[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}|"
-        r"[0-9]{8}|"  # DDMMYYYY or YYYYMMDD, as the date orders allow
-        rf"[0-9]{{2}}-[0-9]{{2}}-{_YEAR}|"
-        rf"[0-9]{{1,2}}/[0-9]{{1,2}}/{_YEAR}|"
-        rf"[0-9]{{1,2}}\.[0-9]{{1,2}}\.{_YEAR}|"
-        rf"[0-9]{{1,2}}-{_MONTH}-{_YEAR}|"
-        rf"[0-9]{{1,2}}{_ORDINAL}{_SP}{_MONTH}(?:,?{_SP}[0-9]{{4}}|{_SP}[0-9]{{2}})|"
-        rf"{_MONTH}{_SP}[0-9]{{1,2}}{_ORDINAL},?{_SP}[0-9]{{4}}"
-    ),
+    # Or eight digits run together: DDMMYYYY or YYYYMMDD, as the date orders allow.
+    "DOB": rf"{_SEPARATED_DATE}|[0-9]{{8}}",
 }
 # No Unicode letter or digit touches a value. A digit after "+" belongs to an
 # international number. Any change to these rules bumps RULES_VERSION

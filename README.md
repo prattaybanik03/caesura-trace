@@ -108,10 +108,11 @@ How it decides:
   are reported as one kind: 6 to 10 letters and digits holding at least 4
   digits, run together or grouped by single spaces or hyphens. A year range
   (2019-20, 2019-2024 or 2019 2024), a time range (0900-1700) and a 13 xx xx,
-  1300, 1800 or 1900 number are not read as one. Its labels are driver
-  licence, driver license, driver's licence and drivers license, alone or
-  with number, no or #, DL number, licence number, no or #, licence or
-  permit number, licence card number, and card number when "licence" or
+  1300, 1800 or 1900 number are not read as one. A licence number followed
+  by a space and a date, such as an expiry date, is still read. Its labels
+  are driver licence, driver license, driver's licence and drivers license,
+  alone or with number, no or #, DL number, licence number, no or #, licence
+  or permit number, licence card number, and card number when "licence" or
   "license" is on the same line.
   Customer reference number (CRN) is not a licence label. Keys such as
   `passportNumber`, `driver_licence_no` and `licenceCardNumber` count. Where
@@ -209,9 +210,10 @@ What it misses or gets wrong:
   one under a bare "Licence:" or "Document number:" with no "passport" on
   the line. Passport numbers in a machine-readable zone (MRZ) line are not
   read. A licence number of fewer than 4 digits, one written with both a
-  space and a hyphen, and one with a space or hyphen and another number
-  straight after it, as in a year, are not found. Neither is a licence
-  number grouped 2-2-4, 4-2-2 or 2-2-2 that reads as a date. A number beside
+  space and a hyphen, one with a hyphen and another number straight after
+  it, and one with a space and a number that is not a date straight after
+  it, as in a year, are not found. Neither is a licence number grouped
+  2-2-4, 4-2-2 or 2-2-2 that reads as a date. A number beside
   a licence label, such as a business licence or permit number, is masked as
   a driver licence number.
 - A name with no label, title or greeting, such as one in a sentence, a name
