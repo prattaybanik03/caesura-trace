@@ -282,3 +282,23 @@ def test_medicare_reference_number_after_a_space() -> None:
 def test_required_labels(kind: str) -> None:
     _, value = written_forms(7)[kind][0]
     assert spans(value, kind) == []
+
+
+@pytest.mark.parametrize("month", ["June", "July"], ids=["midyear", "next-month"])
+def test_four_letter_month_first(month: str) -> None:
+    year = random.Random(42).randrange(1970, 2000)
+    text = f"DOB: {month} 3, {year}"
+    assert spans(text, "DOB") == [(5, len(text))]
+
+
+@pytest.mark.parametrize("sep", ["\t", ";", "|"], ids=["tab", "semicolon", "pipe"])
+def test_table_keeps_header_delimiter(sep: str) -> None:
+    rng = random.Random(43)
+    rows = [
+        f"notes{sep}TFN",
+        f"one, two{sep}{make_tfn(rng)}",
+        f"three{sep}{make_tfn(rng)}",
+    ]
+    text = "\n".join(rows)
+    end = len(rows[0]) + 1 + len(rows[1])
+    assert spans(text, "AU_TFN") == [(end - 9, end), (len(text) - 9, len(text))]

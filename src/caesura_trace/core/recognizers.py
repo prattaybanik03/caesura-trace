@@ -44,7 +44,7 @@ def _valid_dob(value: str, date_orders: frozenset[str]) -> bool:
         for part in re.findall(r"[0-9]+|[^\W\d_]+", value)
         if part.lower() not in _ORDINALS
     )
-    if len(first) == 4:
+    if len(first) == 4 and first.isdigit():
         return "YMD" in date_orders and _calendar_date(
             int(first), int(second), int(third)
         )

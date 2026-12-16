@@ -14,7 +14,7 @@ from pydantic import Field, StringConstraints
 
 from caesura_trace.core.models import Frozen, KindKey
 
-RULES_VERSION = "trace-0.2"  # the core's own rules; bump on any change to them
+RULES_VERSION = "trace-0.3"  # the core's own rules; bump on any change to them
 
 
 class Pack(Frozen):
@@ -57,7 +57,7 @@ def check_packs(packs: Sequence[Pack]) -> tuple[Pack, ...]:
 def policy_version(packs: Sequence[Pack]) -> str:
     """The rules version, then "+NAME-VERSION" per pack in name order.
 
-    For example "trace-0.2+AU-2+COMMON-2". The grammar is fixed, because
+    For example "trace-0.3+AU-2+COMMON-2". The grammar is fixed, because
     receipts record it: ^trace-[0-9]+\\.[0-9]+(\\+[A-Z][A-Z0-9]*-[0-9]+)+$
     """
     return RULES_VERSION + "".join(

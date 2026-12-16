@@ -154,16 +154,21 @@ def _cells(row: str, delimiter: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _row_shape(row: str) -> tuple[str, int] | None:
+def _row_shape(row: str, previous: tuple[str, int] | None) -> tuple[str, int] | None:
     """The row's delimiter and cell count, or None if it is not a table row."""
+    fallback = None
     for delimiter in _DELIMITERS:
         if delimiter in row:
             count = (
                 len(_cells(row, delimiter)) if '"' in row else row.count(delimiter) + 1
             )
             if count > 1:
-                return delimiter, count
-    return None
+                shape = (delimiter, count)
+                if previous is None or previous == shape:
+                    return shape
+                if fallback is None:
+                    fallback = shape
+    return fallback
 
 
 class LabelIndex:
@@ -183,6 +188,8 @@ class LabelIndex:
         self._shapes: list[tuple[str, int] | None] = []
         self._headers: list[int] = []
         self._labelled: dict[tuple[int, KindKey], frozenset[int]] = {}
+        self._cached_row = -1
+        self._cells: list[tuple[int, int]] = []
         self._indexed = False
 
     def distance(self, kind: KindKey, start: int) -> int | None:
@@ -234,7 +241,7 @@ class LabelIndex:
         self._ends.append(len(text))
         previous = None
         for row, (start, end) in enumerate(zip(self._starts, self._ends, strict=True)):
-            shape = _row_shape(text[start:end])
+            shape = _row_shape(text[start:end], previous)
             self._shapes.append(shape)
             if shape is not None and shape == previous:
                 self._headers.append(self._headers[-1])
@@ -273,9 +280,11 @@ class LabelIndex:
             return False
         row_start = self._starts[row]
         offset = start - row_start
-        cells = _cells(self._text[row_start : self._ends[row]], shape[0])
-        column = next(i for i, (_, end) in enumerate(cells) if offset <= end)
-        prefix = self._text[row_start + cells[column][0] : start]
+        if row != self._cached_row:
+            self._cells = _cells(self._text[row_start : self._ends[row]], shape[0])
+            self._cached_row = row
+        column = bisect_right(self._cells, offset, key=lambda cell: cell[0]) - 1
+        prefix = self._text[row_start + self._cells[column][0] : start]
         return column in columns and not prefix.strip(' \t"')
 
 
