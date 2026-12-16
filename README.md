@@ -61,6 +61,7 @@ sample, already scanned, with each finding highlighted and its kind written
 beside it. From there:
 
 - **Open file…** (Ctrl+O) opens a UTF-8 text file of up to 16 MiB.
+- **Show sample** goes back to the built-in synthetic sample.
 - **Redact** (Ctrl+R) shows the redacted text beside the original.
 - **Save…** (Ctrl+S) saves the redacted text and its map together. You choose
   where the map goes. It holds the original values: keep it on your machine and
@@ -69,9 +70,11 @@ beside it. From there:
   restored text and offers to save it.
 
 The window asks before replacing an existing file and does not display the
-map's contents. Each save adds a receipt entry to `caesura_audit.jsonl` in the
-folder of the saved output; viewing the sample writes nothing. Like the
-commands, the window works offline.
+map's contents: it refuses to open a map file as text. Each save adds a
+receipt entry to `caesura_audit.jsonl` in the folder of the saved output;
+viewing the sample writes nothing. Like the commands, the window works
+offline. Very large files, several MiB of dense identifiers, can take a while
+to scan and show in the window.
 
 The window uses Tk from Python's standard library. On Linux, install the system
 Tk package first, for example `python3-tk`. Without Tk, `caesura-trace ui` says
