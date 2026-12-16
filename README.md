@@ -78,6 +78,12 @@ sample, already scanned, with each finding highlighted and its kind written
 beside it. From there:
 
 - **Open file…** (Ctrl+O) opens a UTF-8 text file of up to 16 MiB.
+- **Scan folder…** scans every text file in a folder, with the same rules and
+  skips as `caesura-trace scan` on a folder. The status line shows its
+  progress, and **Cancel scan** stops it. When it is done, a list shows each
+  file with findings and its counts by kind, and the status line gives the
+  skips by reason. A name that holds an identifier is shown as
+  `file N (its name holds a KIND)`. Choose a file in the list to open it.
 - **Show sample** goes back to the built-in synthetic sample.
 - **Paste** replaces the text with the clipboard's. You can also type in the
   original pane, or paste at the cursor with Ctrl+V. Findings are highlighted
@@ -110,7 +116,8 @@ over 16 MiB is refused.
 The window asks before replacing an existing file and does not display the
 map's contents: it refuses to open or paste a map as text. Each save adds a
 receipt entry to `caesura_audit.jsonl` in the folder of the saved output;
-viewing the sample, copying and restoring a reply write nothing. Like the
+viewing the sample, scanning a folder, copying and restoring a reply write
+nothing. Like the
 commands, the window works offline. Very large files, several MiB of dense
 identifiers, can take a while to scan and show in the window.
 
