@@ -50,6 +50,13 @@ def form(kind: str, value: str) -> str:
     if kind == "EMAIL":
         assert bool(re.fullmatch(r"[a-z0-9.]+@example\.(com|org|net)", value))
         return "email"
+    if kind == "NAME":  # its shape: A for a run of capitals, a for lower case
+        word = r"[^\W\d_]+"
+        assert bool(re.fullmatch(rf"{word}(?:(?:, | |-|'){word})*", value))
+        shape = "".join(
+            "A" if c.isupper() else "a" if c.isalpha() else c for c in value
+        )
+        return re.sub(r"(.)\1+", r"\1", shape)
     if kind == "DOB":
         plain = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=[a-z])\.", "", value)
         dates = ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d %b %Y", "%d %B %Y")
@@ -134,11 +141,11 @@ def check_cases(lines: list[bytes]) -> None:
             assert end <= e.start < e.end <= len(case.text)
             end = e.end
             forms[e.kind][form(e.kind, case.text[e.start : end])] += 1
-    layouts = {"table", "form", "json", "prose", "noisy"}
+    layouts = {"table", "form", "json", "prose", "noisy", "names"}
     assert counts.keys() == {"clinical", "tax", "legal", "retail", "negative"} | layouts
-    assert counts["negative"] == 40 + 30
+    assert counts["negative"] == 40 + 30 + 12
     assert all(counts[name] == 24 for name in layouts)
-    assert counts.total() - sum(counts[name] for name in layouts) - 70 == 192
+    assert counts.total() - sum(counts[name] for name in layouts) - 82 == 192
     assert later.keys() == layouts
     assert all(len(found) >= 4 for found in later.values())
     labels = {"Order ID", "SKU", "Invoice", "Tracking"}

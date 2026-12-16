@@ -45,6 +45,7 @@ Category = Literal[
     "json",
     "prose",
     "noisy",
+    "names",
     "negative",
 ]
 
@@ -394,6 +395,97 @@ def hard_negatives(rng: Random) -> Iterator[str]:
         yield f"Version {rng.randint(1, 9)}.{rng.randint(1, 12)}.2024 released"
 
 
+# Invented combinations of common given and family names from many
+# backgrounds. A drawn name is not a person.
+_GIVEN = (
+    "Jarrah Kirra Allira Minh Thao Wei Jian Priya Arjun Fatima Omar Eleni Nikos "
+    "Giulia Marco Olivia Thomas Siosaia Zoë José"
+)
+_FAMILY = (
+    "Mosby Nona Ahmat Nguyen Tran Nguyễn Wang Chen Sharma Patel Haddad Khoury "
+    "Papadopoulos Georgiou Rossi Romano Smith Taylor Fifita García"
+)
+GIVEN, FAMILY = _GIVEN.split(), _FAMILY.split()
+NAME_LABELS = (
+    "Name",
+    "Full name",
+    "Patient name",
+    "Client name",
+    "Customer name",
+    "Applicant name",
+    "Surname",
+    "Next of kin",
+)
+
+
+def person(rng: Random, n: int) -> str:
+    given, family = rng.choice(GIVEN), rng.choice(FAMILY)
+    forms = (
+        f"{given} {family}",
+        f"{given} {rng.choice(('van', 'de', 'bin', 'da', 'al'))} {family}",
+        f"{given} {family}-{rng.choice(FAMILY)}",
+        f"{given} {rng.choice(('O', 'D'))}'{rng.choice(('Brien', 'Souza', 'Neill'))}",
+        f"{given} {rng.choice(GIVEN)} {family}",
+        f"{given} {family}".upper(),
+    )
+    return forms[n % len(forms)]
+
+
+def labelled_names(rng: Random, i: int) -> Text:
+    """Names where the document labels them: fields, greetings, titles, tables."""
+    out = Text()
+    name = person(rng, i // 8)
+    given, family = rng.choice(GIVEN), rng.choice(FAMILY)
+    match i % 8:
+        case 0:
+            # The last of these puts the name on the line below its label:
+            # a name the scanner is expected to miss.
+            separator = ": " if i < 16 else ":\n"
+            out.add("Intake form\n", rng.choice(NAME_LABELS), separator)
+            out.value("NAME", name)
+            out.add("\nReason: follow-up review")
+        case 1:
+            out.add('{\n  "firstName": "').value("NAME", given)
+            out.add('",\n  "lastName": "').value("NAME", family).add('"\n}')
+        case 2:
+            out.add("Dear ").value("NAME", name)
+            out.add(",\nThank you for your letter about the account.")
+        case 3:
+            out.add("Appointment with Dr ").value("NAME", family)
+            out.add(" on Monday at 10am.")
+        case 4:
+            delimiter = (",", "\t", " | ", ";")[i // 8 % 4]
+            out.add(delimiter.join(("Full name", "Ref")))
+            for row in range(2):
+                out.add("\n").value("NAME", person(rng, i // 8 + row))
+                out.add(delimiter, f"r{row}")
+        case 5:
+            out.add("Surname: ").value("NAME", f"{family.upper()}, {given}")
+            out.add("\nNotes: ").value("NAME", f"{given} {family}")
+            out.add(" attended.")
+        case 6:
+            out.add("Client name: ").value("NAME", name)
+            out.add("\nCalled back. ").value("NAME", name).add(" will visit.")
+        case _:
+            out.add("Referred by Ms ").value("NAME", f"{given} {family}").add(".")
+    return out
+
+
+def name_negatives(rng: Random) -> Iterator[str]:
+    """Greetings and fields with no name, and names with no label."""
+    yield "Dear Sir/Madam,\nPlease find the invoice attached."
+    yield "Dear Valued Customer,\nYour order has shipped."
+    yield "Dear All,\nThe office closes early on Friday."
+    yield "Name: N/A"
+    yield "Client name: TBC"
+    yield "Name: the applicant must sign below."
+    yield "File name: Annual Report"
+    yield f"Company name: {rng.choice(FAMILY)} Holdings"
+    yield "Delivery to 12 Kingfisher Dr Smithfield today."
+    for _ in range(3):
+        yield f"I met {rng.choice(GIVEN)} {rng.choice(FAMILY)} at the clinic."
+
+
 def cases(seed: int) -> Iterator[Case]:
     rng = Random(seed)
     seen: Counter[str] = Counter()
@@ -461,6 +553,19 @@ def cases(seed: int) -> Iterator[Case]:
                 entities=tuple(built.spans),
             )
     for text in hard_negatives(rng):
+        index += 1
+        yield Case(id=f"case-{index:04d}", category="negative", text=text, entities=())
+    # Labelled names, added last so the cases above stay as they were.
+    for i in range(24):
+        built = labelled_names(rng, i)
+        index += 1
+        yield Case(
+            id=f"case-{index:04d}",
+            category="names",
+            text=built.text,
+            entities=tuple(built.spans),
+        )
+    for text in name_negatives(rng):
         index += 1
         yield Case(id=f"case-{index:04d}", category="negative", text=text, entities=())
 

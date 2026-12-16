@@ -27,6 +27,15 @@ negative cases hold order numbers, references, appointment dates, invoices and
 version strings. Some planted values are ones a rule-based scanner is expected
 to miss.
 
+Last come 24 cases with names where the document labels them: field labels,
+JSON keys, greetings, titles, table columns, a `SURNAME, Given` field and a
+labelled name that appears again. One puts the name on the line below its
+label, which the scanner is expected to miss. Twelve more negative cases hold
+greetings and fields with no name (`Dear Sir/Madam`, `N/A`), a file or company
+name, a street ending "Dr" and names in sentences with no label. The names are
+drawn from short lists of common given and family names from many
+backgrounds. A drawn combination is not a person.
+
 The same maintainers wrote these cases and Caesura Trace's rules, and revised
 the rules while the cases existed. This is a development set, not a held-out
 test, so its figures favour Caesura Trace.

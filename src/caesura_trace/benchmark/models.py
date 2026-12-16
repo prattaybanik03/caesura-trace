@@ -52,6 +52,7 @@ class BenchCase(Frozen):
         "json",
         "prose",
         "noisy",
+        "names",
         "negative",
     ]
     text: str = Field(repr=False)
