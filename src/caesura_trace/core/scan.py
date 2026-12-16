@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from math import inf
 
 from caesura_trace.core.fold import FoldedText, zero_width_at
-from caesura_trace.core.models import Basis, Finding, ScanResult
+from caesura_trace.core.models import Basis, Finding, KindKey, ScanResult
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.policy import LabelIndex
 from caesura_trace.core.ports import NerPort
@@ -29,11 +29,14 @@ def resolve_overlaps(
     packs: Sequence[Pack],
     text: str | None = None,
     labels: LabelIndex | None = None,
+    named: Callable[[Finding], KindKey | None] | None = None,
 ) -> tuple[Finding, ...]:
     """Keep the highest-ranked non-overlapping spans from enabled kinds.
 
     When text is omitted, label distances tie. With text, spans must fit
     within it. Offsets are half-open, so adjacent spans can both survive.
+    named gives the kind whose own label first named a finding's value, if
+    one did: a finding without a label of its own then defers to that kind.
     """
     order = {kind: i for i, kind in enumerate(kind_order(packs))}
     if text is not None and labels is None:
@@ -44,17 +47,20 @@ def resolve_overlaps(
     # a zero-width character outranks a part of it: the character sits inside
     # a value. Then the nearer own label: an NDIS number after its label stays
     # NDIS though it passes a checksum and a TFN label sits earlier on its
-    # line. Then the stronger basis.
-    def rank(finding: Finding) -> tuple[bool, bool, float, int, int, int, int]:
+    # line. Without a label, the kind that named the value elsewhere comes
+    # first. Then the stronger basis.
+    def rank(finding: Finding) -> tuple[bool, bool, bool, float, int, int, int, int]:
         distance = (
             None
             if labels is None
             else labels.distance(finding.kind, finding.start, finding.end)
         )
         index = bisect_left(marks, finding.start)
+        namer = None if distance is not None or named is None else named(finding)
         return (
             distance is None,
             index == len(marks) or marks[index] >= finding.end,
+            namer not in (None, finding.kind),
             inf if distance is None else distance,
             _BASIS_ORDER[finding.basis],
             finding.start - finding.end,
@@ -133,21 +139,35 @@ def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> Sca
     findings = resolve_overlaps(
         candidates, packs=packs, text=folded.aligned, labels=labels
     )
-    # A value found once is found wherever it repeats, label or not. The keys
-    # are of the folded value, and live only for this call, as the text does.
+
+    def key(finding: Finding) -> str:
+        return value_key(
+            finding.kind, FoldedText(text[finding.start : finding.end]).text
+        )
+
+    # A value found once is found wherever it repeats, label or not, and a
+    # copy without its own label takes the kind of the first copy found
+    # beside one. The keys are of the folded value, and live only for this
+    # call, as the text does.
     known: dict[str, set[str]] = {}
+    namers: dict[str, KindKey] = {}
     for finding in findings:
-        value = FoldedText(text[finding.start : finding.end]).text
-        known.setdefault(finding.kind, set()).add(value_key(finding.kind, value))
+        known.setdefault(finding.kind, set()).add(key(finding))
+        if labels.distance(finding.kind, finding.start, finding.end) is not None:
+            namers.setdefault(key(finding), finding.kind)
     seen = {(f.kind, f.start, f.end) for f in candidates}
     repeats = [
         finding
         for finding in found(known, known)
         if (finding.kind, finding.start, finding.end) not in seen
     ]
-    if repeats:
+    if repeats or namers:
         findings = resolve_overlaps(
-            [*candidates, *repeats], packs=packs, text=folded.aligned, labels=labels
+            [*candidates, *repeats],
+            packs=packs,
+            text=folded.aligned,
+            labels=labels,
+            named=lambda finding: namers.get(key(finding)),
         )
     return ScanResult(findings=findings, counts=dict(Counter(f.kind for f in findings)))
 

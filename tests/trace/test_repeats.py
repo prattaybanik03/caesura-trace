@@ -1,12 +1,15 @@
 """SYNTHETIC: repeated values come from seeded generators; IDs name kinds only."""
 
 import random
+from collections.abc import Callable
 
 import pytest
 
+from caesura_trace.core.checksums import valid_acn, valid_tfn
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_checksums import make_tfn
+from tests.trace.test_overlaps import dual_ndis
 from tests.trace.test_recognizers import grouped, written_forms
 
 
@@ -44,3 +47,24 @@ def test_a_repeat_keeps_its_own_kind() -> None:
     _, value = written_forms(7)["AU_BSB"][0]
     text = f"BSB: {value}\nref {value}0"
     assert kinds_at(text) == [("AU_BSB", 5)]
+
+
+@pytest.mark.parametrize(
+    "passes", [valid_tfn, valid_acn], ids=["tfn-checksum", "acn-checksum"]
+)
+@pytest.mark.parametrize("spaced", [False, True], ids=["compact", "spaced"])
+def test_a_repeat_takes_the_kind_of_its_first_labelled_copy(
+    passes: Callable[[str], bool], spaced: bool
+) -> None:
+    value = dual_ndis(random.Random(5), passes)
+    if spaced:
+        value = grouped(value, 3, 3, 3)
+    text = f"NDIS: {value}\nsee {value}\nand {value}"
+    repeats = [text.index(value, 7), text.rindex(value)]
+    assert kinds_at(text) == [("AU_NDIS", 6), *(("AU_NDIS", at) for at in repeats)]
+
+
+def test_an_earlier_unlabelled_copy_takes_the_labelled_kind() -> None:
+    value = grouped(dual_ndis(random.Random(6)), 3, 3, 3)
+    text = f"see {value}\nNDIS: {value}"
+    assert kinds_at(text) == [("AU_NDIS", 4), ("AU_NDIS", text.rindex(value))]

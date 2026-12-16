@@ -1,6 +1,7 @@
 """SYNTHETIC: any identifier used in an overlap is generated from a seed."""
 
 import random
+from collections.abc import Callable
 
 import pytest
 
@@ -37,12 +38,10 @@ def test_same_dual_valid_value_with_different_labels(labels: str, winner: str) -
     assert result == scan(text, packs=DEFAULT_PACKS)
 
 
-def dual_ndis(rng: random.Random) -> str:
-    """An NDIS number whose digits also pass the TFN checksum."""
+def dual_ndis(rng: random.Random, passes: Callable[[str], bool] = valid_tfn) -> str:
+    """An NDIS number whose digits also pass another kind's check."""
     return next(
-        value
-        for _ in range(10_000)
-        if valid_tfn(value := f"43{rng.randrange(10**7):07d}")
+        value for _ in range(10_000) if passes(value := f"43{rng.randrange(10**7):07d}")
     )
 
 
