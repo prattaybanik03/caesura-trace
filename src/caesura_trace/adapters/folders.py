@@ -56,7 +56,7 @@ class FolderFinding(Finding):
 
 
 class FileReport(Frozen):
-    path: str  # relative, "/"-separated
+    path: str  # relative, "/"-separated, or "file N (its name holds a KIND)"
     findings: tuple[FolderFinding, ...]
     counts: dict[KindKey, Count]
 
@@ -86,6 +86,21 @@ def line_columns(
             line_start = newline + 1
         yield line, item.start - line_start + 1, item
         cursor = item.start
+
+
+def _printable(path: str) -> str:
+    # A name can hold control characters or undecodable bytes; show them escaped.
+    return "".join(
+        char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
+        for char in path
+    )
+
+
+def _shown(path: str, number: int, packs: Sequence[Pack]) -> str:
+    named = scan(path, packs=packs, ner=NullNer()).findings
+    if named:
+        return f"file {number} (its name holds a {named[0].kind})"
+    return _printable(path)
 
 
 def _children(path: str) -> Iterator[os.DirEntry[str]]:
@@ -190,18 +205,19 @@ def scan_folder(
     files: list[FileReport] = []
     skipped: list[Skip] = []
     totals: Counter[str] = Counter()
-    for relative, path, reason in listed:
+    for number, (relative, path, reason) in enumerate(listed, start=1):
+        shown = _shown(relative, number, packs)
         text = None
         if reason is None:
             text, reason = _text(path, receipt_status, limit)
         if text is None:
-            skipped.append(Skip(path=relative, reason=reason or "unreadable"))
+            skipped.append(Skip(path=shown, reason=reason or "unreadable"))
             continue
         found = scan(text, packs=packs, ner=NullNer())
         totals.update(found.counts)
         files.append(
             FileReport(
-                path=relative,
+                path=shown,
                 findings=tuple(
                     FolderFinding(**item.model_dump(), line=line, column=column)
                     for line, column, item in line_columns(text, found.findings)

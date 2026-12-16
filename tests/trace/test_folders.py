@@ -159,6 +159,32 @@ def test_more_files_than_the_limit_stops_before_reading(
     assert len(scan_folder(tmp_path).files) == 4
 
 
+def test_a_name_holding_an_identifier_is_shown_by_position(tmp_path: Path) -> None:
+    write(tmp_path / "a.txt", EMAIL)
+    write(tmp_path / f"{TFN}.txt", EMAIL)
+    write(tmp_path / "people" / EMAIL / "note.txt", "clean")
+    write(tmp_path / f"{TFN}.bin", b"\0")
+    report = scan_folder(tmp_path)
+    # Digits sort before letters: the two numbered names come first.
+    assert [item.path for item in report.files] == [
+        "file 2 (its name holds a AU_TFN)",
+        "a.txt",
+        "file 4 (its name holds a EMAIL)",
+    ]
+    assert [item.path for item in report.skipped] == [
+        "file 1 (its name holds a AU_TFN)"
+    ]
+    dumped = report.model_dump_json() + repr(report) + folder_summary(report)
+    assert TFN not in dumped
+    assert EMAIL not in dumped
+
+
+def test_names_that_cannot_be_printed_are_escaped() -> None:
+    assert folders._printable("bell\a.txt") == "bell\\x07.txt"
+    assert folders._printable("raw\udcff.txt") == "raw\\udcff.txt"
+    assert folders._printable("Résumé notes.txt") == "Résumé notes.txt"
+
+
 def test_an_unreadable_folder_is_a_safe_error(tmp_path: Path) -> None:
     with pytest.raises(SafeError, match=r"^FileNotFoundError: scan folder$"):
         scan_folder(tmp_path / "absent")
