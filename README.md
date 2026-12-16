@@ -149,8 +149,18 @@ It skips, and counts by reason:
   them.
 
 A file whose relative path holds an identifier, such as an email address in
-its name, is shown as `file N (its name holds a KIND)`, where N is its place in
-the sorted list, so the output does not repeat the value.
+its name, is shown as `file N (its name holds an EMAIL)`, so the output does
+not repeat the value. A name carries no label, so a number in it is also
+checked on its own: digits, with at most one space, hyphen, dot or underscore
+between two of them, that pass the TFN, ABN, ACN, Medicare or IHI check are
+shown as `file N (its name may hold an AU_TFN)`, naming each kind whose check
+passed. Numbers that pass none of these checks, such as dates and version
+numbers, are shown as they are.
+
+N counts every entry the scan reports, skipped ones included, in the order of
+the walk: names in each folder sorted by character code, and a folder's
+contents at that folder's place. A skipped `.git` folder or link counts as one
+entry. A folder the scan goes into is not counted itself.
 
 A folder that holds more than 100,000 files is refused before any file is
 read, with "folder holds more than 100,000 files; scan a smaller folder". The
@@ -216,8 +226,9 @@ beside it. From there:
   skips as `caesura-trace scan` on a folder. The status line shows its
   progress, and **Cancel scan** stops it. When it is done, a list shows each
   file with findings and its counts by kind, and the status line gives the
-  skips by reason. A name that holds an identifier is shown as
-  `file N (its name holds a KIND)`. Choose a file in the list to open it.
+  skips by reason. A name that holds an identifier, or may hold one, is shown
+  as `file N` as described in [Scan a folder](#scan-a-folder). Choose a file in
+  the list to open it.
 - **Show sample** goes back to the built-in synthetic sample.
 - **Paste** replaces the text with the clipboard's. You can also type in the
   original pane, or paste at the cursor with Ctrl+V. Findings are highlighted
