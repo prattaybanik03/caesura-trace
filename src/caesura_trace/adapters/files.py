@@ -20,7 +20,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from caesura_trace.adapters.audit_jsonl import JsonlAuditSink
+from caesura_trace.adapters.audit_jsonl import JsonlAuditSink, verify_receipt_file
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import (
@@ -29,7 +29,7 @@ from caesura_trace.core.models import (
     token_parts,
 )
 from caesura_trace.core.packs import kind_order
-from caesura_trace.core.receipt import next_entry, verify_lines
+from caesura_trace.core.receipt import next_entry
 from caesura_trace.core.redact import TokenCollision, token_spans
 from caesura_trace.packs import DEFAULT_PACKS
 
@@ -239,7 +239,7 @@ def check_receipt(path: str | None) -> None:
         if isinstance(error, ValueError):
             # Ask the verifier for the location without rendering sink error text.
             with suppress(Exception):
-                reason = verify_lines(target.read_bytes(), known_kinds=()).reason
+                reason = verify_receipt_file(target, ())[0].reason
                 if reason is not None:
                     detail = f"; {reason}"
         raise SafeError(
@@ -278,7 +278,7 @@ def append_receipt(
             if isinstance(error, ValueError):
                 # Ask the verifier for the location without rendering sink error text.
                 with suppress(Exception, KeyboardInterrupt):
-                    reason = verify_lines(target.read_bytes(), known_kinds=()).reason
+                    reason = verify_receipt_file(target, ())[0].reason
                     if reason is not None:
                         guidance = f"{guidance}; {reason}"
             guidance += "; use verify-receipt to check the file"

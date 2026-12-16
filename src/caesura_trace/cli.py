@@ -15,6 +15,7 @@ from typing import Literal, NoReturn, TextIO
 from pydantic import ValidationError
 
 from caesura_trace import __version__
+from caesura_trace.adapters.audit_jsonl import verify_receipt_file
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.files import (
@@ -49,7 +50,6 @@ from caesura_trace.core.models import (
     Frozen,
 )
 from caesura_trace.core.packs import kind_order, policy_version
-from caesura_trace.core.receipt import verify_lines
 from caesura_trace.core.redact import (
     TokenCollision,
     TokenMismatch,
@@ -460,15 +460,14 @@ def _transform(
 
 def _verify(args: VerifyArgs) -> int:
     check_local_paths(args.path)
-    data = Path(args.path).read_bytes()
-    result = verify_lines(data, known_kinds=kind_order(DEFAULT_PACKS))
+    result, tail = verify_receipt_file(Path(args.path), kind_order(DEFAULT_PACKS))
     if not result.ok:
         _print_output(f"receipt file: {result.reason}", file=sys.stderr)
         return 1
     _print_output(f"intact: {result.entries} entries")
-    if result.entries:
+    if tail is not None:
         # The chain verified, so its last line is a canonical JSON entry.
-        last = json.loads(data[:-1].rsplit(b"\n", 1)[-1])["entry_hash"]
+        last = json.loads(tail)["entry_hash"]
         _print_output(f"last entry hash: {last}")
     if result.unknown:
         _print_output(f"unknown to this build: {len(result.unknown)}")

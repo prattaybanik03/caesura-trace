@@ -37,7 +37,7 @@ def test_scan_outputs_and_errors_hold_no_source(
         patch.setattr(cli, "scan", fail)
         path.write_bytes(value.encode())
         assert cli.main(args) == 2
-        patch.setattr(cli, "verify_lines", fail)
+        patch.setattr(cli, "verify_receipt_file", fail)
         assert cli.main(["verify-receipt", str(receipt)]) == 2
 
     def reject_receipt(*args: object, **kwargs: object) -> None:
