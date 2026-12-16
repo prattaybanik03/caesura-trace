@@ -13,12 +13,12 @@ python -m pip install .
 caesura-trace --version
 ~~~
 
-## Ask an AI about a document without giving it the TFN
+## Ask an AI about a document with the identifiers Trace finds replaced by tokens
 
 Trace replaces each identifier it finds, such as a tax file number (TFN), with
 a token like `[AU_TFN_1_K7QW2M]`. You ask an AI assistant about the redacted
 text, and Trace then puts the original values back into its answer. The values
-stay on your machine: the window holds them in memory, and the command line
+it replaced stay on your machine: the window holds them in memory, and the command line
 keeps them in a map file.
 
 Trace removes the identifier kinds it knows, listed under
@@ -37,11 +37,13 @@ caesura-trace ui
    a UTF-8 text file. You can also type or paste into the original pane.
 2. Press **Redact**. The redacted text appears beside the original. Read it.
 3. Press **Copy redacted** and paste the text into the assistant with your
-   question.
+   question. The values Trace found are tokens in it; anything Trace did not
+   find stays as written.
 4. Copy the assistant's answer, paste it into the reply pane and press
    **Restore reply**. The status line says how many tokens were restored.
 5. Press **Copy restored**. The clipboard now holds the answer with the
-   original values back in place.
+   original values back in place. Clipboard history and clipboard sync tools
+   can keep a copy of it; if you use one, clear it when you are done.
 
 The window keeps the map of its last redaction in memory and writes nothing to
 disk in these steps. If the answer may come after you close the window, press
@@ -235,8 +237,9 @@ beside it. From there:
   again when you pause typing, and any earlier redaction is cleared so the
   redacted text always matches the text on screen.
 - **Redact** (Ctrl+R) shows the redacted text beside the original.
-- **Copy redacted** puts the redacted text, which holds tokens and no values,
-  on the clipboard.
+- **Copy redacted** puts the redacted text on the clipboard. It holds tokens in
+  place of the values Trace found. Read it before you paste it: anything Trace
+  did not find stays as written.
 - **Save redacted…** (Ctrl+S) saves the redacted text and its map together.
   You choose where the map goes. It holds the original values: keep it on your
   machine and delete it when done.
@@ -244,7 +247,7 @@ beside it. From there:
   restored text and offers to save it.
 - **Restore reply** and **Copy restored** put the values back into an AI
   assistant's answer, as described in
-  [Ask an AI about a document without giving it the TFN](#ask-an-ai-about-a-document-without-giving-it-the-tfn).
+  [Ask an AI about a document with the identifiers Trace finds replaced by tokens](#ask-an-ai-about-a-document-with-the-identifiers-trace-finds-replaced-by-tokens).
   The status line says how many tokens were restored, how many the reply wrote
   differently, and how many token-like texts were left for you to check.
 

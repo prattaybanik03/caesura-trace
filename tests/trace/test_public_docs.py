@@ -132,7 +132,9 @@ def test_button_names_the_readme_shows_are_the_windows() -> None:
     assert missing == []
 
 
-ROUND_TRIP = "Ask an AI about a document without giving it the TFN"
+ROUND_TRIP = (
+    "Ask an AI about a document with the identifiers Trace finds replaced by tokens"
+)
 FOLDERS = "Scan a folder"
 
 
@@ -179,6 +181,40 @@ def test_the_first_usage_section_is_the_ai_round_trip() -> None:
     assert "exactly as written" in plain
     for words in ("not names", "street addresses", "not automatically safe"):
         assert words in plain
+
+
+def test_the_round_trip_claims_only_the_values_trace_replaced() -> None:
+    """Trace can miss a value, so no text says the AI gets none of them."""
+    for text in (flat(README), flat(PAGE)):
+        for claim in ("without giving it", "no values,", "tokens and no values"):
+            assert claim not in text
+    body = flat(section(ROUND_TRIP))
+    assert "anything Trace did not find stays as written" in body
+    assert "Clipboard history and clipboard sync tools can keep a copy" in body
+    window = flat(section("Desktop window"))
+    assert "tokens in place of the values Trace found" in window
+    assert "anything Trace did not find stays as written" in window
+    page = flat(PAGE)
+    assert "anything it did not find stays as written" in page
+    assert "clipboard history or sync tools can keep a copy" in page
+
+
+def github_anchor(heading: str) -> str:
+    """The anchor GitHub gives a heading: lower case, punctuation dropped."""
+    kept = re.sub(r"[^\w\- ]", "", heading.strip().lower())
+    return kept.replace(" ", "-")
+
+
+def test_every_link_within_the_readme_and_page_names_a_heading() -> None:
+    headings = re.findall(r"^#{1,6} (.+)$", README, re.MULTILINE)
+    anchors = {github_anchor(heading) for heading in headings}
+    links = re.findall(r"\]\(#([^)\s]+)\)", README)
+    assert github_anchor(ROUND_TRIP) in links
+    assert [link for link in links if link not in anchors] == []
+    ids = set(re.findall(r'\sid="([^"]+)"', PAGE))
+    hrefs = re.findall(r'href="#([^"]+)"', PAGE)
+    assert hrefs
+    assert [href for href in hrefs if href not in ids] == []
 
 
 def test_the_page_shows_the_same_round_trip() -> None:

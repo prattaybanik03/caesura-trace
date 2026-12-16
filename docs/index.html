@@ -76,7 +76,7 @@
     </figure>
   </section>
   <section id="ai">
-    <h2>Ask an AI without giving it the TFN</h2>
+    <h2>Ask an AI with the identifiers Trace finds replaced by tokens</h2>
     <p>Redact the document, ask an AI assistant about the redacted text, then put
       the original values back into its answer. Trace removes the identifier kinds
       it knows, not names, street addresses or other details, so redacted text is
@@ -84,9 +84,12 @@
     <div class="steps">
       <article><h3>In the window</h3><p>Run <code>caesura-trace ui</code>. Paste or
         open the document, press Redact, then Copy redacted, and paste the text into
-        the assistant. Paste its answer into the reply pane, press Restore reply,
-        then Copy restored. Nothing is written to disk unless you press Save
-        redacted&hellip;, which keeps the map for later.</p></article>
+        the assistant. The values Trace found are tokens in it; anything it did not
+        find stays as written. Paste its answer into the reply pane, press Restore
+        reply, then Copy restored, which puts the original values on the clipboard,
+        where clipboard history or sync tools can keep a copy. Nothing is written to
+        disk unless you press Save redacted&hellip;, which keeps the map for
+        later.</p></article>
       <article><h3>On the command line</h3><p>Redact a file into a redacted copy and
         a local map, paste the redacted text into the assistant, save its answer to
         a file, then rehydrate that file with the same map.</p></article>
