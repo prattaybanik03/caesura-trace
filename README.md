@@ -74,13 +74,16 @@ How it decides:
 - An older 8-digit TFN, run together or grouped 3-3-2 with spaces or hyphens,
   always needs a label unless it matches a value already identified in the
   document. Its check uses weights given by secondary sources, not a
-  published ATO specification. Eight digits followed by a space or hyphen and
-  a group of one to three digits are not read as one, so a longer value
-  written 3-3-2-1, 3-3-2-2 or 8-2 is never masked in part. A 9-digit value
-  written 3-3-2-1 or 8-1 is read whole as a 9-digit TFN if it passes the
-  9-digit check, and also needs a label; if it fails, none of it is masked.
-  A separate year, date or time after the eight digits does not stop them
-  being read.
+  published ATO specification. Eight digits followed by a hyphen and any
+  digit, or by a space and a group of one to three digits, or of four digits
+  that is not a year from 1900 to 2099, are not read as one, so a longer
+  value written 3-3-2-2, 3-3-2-4, 8-2 or with hyphens between all its
+  groups is not masked. A 9-digit value written 3-3-2-1 or 8-1 is read
+  whole as a 9-digit TFN if it passes the 9-digit check, and also needs a
+  label; if it fails, none of it is masked. A separate year, date or time
+  after the eight digits and a space does not stop them being read. So a
+  longer number beside a TFN label whose later group looks like a year, a
+  date or a time can be masked in its first eight digits only.
 - A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
 - A phone number is a mobile number starting 04, or a landline with the area
@@ -104,8 +107,10 @@ How it decides:
   not from a published specification. A passport number is one or two
   letters and seven digits, as one word. Its labels are passport, passport
   no, number or #, travel document number, and document number or no when
-  "passport" is on the same line. A licence number and a licence card number
-  are reported as one kind: 6 to 10 letters and digits holding at least 4
+  "passport" is on the same line. A code of letters and digits in that shape
+  near the word "passport", such as a booking code, can be masked as a
+  passport number. A licence number and a licence card number are reported
+  as one kind: 6 to 10 letters and digits holding at least 4
   digits, run together or grouped by single spaces or hyphens. A year range
   (2019-20, 2019-2024 or 2019 2024), a time range (0900-1700) and a 13 xx xx,
   1300, 1800 or 1900 number are not read as one. A licence number followed
@@ -200,7 +205,8 @@ What it misses or gets wrong:
 - A 9-digit TFN beside its label written in a rarer grouping, such as 4-4-1,
   2-2-2-2-1, or 3-3-2-1 with both a space and a hyphen inside its first eight
   digits, is not found. An 8-digit TFN followed by a short number of up to
-  three digits, such as a house number, is not found either.
+  three digits, or by four digits that are not a year, such as a house
+  number, is not found either, nor is one joined by a hyphen to any digit.
 - A value with only a zero-width character between it and another number,
   or between an email address and a word, can be read as one longer value.
   The mask then covers both.
@@ -227,12 +233,14 @@ What it misses or gets wrong:
   straight after a word or a number, with only spaces between, is not read
   as a title unless the word is a greeting or opener or ends another name,
   and "Miss" joined to a word by a hyphen ("Near-Miss") is not a title
-  either. "And" before "Miss" counts only after a found name or where a
-  name could start. So a heading such as "Little Miss ..." or "Hit And Miss
-  ..." is not a name, and a name after an ordinary word or a number and
-  "Miss" is missed. After a colon, bullet, bracket, punctuation or the start
-  of a line, "Miss" is a title, so a bracketed phrase such as "(Miss ...)"
-  is read as a name.
+  either. An accent written as a separate combining mark belongs to the word
+  before it, and so does an apostrophe or quote straight after a letter, as
+  in "Hit 'n' Miss". "And" before "Miss" counts only after a found name or
+  where a name could start. So a heading such as "Little Miss ...", "Hit
+  And Miss ..." or "Hit 'n' Miss ..." is not a name, and a name after an
+  ordinary word or a number and "Miss" is missed. After a colon, bullet,
+  bracket, punctuation or the start of a line, "Miss" is a title, so a
+  bracketed phrase such as "(Miss ...)" is read as a name.
 - A capitalised phrase after a name label, such as "Name: Annual Report", is
   masked as a name, and so is a company name in a client-name field. A label
   such as "file name" or "company name" names a thing and is not read.
