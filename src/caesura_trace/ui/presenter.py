@@ -500,6 +500,7 @@ class Presenter:
         with self._record("save") as entry:
             if self.result_kind != "redacted" or self._token_map is None:
                 raise SafeError("redact the text before saving it")
+            mapping_data = map_data(self._token_map)
             sources = [] if self._source_path is None else [self._source_path]
             receipt, paths = self._destinations(out, map_path, *sources)
             check_map_folder(map_path)
@@ -518,7 +519,7 @@ class Presenter:
                     out,
                     map_path,
                     self.result_text,
-                    map_data(self._token_map),
+                    mapping_data,
                     force=bool(existing),
                 )
             except MapExists:

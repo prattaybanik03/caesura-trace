@@ -411,13 +411,14 @@ def _transform(
         except TokenCollision as error:
             raise UsageError(collision_message(error)) from None
         counts.update(scan_result.counts)
+        mapping_data = map_data(result.token_map)
         _check_new_paths(args, redact=True)
         try:
             publish_pair(
                 Path(args.out),
                 Path(args.map_file),
                 result.text,
-                map_data(result.token_map),
+                mapping_data,
                 force=args.force,
             )
         except MapExists:

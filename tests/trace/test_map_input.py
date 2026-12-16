@@ -14,7 +14,13 @@ from typing import Any
 import pytest
 
 from caesura_trace import cli
+from caesura_trace.adapters import files
+from caesura_trace.adapters.demo import demo_text
 from caesura_trace.adapters.files import SafeError
+from caesura_trace.adapters.null_ner import NullNer
+from caesura_trace.core.redact import redact
+from caesura_trace.core.scan import scan
+from caesura_trace.packs import DEFAULT_PACKS
 from caesura_trace.ui.presenter import Presenter
 
 MAP_REFUSED = "this is a map file; it holds the original values and is not opened here"
@@ -183,6 +189,60 @@ def test_a_map_is_read_only_up_to_the_limit(
     with pytest.raises(SafeError, match="exceeds"):
         Presenter(log=lambda line: None).restore(out, large)
     assert sizes == [MAP_LIMIT + 1]
+
+
+MAP_TOO_LARGE = (
+    "map file would exceed 64 MiB, the most a restore reads; nothing was written"
+)
+
+
+def test_a_map_is_written_only_up_to_the_read_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = demo_text(1)
+    findings = scan(text, packs=DEFAULT_PACKS, ner=NullNer()).findings
+    token_map = redact(text, findings, files.new_tag()).token_map
+    size = len(files.map_data(token_map))
+    monkeypatch.setattr(files, "MAX_MAP_BYTES", size)
+    assert len(files.map_data(token_map)) == size
+    monkeypatch.setattr(files, "MAX_MAP_BYTES", size - 1)
+    with pytest.raises(SafeError) as refused:
+        files.map_data(token_map)
+    assert str(refused.value) == MAP_TOO_LARGE
+
+
+def test_the_window_saves_no_map_over_the_read_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    presenter = Presenter(log=lambda line: None)
+    presenter.load_sample()
+    text = presenter.source_text
+    values = [text[f.start : f.end] for f in presenter.findings]
+    presenter.redact()
+    monkeypatch.setattr(files, "MAX_MAP_BYTES", 64)
+    out, mapping = tmp_path / "redacted.txt", tmp_path / "local-map.json"
+    with pytest.raises(SafeError) as refused:
+        presenter.save_redacted(out, mapping, never)
+    assert str(refused.value) == MAP_TOO_LARGE
+    assert all(value not in str(refused.value) for value in values)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_redact_writes_no_map_over_the_read_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "in.txt"
+    source.write_text(demo_text(1), encoding="utf-8")
+    out, mapping = tmp_path / "out.txt", tmp_path / "map.json"
+    receipt = tmp_path / "receipt.jsonl"
+    monkeypatch.setattr(files, "MAX_MAP_BYTES", 64)
+    args = ["redact", str(source), "--out", str(out), "--map", str(mapping)]
+    capsys.readouterr()
+    assert cli.main([*args, "--receipt", str(receipt)]) == 2
+    output = capsys.readouterr()
+    assert MAP_TOO_LARGE in output.err
+    assert output.out == ""
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["in.txt"]
 
 
 MISSING_FOLDER = "map file: folder not found; nothing was written"

@@ -75,8 +75,15 @@ def new_tag() -> str:
 
 
 def map_data(token_map: TokenMap) -> bytes:
+    """The map file's bytes; refused over MAX_MAP_BYTES, so read_map can read it."""
     mapping = MapFile(format=_MAP_FORMAT, tag=token_map.tag, tokens=token_map.tokens)
-    return mapping.model_dump_json().encode()
+    data = mapping.model_dump_json().encode()
+    if len(data) > MAX_MAP_BYTES:
+        raise SafeError(
+            "map file would exceed 64 MiB, the most a restore reads; "
+            "nothing was written"
+        )
+    return data
 
 
 def read_map(path: Path) -> MapFile:
