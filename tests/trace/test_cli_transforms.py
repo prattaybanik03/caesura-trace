@@ -39,6 +39,29 @@ def test_rehydrate_reports_counts_only(
     assert unknown not in err
 
 
+def test_rehydrate_restores_tokens_a_reply_rewrote(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    value = email(34)
+    redacted, mapping = redact_pair(tmp_path, f"to {value}")
+    token = redacted.read_text(encoding="utf-8").split()[-1]
+    escaped = "\\" + token.replace("_", "\\_")
+    redacted.write_text(f"{token.lower()} {escaped} {token[:-1]}", encoding="utf-8")
+    capsys.readouterr()
+    restored, receipt = tmp_path / "back.txt", tmp_path / "r.jsonl"
+    args = ["rehydrate", str(redacted), "--map", str(mapping), "--out", str(restored)]
+    assert cli.main([*args, "--receipt", str(receipt)]) == 0
+    assert restored.read_text(encoding="utf-8") == f"{value} {value} {token[:-1]}"
+    err = capsys.readouterr().err
+    assert (
+        "restored 2 tokens (2 written differently by the reply); "
+        "1 token-like text was not restored; check it by hand"
+    ) in err
+    assert value not in err
+    assert token[1:-1] not in err.upper()
+    assert json.loads(receipt.read_text(encoding="utf-8"))["counts"] == {"EMAIL": 2}
+
+
 def test_rehydrate_refuses_a_file_from_another_redaction(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

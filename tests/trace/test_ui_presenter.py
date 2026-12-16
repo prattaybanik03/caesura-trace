@@ -140,6 +140,26 @@ def test_save_writes_output_map_and_receipt_then_restores(tmp_path: Path) -> Non
     assert commands == ["redact", "rehydrate"]
 
 
+def test_restore_puts_back_tokens_a_reply_rewrote(tmp_path: Path) -> None:
+    presenter = redacted_sample()
+    out, mapping = tmp_path / "redacted.txt", tmp_path / "local-map.json"
+    presenter.save_redacted(out, mapping, never)
+    redacted = presenter.result_text
+    reply = tmp_path / "reply.txt"
+    reply.write_text(redacted.lower().replace("_", "\\_"), encoding="utf-8")
+
+    restoring = Presenter(log=lambda line: None)
+    summary = restoring.restore(reply, mapping)
+
+    assert summary == "restored 6 tokens (6 written differently by the reply)"
+    assert all(value in restoring.result_text for value in sample_values())
+    reply.write_text(redacted.replace("]", ""), encoding="utf-8")
+    summary = restoring.restore(reply, mapping)
+    assert summary == (
+        "restored 0 tokens; 6 token-like texts were not restored; check them by hand"
+    )
+
+
 @pytest.mark.parametrize("answer", [True, False], ids=["replace", "keep"])
 @pytest.mark.parametrize("existing", ["output", "map"])
 def test_saving_redacted_asks_before_replacing(

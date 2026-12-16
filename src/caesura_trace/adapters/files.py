@@ -24,15 +24,13 @@ from caesura_trace.adapters.audit_jsonl import JsonlAuditSink
 from caesura_trace.adapters.clock import SystemClock
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import (
-    TOKEN_BODY,
-    TOKEN_MAX_LENGTH,
     Rehydration,
     TokenMap,
     token_parts,
 )
 from caesura_trace.core.packs import kind_order
 from caesura_trace.core.receipt import next_entry, verify_lines
-from caesura_trace.core.redact import TokenCollision
+from caesura_trace.core.redact import TokenCollision, token_spans
 from caesura_trace.packs import DEFAULT_PACKS
 
 MAX_RESTORED_BYTES = 16 * 1024 * 1024
@@ -48,7 +46,6 @@ _MAP_MARKER = re.compile(
     rb'|format"\s*:\s*"caesura-trace-map/)'
 )
 MAP_AS_INPUT = "this is a map file; it holds the original values and is not opened here"
-_MAP_TOKEN = re.compile(TOKEN_BODY)
 _COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
 
 
@@ -118,9 +115,18 @@ def restore_summary(restored: Rehydration) -> str:
         return f"{count} token" if count == 1 else f"{count} tokens"
 
     message = f"restored {tokens(restored.restored)}"
+    if restored.rewritten:
+        message += f" ({restored.rewritten} written differently by the reply)"
     if left := len(restored.unknown_tokens):
         verb = "was" if left == 1 else "were"
         message += f"; {tokens(left)} {verb} not in the map, left as written"
+    if broken := restored.not_restored:
+        texts, verb, them = (
+            ("text", "was", "it") if broken == 1 else ("texts", "were", "them")
+        )
+        message += (
+            f"; {broken} token-like {texts} {verb} not restored; check {them} by hand"
+        )
     return message
 
 
@@ -179,19 +185,16 @@ def fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) ->
     cursor = 0
     encoded_sizes: dict[str, int] = {}
     known_kinds = set(kind_order(DEFAULT_PACKS))
-    for match in _MAP_TOKEN.finditer(text):
-        token = match[0]
-        if len(token) > TOKEN_MAX_LENGTH:
-            continue
+    for start, end, token in token_spans(text):
         kind, number, _ = token_parts(token)
         if number == 0:
             continue
         original = mapping.tokens.get(token)
         if original is None:
             continue
-        if match.start() - cursor > remaining:
+        if start - cursor > remaining:
             raise SafeError("restored output exceeds 16 MiB")
-        remaining -= len(text[cursor : match.start()].encode("utf-8"))
+        remaining -= len(text[cursor:start].encode("utf-8"))
         if len(original) > remaining:
             raise SafeError("restored output exceeds 16 MiB")
         if token not in encoded_sizes:
@@ -201,7 +204,7 @@ def fit_restored_output(text: str, mapping: TokenMap, counts: dict[str, int]) ->
             raise SafeError("restored output exceeds 16 MiB")
         if kind in known_kinds:
             counts[kind] = counts.get(kind, 0) + 1
-        cursor = match.end()
+        cursor = end
     if len(text[cursor:]) > remaining or len(text[cursor:].encode("utf-8")) > remaining:
         raise SafeError("restored output exceeds 16 MiB")
 

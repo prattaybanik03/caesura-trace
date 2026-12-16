@@ -16,6 +16,18 @@ from caesura_trace.core.models import (
 )
 
 _TOKEN = re.compile(TOKEN_BODY)
+# A token as a reply may write it back: in any letter case, and with a
+# backslash before any bracket or "_" (Markdown escapes). Its exact form is
+# found by dropping the backslashes and upper-casing. Every repeat is bounded,
+# so the search stays linear in the text; a longer match is no token anyway.
+_WRITTEN_TOKEN = re.compile(
+    r"\\?\[[A-Za-z](?:[A-Za-z0-9]|\\?_){0,60}"
+    r"\\?_[0-9]{1,60}\\?_[A-Za-z2-7]{6}\\?\]"
+)
+# How much white space a broken token may hold between the characters of its
+# tag, and before the tag after the "_" or digit that comes ahead of it.
+_GAP = 8
+_BEFORE_TAG = re.compile(rf"[_0-9][\s\\]{{0,{_GAP}}}\Z")
 
 
 class TokenCollision(ValueError):
@@ -68,35 +80,85 @@ def redact(text: str, findings: Sequence[Finding], tag: str) -> Redaction:
     return Redaction(text="".join(parts), token_map=token_map)
 
 
+def token_spans(text: str) -> Iterator[tuple[int, int, str]]:
+    """Each token in the text as (start, end, exact form), in order.
+
+    The text between start and end is the exact form, or the same token in
+    another letter case or with Markdown escapes. A backslash before an
+    otherwise exact token is left out of its span.
+    """
+    for match in _WRITTEN_TOKEN.finditer(text):
+        start, written = match.start(), match[0]
+        if written[0] == "\\" and _TOKEN.fullmatch(written, 1):
+            start, written = start + 1, written[1:]
+        token = written.replace("\\", "").upper()
+        if len(token) <= TOKEN_MAX_LENGTH:
+            yield start, match.end(), token
+
+
+def _tag_text(tag: str) -> re.Pattern[str]:
+    """The tag in any letter case, with a little white space between characters."""
+    chars = (f"[{c}{c.lower()}]" if c.isalpha() else c for c in tag)
+    return re.compile(rf"\s{{0,{_GAP}}}".join(chars))
+
+
+def _broken_tokens(text: str, tag: re.Pattern[str], start: int, end: int) -> int:
+    """Count the tag between start and end where it follows a "_" or a digit.
+
+    That is what is left of a token changed in a way rehydrate does not guess
+    at. The tag alone, as an ordinary word, is not counted.
+    """
+    return sum(
+        _BEFORE_TAG.search(text, max(0, found.start() - _GAP - 1), found.start())
+        is not None
+        for found in tag.finditer(text, start, end)
+    )
+
+
 def rehydrate(text: str, token_map: TokenMap) -> Rehydration:
     """Restore mapped tokens and report unknown occurrences, including zero.
 
-    Refuses text that holds any token with another tag: it came from a
-    different redaction, and this map cannot speak for it.
+    A token of this map written in another letter case or with Markdown
+    escapes is restored too, and counted apart. Other text that holds the
+    map's tag after a "_" or a digit (a token changed some other way) is left
+    as written and counted.
+
+    Refuses text that holds any token with another tag, exact or rewritten:
+    it came from a different redaction, and this map cannot speak for it.
     """
-    foreign = sum(
-        token_parts(match[0])[2] != token_map.tag for match in _token_matches(text)
-    )
+    spans = list(token_spans(text))
+    foreign = sum(token_parts(token)[2] != token_map.tag for _, _, token in spans)
     if foreign:
         verb = "is" if foreign == 1 else "are"
         noun = "token" if foreign == 1 else "tokens"
         raise TokenMismatch(f"{foreign} {noun} {verb} from another redaction")
+    tag = _tag_text(token_map.tag)
     parts: list[str] = []
     unknown: list[str] = []
-    restored = 0
+    restored = rewritten = not_restored = 0
     cursor = 0
-    for match in _token_matches(text):
-        token = match[0]
+    for start, end, token in spans:
+        written = text[start:end]
+        not_restored += _broken_tokens(text, tag, cursor, start)
         number = token_parts(token)[1]
         original = None if number == 0 else token_map.tokens.get(token)
         if original is None:
-            unknown.append(token)
-            original = token
+            if written == token:
+                unknown.append(token)
+            else:
+                not_restored += 1
+            original = written
         else:
             restored += 1
-        parts.extend((text[cursor : match.start()], original))
-        cursor = match.end()
+            rewritten += written != token
+        parts.extend((text[cursor:start], original))
+        cursor = end
     parts.append(text[cursor:])
+    not_restored += _broken_tokens(text, tag, cursor, len(text))
     return Rehydration(
-        text="".join(parts), restored=restored, unknown_tokens=tuple(unknown)
+        text="".join(parts),
+        restored=restored,
+        unknown_tokens=tuple(unknown),
+        rewritten=rewritten,
+        not_restored=not_restored,
     )
