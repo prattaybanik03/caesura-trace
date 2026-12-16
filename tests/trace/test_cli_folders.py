@@ -11,6 +11,7 @@ from caesura_trace.adapters import folders
 from caesura_trace.cli import main
 from caesura_trace.core.packs import policy_version
 from caesura_trace.packs import DEFAULT_PACKS
+from tests.trace.test_folders import numbered
 from tests.trace.test_recognizers import written_forms
 
 FORMS = written_forms(37)
@@ -61,6 +62,35 @@ def test_folder_text_output_summary_and_receipt(
     for text in (output.out, output.err, line):
         assert TFN not in text
         assert EMAIL not in text
+
+
+def test_a_bare_number_in_a_name_is_masked_in_every_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tfn = numbered("AU_TFN", 61)
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / f"{tfn}.txt").write_text(EMAIL, encoding="utf-8")
+    (root / f"{tfn}.bin").write_bytes(b"\0")
+    receipt = tmp_path / "receipt.jsonl"
+    args = ["scan", str(root), "--receipt", str(receipt)]
+    assert main([*args, "--format", "json"]) == 0
+    as_json = capsys.readouterr()
+    result = json.loads(as_json.out)
+    assert [item["path"] for item in result["skipped"]] == [
+        "file 1 (its name may hold an AU_TFN)"
+    ]
+    assert [item["path"] for item in result["files"]] == [
+        "file 2 (its name may hold an AU_TFN)"
+    ]
+    assert main(args) == 0
+    as_text = capsys.readouterr()
+    assert as_text.out.splitlines() == [
+        "file 2 (its name may hold an AU_TFN):1:1 EMAIL"
+    ]
+    saved = receipt.read_text(encoding="utf-8")
+    for stream in (as_json.out, as_json.err, as_text.out, as_text.err, saved):
+        assert tfn not in stream
 
 
 def test_folder_json_shape(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

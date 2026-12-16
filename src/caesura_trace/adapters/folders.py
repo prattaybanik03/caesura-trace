@@ -4,16 +4,17 @@ The walk lists the folder first, without opening any file, and stops if it
 holds more than MAX_FOLDER_FILES entries. It never follows a symbolic link
 or a junction and never descends into a version control folder. Each file
 it does not scan is reported with a reason. A relative path that itself
-holds an identifier is replaced by its position in the walk, so a report
-never prints a value.
+holds an identifier, or a number that passes an identifier's checksum, is
+replaced by its position in the walk, so a report never prints a value.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import stat
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal
@@ -28,6 +29,13 @@ from caesura_trace.adapters.files import (
     read_limit,
 )
 from caesura_trace.adapters.null_ner import NullNer
+from caesura_trace.core.checksums import (
+    valid_abn,
+    valid_acn,
+    valid_ihi,
+    valid_medicare,
+    valid_tfn,
+)
 from caesura_trace.core.models import Count, Finding, Frozen, KindKey
 from caesura_trace.core.packs import Pack, kind_order
 from caesura_trace.core.scan import scan
@@ -35,6 +43,19 @@ from caesura_trace.packs import DEFAULT_PACKS
 
 MAX_FOLDER_FILES = 100_000
 _VERSION_CONTROL = frozenset({".git", ".hg", ".svn"})
+
+# Digits, with at most one space, hyphen, dot or underscore between two of them.
+_NUMBER = re.compile(r"[0-9]+(?:[ ._-][0-9]+)*")
+_NUMBER_GAP = re.compile(r"[ ._-]")
+# A name carries no label, so a number is checked against every one of these.
+_NUMBER_CHECKS: tuple[tuple[str, Callable[[str], bool]], ...] = (
+    ("AU_ABN", valid_abn),
+    ("AU_ACN", valid_acn),
+    ("AU_IHI", valid_ihi),
+    ("AU_MEDICARE", valid_medicare),
+    ("AU_TFN", valid_tfn),
+)
+_LONGEST_NUMBER = 16
 
 SkipReason = Literal[
     "link", "version_control", "not_text", "too_large", "trace_file", "unreadable"
@@ -56,7 +77,9 @@ class FolderFinding(Finding):
 
 
 class FileReport(Frozen):
-    path: str  # relative, "/"-separated, or "file N (its name holds an AU_TFN)"
+    # relative, "/"-separated, or "file N (its name holds an AU_TFN)", or
+    # "file N (its name may hold an AU_TFN)" when only a checksum matched
+    path: str
     findings: tuple[FolderFinding, ...]
     counts: dict[KindKey, Count]
 
@@ -101,10 +124,34 @@ def with_article(kind: str) -> str:
     return f"{'an' if kind.startswith(tuple('AEIOU')) else 'a'} {kind}"
 
 
+def _numbered_kinds(path: str) -> list[str]:
+    """The kinds whose checksum some number in path passes, sorted.
+
+    Each run of digits is split at its separators, and every stretch of
+    whole groups up to 16 digits is checked, so a number beside a date or a
+    counter in the same name is still found.
+    """
+    kinds: set[str] = set()
+    for run in _NUMBER.finditer(path):
+        groups = _NUMBER_GAP.split(run.group())
+        for first in range(len(groups)):
+            digits = ""
+            for group in groups[first:]:
+                digits += group
+                if len(digits) > _LONGEST_NUMBER:
+                    break
+                kinds.update(kind for kind, valid in _NUMBER_CHECKS if valid(digits))
+    return sorted(kinds)
+
+
 def _shown(path: str, number: int, packs: Sequence[Pack]) -> str:
     named = scan(path, packs=packs, ner=NullNer()).findings
     if named:
         return f"file {number} (its name holds {with_article(named[0].kind)})"
+    kinds = _numbered_kinds(path)
+    if kinds:
+        held = " or ".join(with_article(kind) for kind in kinds)
+        return f"file {number} (its name may hold {held})"
     return _printable(path)
 
 

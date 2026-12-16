@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import io
 import os
+import random
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -14,14 +15,58 @@ import pytest
 from caesura_trace.adapters import folders
 from caesura_trace.adapters.files import MAX_RESTORED_BYTES, SafeError, map_data
 from caesura_trace.adapters.folders import FolderScan, folder_summary, scan_folder
+from caesura_trace.core import checksums as cs
 from caesura_trace.core.models import TokenMap
 from caesura_trace.core.packs import kind_order
 from caesura_trace.packs import DEFAULT_PACKS
+from tests.trace.test_checksums import (
+    make_abn,
+    make_acn,
+    make_ihi,
+    make_medicare,
+    make_tfn,
+)
 from tests.trace.test_recognizers import written_forms
 
 FORMS = written_forms(31)
 EMAIL = FORMS["EMAIL"][0][1]
 TFN = FORMS["AU_TFN"][2][1]
+
+
+CHECKS: dict[str, Callable[[str], bool]] = {
+    "AU_ABN": cs.valid_abn,
+    "AU_ACN": cs.valid_acn,
+    "AU_IHI": cs.valid_ihi,
+    "AU_MEDICARE": cs.valid_medicare,
+    "AU_TFN": cs.valid_tfn,
+}
+MAKERS: dict[str, Callable[[random.Random], str]] = {
+    "AU_ABN": make_abn,
+    "AU_ACN": make_acn,
+    "AU_IHI": make_ihi,
+    "AU_MEDICARE": make_medicare,
+    "AU_MEDICARE_IRN": lambda rng: make_medicare(rng, irn=True),
+    "AU_TFN": make_tfn,
+}
+
+
+def passing(value: str) -> list[str]:
+    """The kinds whose check the digits pass, sorted."""
+    return [kind for kind, valid in CHECKS.items() if valid(value)]
+
+
+def numbered(maker: str, seed: int, kinds: Sequence[str] = ()) -> str:
+    """A generated number whose passing checks are exactly kinds (or its own)."""
+    rng = random.Random(seed)
+    wanted = list(kinds) or [maker.removesuffix("_IRN")]
+    while True:
+        value = MAKERS[maker](rng)
+        if passing(value) == wanted:
+            return value
+
+
+def grouped(value: str, sep: str) -> str:
+    return sep.join(value[index : index + 3] for index in range(0, len(value), 3))
 
 
 def write(path: Path, data: str | bytes) -> Path:
@@ -223,6 +268,84 @@ def test_a_name_holding_an_identifier_is_shown_by_position(tmp_path: Path) -> No
     dumped = report.model_dump_json() + repr(report) + folder_summary(report)
     assert TFN not in dumped
     assert EMAIL not in dumped
+
+
+def test_a_bare_checksum_valid_number_in_a_name_is_masked(tmp_path: Path) -> None:
+    tfn = numbered("AU_TFN", 41)
+    write(tmp_path / f"{tfn}.txt", EMAIL)
+    write(tmp_path / f"{tfn}.bin", b"\0")
+    report = scan_folder(tmp_path)
+    assert [item.path for item in report.skipped] == [
+        "file 1 (its name may hold an AU_TFN)"
+    ]
+    assert [item.path for item in report.files] == [
+        "file 2 (its name may hold an AU_TFN)"
+    ]
+    assert tfn not in report.model_dump_json() + repr(report)
+
+
+@pytest.mark.parametrize(
+    "sep", ["", " ", "-", ".", "_"], ids=["bare", "space", "hyphen", "dot", "under"]
+)
+@pytest.mark.parametrize("maker", sorted(MAKERS))
+def test_a_name_with_a_checksum_valid_number_never_shows_it(
+    tmp_path: Path, maker: str, sep: str
+) -> None:
+    kind = maker.removesuffix("_IRN")
+    value = numbered(maker, 43)
+    write(tmp_path / f"{grouped(value, sep)}.txt", "clean")
+    write(tmp_path / "z" / f"{grouped(value, sep)}.bin", b"\0")
+    report = scan_folder(tmp_path)
+    article = folders.with_article(kind)
+    (scanned,) = report.files
+    (skipped,) = report.skipped
+    for number, shown in enumerate((scanned.path, skipped.path), start=1):
+        assert shown.startswith(f"file {number} (its name ")
+        if sep in (".", "_"):  # the scanner reads no number here; the checks do
+            # A stretch of the groups may pass another check too: both are named.
+            assert shown.startswith(f"file {number} (its name may hold ")
+            assert f"{article} " in shown or shown.endswith(f"{article})")
+    dumped = report.model_dump_json() + repr(report)
+    assert value not in dumped
+    assert grouped(value, sep) not in dumped
+
+
+def test_a_number_passing_two_checks_names_both_kinds(tmp_path: Path) -> None:
+    value = numbered("AU_TFN", 47, kinds=["AU_ACN", "AU_TFN"])
+    write(tmp_path / f"{value}.txt", "clean")
+    (scanned,) = scan_folder(tmp_path).files
+    assert scanned.path == "file 1 (its name may hold an AU_ACN or an AU_TFN)"
+
+
+def test_a_number_among_other_digits_or_in_a_folder_name_is_masked(
+    tmp_path: Path,
+) -> None:
+    tfn = numbered("AU_TFN", 53)
+    write(tmp_path / f"2026-12-16_{tfn}_v2.txt", "clean")
+    write(tmp_path / f"x{tfn}" / "note.txt", "clean")
+    report = scan_folder(tmp_path)
+    for number, item in enumerate(report.files, start=1):
+        assert item.path.startswith(f"file {number} (its name may hold ")
+        assert "an AU_TFN" in item.path
+    assert tfn not in report.model_dump_json()
+
+
+def test_numbers_that_pass_no_check_stay_visible(tmp_path: Path) -> None:
+    tfn = numbered("AU_TFN", 59)
+    near = next(
+        tfn[:-1] + digit for digit in "0123456789" if not passing(tfn[:-1] + digit)
+    )
+    names = [
+        f"{near}.txt",
+        f"{grouped(near, '_')}.txt",
+        "notes 20261216.txt",
+        "release v1.2.3.txt",
+        "scan_00042.txt",
+    ]
+    for name in names:
+        write(tmp_path / name, "clean")
+    report = scan_folder(tmp_path)
+    assert sorted(item.path for item in report.files) == sorted(names)
 
 
 @pytest.mark.parametrize("kind", kind_order(DEFAULT_PACKS))

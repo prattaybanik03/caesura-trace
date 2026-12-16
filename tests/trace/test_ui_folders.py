@@ -15,6 +15,7 @@ from caesura_trace.adapters.files import SafeError, map_data
 from caesura_trace.core.models import TokenMap
 from caesura_trace.ui import presenter as presenter_module
 from caesura_trace.ui.presenter import Presenter, attempt
+from tests.trace.test_folders import numbered
 from tests.trace.test_recognizers import written_forms
 
 FORMS = written_forms(37)
@@ -82,6 +83,21 @@ def test_a_folder_lists_files_with_findings_and_skips_by_reason(
         assert TFN not in text
         assert EMAIL not in text
         assert str(tmp_path) not in text
+
+
+def test_a_bare_number_in_a_name_is_masked_in_the_list(tmp_path: Path) -> None:
+    tfn = numbered("AU_TFN", 67)
+    write(tmp_path / f"{tfn}.txt", EMAIL)
+    logs: list[str] = []
+    presenter = Presenter(log=logs.append)
+    first = presenter.start_folder(tmp_path)
+    messages = finish(presenter)
+    rows = [row.label for row in presenter.folder_rows]
+    assert rows == ["file 1 (its name may hold an AU_TFN): EMAIL 1"]
+    presenter.open_listed(0)
+    assert presenter.source_label == "file 1 (its name may hold an AU_TFN)"
+    for text in [first, *messages, *rows, *logs, presenter.source_label]:
+        assert tfn not in text
 
 
 def test_a_listed_file_opens_in_the_main_view_under_its_masked_name(
