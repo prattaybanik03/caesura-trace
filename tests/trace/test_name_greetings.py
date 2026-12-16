@@ -110,3 +110,28 @@ def test_a_title_that_is_not_a_street_word_is_a_title_after_any_word(
 
 def test_titles_are_read_in_linear_time() -> None:
     scans_in_linear_time("Dr Mr Ms " * 120_000)
+
+
+def titled_run(title: str) -> tuple[str, list[tuple[int, int]]]:
+    """Two titled names in a row, and the span of each."""
+    rng = Random(26)
+    first, second = names.given(rng), names.given(rng)
+    family = names.family(rng)
+    text = f"Present: Ms {first} {title} {second} {family} today"
+    one, two = text.index(first), text.index(f"{second} {family}")
+    return text, [
+        (one, one + len(first)),
+        (two, two + len(second) + len(family) + 1),
+    ]
+
+
+@pytest.mark.parametrize("title", ["Mr", "Mrs", "Ms", "Miss", "Mx", "Prof"])
+def test_a_title_inside_a_run_of_names_starts_a_new_name(title: str) -> None:
+    text, spans = titled_run(title)
+    assert name_spans(text) == spans
+
+
+def test_dr_inside_a_run_of_names_ends_the_name_before_it() -> None:
+    # "Dr" after a capitalised word reads as a street, so only the first name.
+    text, spans = titled_run("Dr")
+    assert name_spans(text) == spans[:1]

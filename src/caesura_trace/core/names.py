@@ -58,6 +58,7 @@ _ARTICLES = frozenset(("a", "an", "the", "this", "that"))
 # ":", "=" or "-", then the value's opening quote.
 _SEPARATOR = re.compile(r"[\"']?[ \t\u00a0]*(?:[:=-][ \t\u00a0]*)?[\"']?")
 _TITLE = r"(?:Mrs|Mr|Ms|Miss|Mx|Dr|Prof)"
+_TITLE_WORDS = frozenset(("Mrs", "Mr", "Ms", "Miss", "Mx", "Dr", "Prof"))
 _TITLE_LABEL = re.compile(rf"(?<![^\W_]){_TITLE}(?:\.[ \u00a0]*|[ \u00a0]+)")
 _LEADING_TITLE = re.compile(rf"{_TITLE}\.?[ \u00a0]+")
 _DEAR = re.compile(r"(?<![^\W_])(?:Dear|DEAR)[ \u00a0]+")
@@ -137,6 +138,8 @@ def _name_ends(
             continue
         if not (any_case or word[0].isupper()) or word.casefold() in _FIELD_WORDS:
             break
+        if word in _TITLE_WORDS:
+            break  # a title starts the next name
         if starts_label(text, index) or _LABEL.match(text, index):
             break
         following = text[after : min(after + 2, limit)]
