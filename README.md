@@ -57,10 +57,10 @@ entry's hash where the receipt's writer cannot change it, and compare.
 
 It looks for Australian tax file numbers (TFN), ABNs, ACNs, Medicare card
 numbers (with or without the reference number), IHIs, DVA file numbers, BSBs,
-NDIS numbers, Australian phone numbers, email addresses and dates of birth,
-and for names, passport numbers and driver licence numbers where the document
-labels them. It does not look for names in free text, street addresses or
-anything else.
+NDIS numbers, Australian mobile and landline numbers, email addresses and
+dates of birth, and for names, passport numbers and driver licence numbers
+where the document labels them. It does not look for names in free text,
+street addresses, ARBNs, 13, 1300, 1800 or 1900 numbers, or anything else.
 
 How it decides:
 
@@ -68,7 +68,9 @@ How it decides:
   Supported groups separated by spaces or no-break spaces can match without
   a label. TFNs, ABNs and ACNs also support hyphens between groups.
   A TFN, ABN, ACN or Medicare number written as one run of digits needs a label
-  unless it matches a value already identified in the document.
+  unless it matches a value already identified in the document. A Medicare
+  number's tenth digit, its issue number, must be 1 to 9; the reference
+  number after it may be any digit.
 - An older 8-digit TFN, run together or grouped 3-3-2 with spaces or hyphens,
   always needs a label unless it matches a value already identified in the
   document. Its check uses weights given by secondary sources, not a
@@ -81,6 +83,21 @@ How it decides:
   being read.
 - A DVA file number, BSB, NDIS number or date of birth needs an initial label.
   Phone numbers and email addresses need none.
+- A phone number is a mobile number starting 04, or a landline with the area
+  code 02, 03, 07 or 08. It may start 0, +61 or +61 (0), or put the area code
+  in brackets, and may be run together or grouped by spaces; a mobile number
+  may also be grouped by hyphens. An email address is a local part of letters,
+  digits, dots and the usual symbols, an at sign and a dotted domain.
+- A date of birth must be a real calendar date. It may be written d/m/yyyy,
+  dd-mm-yyyy, d.m.yyyy, yyyy-mm-dd (with or without a time after it: the
+  letter T, hours and minutes, then optional seconds and a Z or an offset
+  such as +10:00), yyyy/mm/dd, as eight digits run together (ddmmyyyy
+  or yyyymmdd), d Month yyyy, d Month, yyyy, d-Mon-yyyy or Month d, yyyy. A
+  month name may be in any case and abbreviated, with or without a full
+  stop, "Sept" included, and a day may have an ordinal such as "1st". The
+  slash, hyphen and dot forms, and a day before a month name with no comma,
+  also take a two-digit year, read as valid if the date exists in either
+  the 1900s or the 2000s.
 - A passport number or a driver licence number is found only beside a label,
   or where it repeats a value already found. Neither has a check digit. Their
   formats come from identity verification providers and state agency pages,
@@ -102,7 +119,7 @@ How it decides:
   above a value that starts its line, or at the head of the value's column in
   a table. Labels inside snake_case and camelCase keys such as
   `tax_file_number`, `client_tfn` or `clientTfn` count, and so do the dotted
-  labels "A.B.N." and "A.C.N.". A word that only contains a label's letters,
+  labels "A.B.N.", "A.C.N." and "D.O.B.". A word that only contains a label's letters,
   such as "abnormal", does not. The broad words "born", "veteran" and "gold",
   "white" or "orange card" count as words and in snake_case keys, but not
   after a change of case, so `newBorn` and `myGoldCard` are not labels.
@@ -147,6 +164,11 @@ How it decides:
   them as a space would. The masked span still covers the characters as
   written.
 
+Agencies and data standards write these numbers in different ways; the forms
+above are the ones supported. The IHI check follows HL7 Australia's published
+profile; the TFN, ACN and Medicare checks and the NDIS number's length and
+prefix come from secondary sources.
+
 What it misses or gets wrong:
 
 - A label written after the value in any other way, as in "is my TFN", a
@@ -155,6 +177,16 @@ What it misses or gets wrong:
 - A table column whose header names no identifier, such as "ID".
 - A TFN, ABN, ACN or Medicare number written as one run of digits in a sentence
   with no label.
+- Business phone numbers starting 13, 1300, 1800 or 1900, which are not looked
+  for. A landline written without its area code, or with the area code in a
+  separate field, and a mobile number starting 05 are not found either.
+- ARBNs, which are not looked for. A grouped ARBN that passes the ACN check
+  can be reported as an ACN.
+- An email address with a quoted local part, as in `"first last"@example.com`,
+  and one spelled out in words, as in "name at example dot com".
+- A date of birth with no label, a hyphenated numeric date with a one-digit
+  day or month, as in 1-2-1985, and a date that does not exist, such as
+  31 February.
 - Some grouped numbers that are not identifiers, such as order numbers, pass a
   checksum and are masked as a TFN or ACN. A ten-digit number that starts with
   a zero can be masked as a phone number, and a number beside a BSB label, such
