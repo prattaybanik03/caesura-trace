@@ -119,11 +119,15 @@ MAP_LIMIT = 64 * 1024 * 1024
 
 
 def oversized_map(folder: Path) -> tuple[Path, Path]:
-    """A saved redacted file, and a map one byte over the limit beside it."""
+    """A saved redacted file, and a sparse map twice the limit beside it.
+
+    Twice the limit, so a read with no limit returns more than the limit
+    and one byte, and the bounded-read test catches it.
+    """
     out, _, _ = saved_sample(folder)
     large = folder / "large-map.json"
     with large.open("wb") as stream:
-        stream.truncate(MAP_LIMIT + 1)
+        stream.truncate(2 * MAP_LIMIT)
     return out, large
 
 
