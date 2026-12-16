@@ -1,8 +1,9 @@
 # Caesura Trace
 
-Caesura Trace finds Australian identifiers in text files on your machine. It can
-replace findings with reversible tokens and write a hash-chained receipt with
-counts and rule versions. Commands run locally after installation.
+Caesura Trace finds Australian identifiers, and names where the text labels
+them, in text files on your machine. It can replace findings with reversible
+tokens and write a hash-chained receipt with counts and rule versions. It runs
+as a command line or a desktop window, and works offline after installation.
 
 ## Install
 
@@ -13,6 +14,16 @@ python -m pip install .
 caesura-trace --version
 ~~~
 
+### Desktop app
+
+The release workflow builds a desktop app for Windows (x64) and macOS (Apple
+silicon and Intel) from a version tag, and attaches it to that release with a
+`SHA256SUMS.txt` file of checksums. The app needs no Python: double-click it to
+open the window described under [Desktop window](#desktop-window). The apps are
+not code-signed, so Windows and macOS may warn before opening one; compare the
+download with its line in `SHA256SUMS.txt` first. On Linux, install from a
+checkout as above and run `caesura-trace ui`.
+
 ## Ask an AI about a document with the identifiers Trace finds replaced by tokens
 
 Trace replaces each identifier it finds, such as a tax file number (TFN), with
@@ -22,10 +33,11 @@ it replaced stay on your machine: the window holds them in memory, and the comma
 keeps them in a map file.
 
 Trace removes the identifier kinds it knows, listed under
-[What it finds and what it misses](#what-it-finds-and-what-it-misses), not
-names, street addresses or any other detail, and it can miss an identifier
-written in a form it does not support. Redacted text is not automatically safe
-to share: read it before you paste it anywhere.
+[What it finds and what it misses](#what-it-finds-and-what-it-misses), and
+names only where the text labels them. It does not remove names in free text,
+street addresses or any other detail, and it can miss an identifier written in
+a form it does not support. Redacted text is not automatically safe to share:
+read it before you paste it anywhere.
 
 ### In the window
 
@@ -191,8 +203,8 @@ caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
 caesura-trace verify-receipt caesura_audit.jsonl
 ~~~
 
-When `scan` finds a name, it adds a note on standard error that names are
-found only where the text labels them.
+When `scan` finds a name, in a file or a folder, it adds a note on standard
+error that names are found only where the text labels them.
 
 The offline demo creates a seeded synthetic sample. This separate example is the
 redacted output from the first case in the synthetic benchmark dataset, using

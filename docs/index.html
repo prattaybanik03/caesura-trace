@@ -79,8 +79,9 @@
     <h2>Ask an AI with the identifiers Trace finds replaced by tokens</h2>
     <p>Redact the document, ask an AI assistant about the redacted text, then put
       the original values back into its answer. Trace removes the identifier kinds
-      it knows, not names, street addresses or other details, so redacted text is
-      not automatically safe to share: read it before you paste it.</p>
+      it knows, and names only where the text labels them. It does not remove names
+      in free text, street addresses or other details, so redacted text is not
+      automatically safe to share: read it before you paste it.</p>
     <div class="steps">
       <article><h3>In the window</h3><p>Run <code>caesura-trace ui</code>. Paste or
         open the document, press Redact, then Copy redacted, and paste the text into

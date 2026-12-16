@@ -179,8 +179,20 @@ def test_the_first_usage_section_is_the_ai_round_trip() -> None:
         assert {"--out", "--map"} <= set(shlex.split(command))
     plain = flat(body)
     assert "exactly as written" in plain
-    for words in ("not names", "street addresses", "not automatically safe"):
+    for words in (
+        "names only where the text labels them",
+        "names in free text",
+        "street addresses",
+        "not automatically safe",
+    ):
         assert words in plain
+
+
+def test_no_text_says_trace_skips_every_name() -> None:
+    """Labelled names are found, so no text says names are left alone."""
+    for text in (flat(README), flat(PAGE)):
+        assert "not names, street addresses" not in text
+        assert "names only where the text labels them" in text
 
 
 def test_the_round_trip_claims_only_the_values_trace_replaced() -> None:
