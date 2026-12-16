@@ -89,7 +89,10 @@ How it decides:
   label. Each copy still needs a supported format and clear boundaries. For
   example, a digit followed by a space before a grouped number can make it
   look like part of a longer number. Dates must repeat in the same spelling.
-  A phone number written with +61, +61 (0) or a leading 0 is one value.
+  A phone number written with +61, +61 (0), (0X) or 0X is one value when
+  repeats are checked, but each written form gets its own token: the same
+  number written two ways shows as two tokens in the redacted text. Copies
+  written the same way share one token.
 - When a value passes the rules of more than one kind, the kind whose own
   label is nearest before it names it. A copy with no label of its own takes
   the kind of the first copy found beside its label.
@@ -131,7 +134,9 @@ What it misses or gets wrong:
 - Some grouped numbers that are not identifiers, such as order numbers, pass a
   checksum and are masked as a TFN or ACN. A ten-digit number that starts with
   a zero can be masked as a phone number, and a number beside a BSB label, such
-  as an account number, as a BSB.
+  as an account number, as a BSB. Another 8-digit number beside a TFN label,
+  such as a reference number, can pass the weak 8-digit check and be masked
+  as a TFN.
 - A value with only a zero-width character between it and another number,
   or between an email address and a word, can be read as one longer value.
   The mask then covers both.
