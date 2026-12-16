@@ -136,6 +136,8 @@ def expected_end(kind: str, value: str, before: str, after: str) -> int | None:
             end, after = end + 1, after[1:]  # the written 11-digit form
         elif len(digits_only(value)) == 10 and after == "-7":
             end += 2  # a following "-d" is the card's IRN
+    if kind == "AU_DVA" and value[-1].isdigit() and re.match(r"[A-Za-z](?!\w)", after):
+        end, after = end + 1, after[1:]  # a letter in either case is a dependant's
     hyphen_grouped = kind in {"AU_TFN", "AU_BSB"} and "-" in value
     grouped = kind in CONTINUES and (" " in value or hyphen_grouped)
     own = "-" if hyphen_grouped else " "
@@ -276,6 +278,16 @@ def test_medicare_reference_number_after_a_space() -> None:
     assert spans(f"{value} 1", "AU_MEDICARE") == [(0, len(value) + 2)]
     assert spans(f"{value} 12", "AU_MEDICARE") == [(0, len(value))]
     assert spans(f"{value} 1 2", "AU_MEDICARE") == [(0, len(value) + 2)]
+
+
+@pytest.mark.parametrize("dependant", [False, True], ids=["veteran", "dependant"])
+def test_dva_in_lower_case(dependant: bool) -> None:
+    rng = random.Random(7)
+    for letters in range(4):
+        value = make_dva(rng, letters, dependant)
+        for written in (value.lower(), value[0] + value[1:].lower()):
+            assert spans(f"DVA: {written}.", "AU_DVA") == [(5, 5 + len(written))]
+            assert spans(f"{written}.", "AU_DVA") == []  # still needs its label
 
 
 @pytest.mark.parametrize("kind", ["AU_DVA", "AU_BSB", "AU_NDIS", "DOB"])

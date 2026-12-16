@@ -26,7 +26,7 @@ _IHI_PREFIX = "800360"
 _NDIS_PREFIX = "43"
 _DVA_PATTERN = re.compile(
     r"[NVQSWT](?:[A-Z]\d{6}|[A-Z]{2}\d{5}|[A-Z]{3}\d{4}| \d{6})[A-Z]?",
-    re.ASCII,
+    re.ASCII | re.IGNORECASE,  # ASCII: no other letter folds to A-Z
 )
 
 
@@ -133,6 +133,7 @@ def valid_dva(text: str) -> bool:
     characters, either a war code of 1, 2 or 3 capital letters followed by
     6, 5 or 4 digits, or a space followed by 6 digits (no war code); then an
     optional capital letter for a dependant. 8 or 9 characters in all.
+    The letters may be written in either case, ASCII only.
     """
     return _DVA_PATTERN.fullmatch(text) is not None
 

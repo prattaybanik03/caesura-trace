@@ -207,10 +207,28 @@ def test_dva_refusals() -> None:
     value = make_dva(random.Random(SEED), 2, True)
     assert not cs.valid_dva("A" + value[1:])  # not a state letter
     assert not cs.valid_dva(value + "X")  # too long
-    assert not cs.valid_dva(value.lower())
     assert not cs.valid_dva(value[:3] + value[4:])  # a digit short
     assert not cs.valid_dva(value[0] + value[3:])  # digits where the war code goes
     assert not cs.valid_dva("")
+
+
+@pytest.mark.parametrize(
+    "war_letters", [0, 1, 2, 3], ids=["none", "one", "two", "three"]
+)
+def test_dva_any_letter_case(war_letters: int) -> None:
+    rng = random.Random(SEED)
+    for _ in range(20):
+        value = make_dva(rng, war_letters, True)
+        assert cs.valid_dva(value.lower())
+        assert cs.valid_dva(value[0].lower() + value[1:-1] + value[-1].lower())
+
+
+def test_dva_letters_are_ascii() -> None:
+    # A long s and a Kelvin sign match "s" and "k" when case is ignored in
+    # Unicode; they are not the letters of a file number.
+    value = make_dva(random.Random(SEED), 1, False)
+    assert not cs.valid_dva("\u017f" + value[1:])
+    assert not cs.valid_dva(value[0] + "\u212a" + value[2:])
 
 
 def test_bsb_and_ndis() -> None:
