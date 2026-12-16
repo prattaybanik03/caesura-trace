@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import io
 import os
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -183,6 +186,77 @@ def test_names_that_cannot_be_printed_are_escaped() -> None:
     assert folders._printable("bell\a.txt") == "bell\\x07.txt"
     assert folders._printable("raw\udcff.txt") == "raw\\udcff.txt"
     assert folders._printable("Résumé notes.txt") == "Résumé notes.txt"
+
+
+def stand_in_links(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Report the entry called name as a symbolic link, as the system would."""
+    real_scandir = os.scandir
+
+    class Linked:
+        def __init__(self, entry: os.DirEntry[str]) -> None:
+            self.name, self.path = entry.name, entry.path
+
+        def is_symlink(self) -> bool:
+            return True
+
+        def is_junction(self) -> bool:
+            return False
+
+        def is_dir(self, *, follow_symlinks: bool = True) -> bool:
+            return False
+
+    @contextmanager
+    def scandir(path: str) -> Iterator[list[object]]:
+        with real_scandir(path) as entries:
+            yield [Linked(e) if e.name == name else e for e in entries]
+
+    monkeypatch.setattr(os, "scandir", scandir)
+
+
+def test_links_and_junctions_are_skipped_and_never_followed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outside = tmp_path / "outside"
+    write(outside / "secret.txt", EMAIL)
+    root = tmp_path / "root"
+    write(root / "plain.txt", "clean")
+    if sys.platform == "win32":
+        import _winapi
+
+        # A junction needs no privilege, so this runs on every Windows system.
+        _winapi.CreateJunction(str(outside), str(root / "folder-link"))
+    else:
+        (root / "folder-link").symlink_to(outside, target_is_directory=True)
+    try:
+        (root / "file-link.txt").symlink_to(outside / "secret.txt")
+    except OSError:
+        # Windows without the symbolic link privilege: a file holding the value,
+        # reported as a link, fails the same way if the walk reads it.
+        write(root / "file-link.txt", EMAIL)
+        stand_in_links(monkeypatch, "file-link.txt")
+    opened = record_opens(monkeypatch)
+    report = scan_folder(root)
+    assert [item.path for item in report.files] == ["plain.txt"]
+    assert [(s.path, s.reason) for s in report.skipped] == [
+        ("file-link.txt", "link"),
+        ("folder-link", "link"),
+    ]
+    assert report.counts == {}
+    assert opened == [str(root / "plain.txt")]
+
+
+def test_the_walk_reads_only_inside_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path / "beside.txt", EMAIL)
+    root = tmp_path / "root"
+    write(root / "a.txt", EMAIL)
+    write(root / "deep" / "b.txt", EMAIL)
+    opened = record_opens(monkeypatch)
+    report = scan_folder(root)
+    assert report.counts == {"EMAIL": 2}
+    assert len(opened) == 2
+    assert all(Path(path).resolve().is_relative_to(root.resolve()) for path in opened)
 
 
 def test_an_unreadable_folder_is_a_safe_error(tmp_path: Path) -> None:
