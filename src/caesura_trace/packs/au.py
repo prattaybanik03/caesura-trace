@@ -16,5 +16,6 @@ AU = Pack(
         "AU_BSB",
         "AU_NDIS",
         "AU_PHONE",  # mobile and landline
+        "AU_PASSPORT",  # found only beside a label
     ),
 )

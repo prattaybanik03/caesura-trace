@@ -24,6 +24,7 @@ _ACN_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 1)
 _MEDICARE_WEIGHTS = (1, 3, 7, 9, 1, 3, 7, 9)
 _IHI_PREFIX = "800360"
 _NDIS_PREFIX = "43"
+_PASSPORT_PATTERN = re.compile(r"[A-Z]{1,2}\d{7}", re.ASCII | re.IGNORECASE)
 _DVA_PATTERN = re.compile(
     r"[NVQSWT](?:[A-Z]\d{6}|[A-Z]{2}\d{5}|[A-Z]{3}\d{4}| \d{6})[A-Z]?",
     re.ASCII | re.IGNORECASE,  # ASCII: no other letter folds to A-Z
@@ -156,3 +157,14 @@ def valid_ndis(digits: str) -> bool:
     applied.
     """
     return _digits(digits, 9) is not None and digits.startswith(_NDIS_PREFIX)
+
+
+def valid_passport(text: str) -> bool:
+    """An Australian passport number, by format only: it has no check digit.
+
+    One letter or two, then seven digits, as secondary sources (identity
+    verification providers) give it. There is no list of first letters, so
+    a series issued later is still read. The letters may be in either case,
+    ASCII only.
+    """
+    return _PASSPORT_PATTERN.fullmatch(text) is not None

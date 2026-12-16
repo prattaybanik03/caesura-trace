@@ -21,6 +21,7 @@ _LABELLED: dict[KindKey, Callable[[str], bool]] = {
     "AU_DVA": checksums.valid_dva,
     "AU_BSB": lambda value: checksums.valid_bsb(checksums.digits_only(value)),
     "AU_NDIS": lambda value: checksums.valid_ndis(checksums.digits_only(value)),
+    "AU_PASSPORT": checksums.valid_passport,
 }
 _ORDINALS = frozenset({"st", "nd", "rd", "th"})
 _GROUPED = re.compile(r"[ \u00a0\u2007\u202f]")
@@ -120,6 +121,8 @@ def value_key(kind: KindKey, value: str) -> str:
         return value
     if kind == "AU_DVA":
         return value.replace(" ", "").upper()
+    if kind == "AU_PASSPORT":
+        return value.upper()
     if kind == "AU_PHONE":  # its national form: +61, +61 (0) and (0X) read as 0X
         digits = re.sub(r"[^0-9+]", "", value)
         if digits.startswith("+61"):

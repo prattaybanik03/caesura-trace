@@ -11,7 +11,7 @@ from caesura_trace.core.models import ReceiptEntry
 from caesura_trace.core.receipt import entry_line, next_entry
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
-from tests.trace import synthetic_names
+from tests.trace import synthetic_documents, synthetic_names
 from tests.trace.test_receipt import KNOWN_KINDS, POLICY, START, synthetic_run_id
 from tests.trace.test_receipt_forward import json_bytes
 from tests.trace.test_recognizers import written_forms
@@ -47,9 +47,12 @@ def test_planted_digits_can_coincide_with_expected_receipt_metadata() -> None:
 def check_scan_receipt(kind: str, seed: int) -> None:
     run_id = synthetic_run_id(seed)
     canary = "sourcecanary" + sha256(f"source-seed:{seed}".encode()).hexdigest()
-    forms = (
-        synthetic_names.written(seed) if kind == "NAME" else written_forms(seed)[kind]
-    )
+    if kind == "NAME":
+        forms = synthetic_names.written(seed)
+    elif kind in synthetic_documents.KINDS:
+        forms = synthetic_documents.written(seed, kind)
+    else:
+        forms = written_forms(seed)[kind]
     digits = digits_only(forms[0][1])
     # Use unambiguous seeds where the scanner can award these spans by kind.
     if kind == "AU_ACN":

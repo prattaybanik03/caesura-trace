@@ -17,6 +17,7 @@ _LABELS = {
     "AU_DVA": r"DVA",
     "AU_BSB": rf"BSB|bank{_S}state{_S}branch",
     "AU_NDIS": r"NDIS",
+    "AU_PASSPORT": rf"passport|travel{_S}document{_S}(?:number|no|num)",
     "DOB": rf"DOB|D\.O\.B|date{_S}of{_S}birth|birth{_S}date|birthday",
 }
 # Broad words that are labels only as a whole word or a snake_case part, never
@@ -52,9 +53,24 @@ def key_label(aliases: str, suffix: str = _NUMBER, words: str = "") -> re.Patter
 
 
 LABEL_GAP = _S  # for labels built elsewhere with key_label
+# A label that counts only where a word of its kind is on its line, or on the
+# value's: "Document number" beside "passport".
+_GATED = {
+    "AU_PASSPORT": (rf"document{_S}(?:number|no|num)", "passport"),
+}
+_GATES = {kind: key_label(word, "") for kind, (_, word) in _GATED.items()}
+_Labels = tuple[tuple[re.Pattern[str], bool], ...]  # each with: is it gated?
+
+
+def _kind_labels(kind: str, aliases: str) -> _Labels:
+    labels = [(key_label(aliases, words=_WORD_LABELS.get(kind, "")), False)]
+    if kind in _GATED:
+        labels.append((key_label(_GATED[kind][0], ""), True))
+    return tuple(labels)
+
+
 _LABEL_PATTERNS = {
-    kind: key_label(aliases, words=_WORD_LABELS.get(kind, ""))
-    for kind, aliases in _LABELS.items()
+    kind: _kind_labels(kind, aliases) for kind, aliases in _LABELS.items()
 }
 _ANY_LABEL = key_label(
     "|".join(_LABELS.values()), words="|".join(_WORD_LABELS.values())
@@ -185,6 +201,9 @@ _FORMS = {
         r"[0-9]{6}", (f"{_G3}{_SP}{_G3}", _SP, 3), (f"{_G3}-{_G3}", "-", 3)
     ),
     "AU_NDIS": _numeric(r"[0-9]{9}", (_SPACED9, _SP, 3)),
+    # One or two letters and seven digits, as one word, in either case. Not
+    # looked for inside a machine-readable zone, where "<" pads the fields.
+    "AU_PASSPORT": r"(?<!<)[A-Za-z]{1,2}[0-9]{7}(?!<)",
     "AU_PHONE": _numeric(
         r"(?:0|\+61)4[0-9]{8}|(?:\(0[2378]\)|0[2378]|\+61[2378])[0-9]{8}",
         (rf"0{_MOBILE}|{_PLUS61}{_MOBILE}", _SP, 3),
@@ -259,7 +278,8 @@ class LabelIndex:
     directly above and the value starts its line, and when it heads the
     value's column in a table: consecutive rows with the same delimiter and
     cell count, whose first row is the header. Tables are indexed once, on
-    first use.
+    first use. A gated label counts only where a word of its kind is on the
+    label's line or the value's.
     """
 
     def __init__(self, text: str) -> None:
@@ -268,7 +288,8 @@ class LabelIndex:
         self._ends: list[int] = []
         self._shapes: list[tuple[str, int] | None] = []
         self._headers: list[int] = []
-        self._labelled: dict[tuple[int, KindKey], frozenset[int]] = {}
+        self._labelled: dict[tuple[int, KindKey, int], frozenset[int]] = {}
+        self._gated: dict[tuple[int, KindKey], bool] = {}
         self._named: dict[tuple[int, str], frozenset[int]] = {}
         self._cached_row = -1
         self._cells: list[tuple[int, int]] = []
@@ -280,38 +301,64 @@ class LabelIndex:
         A label on another line counts as LABEL_WINDOW, the farthest in reach.
         A label after the value is looked for only when end is given.
         """
-        pattern = _LABEL_PATTERNS.get(kind)
-        if pattern is None:
+        labels = _LABEL_PATTERNS.get(kind)
+        if labels is None:
             return None
         window = self._text[max(0, start - _LABEL_LOOKBACK) : start]
         context = (window + " ").splitlines()[-1][:-1]
         distance = None
-        for match in pattern.finditer(context):
-            gap = len(context) - match.end()
-            if gap <= LABEL_WINDOW:
-                distance = gap
+        for pattern, gated in labels:
+            nearest = None
+            for match in pattern.finditer(context):
+                gap = len(context) - match.end()
+                if gap <= LABEL_WINDOW:
+                    nearest = gap
+            if (
+                nearest is not None
+                and (distance is None or nearest < distance)
+                and (not gated or self._gate(kind, start))
+            ):
+                distance = nearest
         if end is not None:
-            after = self._after(pattern, end)
+            after = self._after(kind, labels, end)
             if after is not None and (distance is None or after < distance):
                 distance = after
         if distance is None and (
-            self._above(pattern, start) or self._column(kind, pattern, start)
+            self._above(kind, labels, start) or self._column(kind, labels, start)
         ):
             distance = LABEL_WINDOW
         return distance
 
-    def _after(self, pattern: re.Pattern[str], end: int) -> int | None:
+    def _gate(self, kind: KindKey, *offsets: int) -> bool:
+        """Whether a word of the kind is on the line of any of the offsets."""
+        gate = _GATES[kind]
+        for offset in offsets:
+            row = self._row(offset)
+            met = self._gated.get((row, kind))
+            if met is None:
+                found = gate.search(self._text, self._starts[row], self._ends[row])
+                met = self._gated[(row, kind)] = found is not None
+            if met:
+                return True
+        return False
+
+    def _after(self, kind: KindKey, labels: _Labels, end: int) -> int | None:
         """The gap to a label alone in parentheses straight after the value."""
         text = self._text
         opening = _AFTER_OPEN.match(text, end)
         if opening is None:
             return None
-        label = pattern.match(text, opening.end())
-        if label is None or _AFTER_CLOSE.match(text, label.end()) is None:
-            return None
-        return label.start() - end
+        for pattern, gated in labels:
+            label = pattern.match(text, opening.end())
+            if (
+                label is not None
+                and _AFTER_CLOSE.match(text, label.end()) is not None
+                and (not gated or self._gate(kind, end))
+            ):
+                return label.start() - end
+        return None
 
-    def _above(self, pattern: re.Pattern[str], start: int) -> bool:
+    def _above(self, kind: KindKey, labels: _Labels, start: int) -> bool:
         text = self._text
         index = start
         while index and text[index - 1] in " \t":
@@ -323,10 +370,15 @@ class LabelIndex:
             end -= 1
         window = text[max(0, end - _LABEL_LOOKBACK) : end]
         line = _LINE_BREAK.split(window)[-1]
-        labels = list(pattern.finditer(line))
-        return (
-            bool(labels) and _LABEL_TAIL.fullmatch(line, labels[-1].end()) is not None
-        )
+        for pattern, gated in labels:
+            found = list(pattern.finditer(line))
+            if (
+                found
+                and _LABEL_TAIL.fullmatch(line, found[-1].end()) is not None
+                and (not gated or self._gate(kind, end, start))
+            ):
+                return True
+        return False
 
     def _index(self) -> None:
         text = self._text
@@ -349,10 +401,19 @@ class LabelIndex:
         self._indexed = True
 
     def _header_columns(
-        self, kind: KindKey, pattern: re.Pattern[str], header: int, delimiter: str
+        self,
+        kind: KindKey,
+        labels: _Labels,
+        index: int,
+        header: int,
+        delimiter: str,
     ) -> frozenset[int]:
-        """The columns whose header cell holds the kind's label, worked out once."""
-        key = (header, kind)
+        """The columns whose header cell holds a label of the kind, worked out once.
+
+        index picks the label pattern from labels.
+        """
+        key = (header, kind, index)
+        pattern = labels[index][0]
         columns = self._labelled.get(key)
         if columns is None:
             base = self._starts[header]
@@ -419,7 +480,7 @@ class LabelIndex:
             self._named[(header, key)] = found
         return found
 
-    def _column(self, kind: KindKey, pattern: re.Pattern[str], start: int) -> bool:
+    def _column(self, kind: KindKey, labels: _Labels, start: int) -> bool:
         if not self._indexed:
             self._index()
         row = bisect_right(self._starts, start) - 1
@@ -427,7 +488,13 @@ class LabelIndex:
         shape = self._shapes[row]
         if header in (-1, row) or shape is None:
             return False
-        columns = self._header_columns(kind, pattern, header, shape[0])
+        columns: frozenset[int] = frozenset()
+        for index, (_, gated) in enumerate(labels):
+            labelled = self._header_columns(kind, labels, index, header, shape[0])
+            if labelled and (
+                not gated or self._gate(kind, self._starts[header], start)
+            ):
+                columns |= labelled
         if not columns:
             return False
         row_start = self._starts[row]
