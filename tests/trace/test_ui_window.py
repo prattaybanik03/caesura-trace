@@ -5,6 +5,7 @@ Skipped where tkinter is missing or no display can be opened.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ import pytest
 
 from caesura_trace.adapters.demo import demo_text
 from caesura_trace.ui.presenter import MAX_TEXT_BYTES, RECEIPT_NAME, Presenter
+from tests.trace.test_recognizers import written_forms
 
 tkinter = pytest.importorskip("tkinter")
 SAMPLE_KINDS = ("AU_TFN", "AU_ABN", "AU_ACN", "AU_MEDICARE", "AU_IHI", "EMAIL")
@@ -29,6 +31,9 @@ class FakeDialogs:
     def open_path(self, title: str) -> Path | None:
         self.shown.append(title)
         return self.paths.pop(0) if self.paths else None
+
+    def folder_path(self, title: str) -> Path | None:
+        return self.open_path(title)
 
     def save_path(self, title: str, initial: str) -> Path | None:
         return self.open_path(title)
@@ -318,3 +323,82 @@ def test_closing_asks_only_while_a_map_exists_only_in_memory(tk_root: Any) -> No
     assert "cannot be restored" in dialogs.shown[0]
     view.close()
     assert not kept.winfo_exists()
+
+
+FORMS = written_forms(41)
+EMAIL = FORMS["EMAIL"][0][1]
+TFN = FORMS["AU_TFN"][2][1]
+
+
+def scanned_folder(folder: Path) -> Path:
+    folder.mkdir()
+    (folder / f"{TFN}.txt").write_text(EMAIL, encoding="utf-8")
+    (folder / "notes.txt").write_text(demo_text(1), encoding="utf-8")
+    (folder / "plain.txt").write_text("nothing here", encoding="utf-8")
+    (folder / "data.bin").write_bytes(b"\0")
+    return folder
+
+
+def wait_for_scan(root: Any, view: Any) -> None:
+    deadline = time.monotonic() + 30
+    while view.presenter.folder_running:
+        if time.monotonic() > deadline:
+            pytest.fail("the folder scan did not finish")
+        root.update()
+
+
+def test_scan_folder_lists_masked_names_and_opens_one(
+    root: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = scanned_folder(tmp_path / "folder")
+    before = sorted(path.name for path in folder.iterdir())
+    monkeypatch.chdir(tmp_path)
+    dialogs = FakeDialogs([folder], [])
+    view = window(root, dialogs)
+    labels = [str(button.cget("text")) for button in view.buttons]
+    assert "Scan folder…" in labels
+    view.scan_folder()
+    assert dialogs.shown == ["Choose a folder to scan"]
+    assert str(view.cancel_button.cget("state")) == "normal"
+    wait_for_scan(root, view)
+    assert str(view.cancel_button.cget("state")) == "disabled"
+    items = view.folder_list.get_children()
+    names = [str(view.folder_list.item(item, "text")) for item in items]
+    found = [str(view.folder_list.set(item, "found")) for item in items]
+    assert names == ["file 1 (its name holds a AU_TFN)", "notes.txt"]
+    assert found[0] == "EMAIL 1"
+    assert view.status.get() == (
+        "3 files scanned, 2 with findings, 1 skipped (not UTF-8 text: 1); "
+        "nothing was written (no receipt)"
+    )
+    assert view.folder_heading.get() == view.status.get()
+    for text in [*names, *found, view.status.get(), root.title()]:
+        assert TFN not in text
+        assert EMAIL not in text
+    view.folder_list.selection_set(items[0])
+    root.update()
+    assert view.source_title.get() == "Original: file 1 (its name holds a AU_TFN)"
+    assert shown(view.original).startswith(EMAIL)
+    assert TFN not in view.source_title.get()
+    assert sorted(path.name for path in folder.iterdir()) == before
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["folder"]
+
+
+def test_a_folder_scan_can_be_cancelled_and_a_cancelled_choice_scans_nothing(
+    root: Any, tmp_path: Path
+) -> None:
+    folder = scanned_folder(tmp_path / "folder")
+    dialogs = FakeDialogs([], [])
+    view = window(root, dialogs)
+    view.scan_folder()
+    assert view.status.get() == "Cancelled; nothing was scanned."
+    dialogs.paths = [folder]
+    view.scan_folder()
+    assert view.presenter.folder_running
+    view.cancel_scan()
+    root.update()
+    assert view.status.get() == "Folder scan cancelled; nothing was written."
+    assert not view.presenter.folder_running
+    assert view.folder_list.get_children() == ()
+    assert str(view.cancel_button.cget("state")) == "disabled"
+    assert not (folder / RECEIPT_NAME).exists()

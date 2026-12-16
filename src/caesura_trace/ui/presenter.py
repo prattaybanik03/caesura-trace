@@ -106,9 +106,12 @@ class FolderRow:
     counts: dict[str, int]
 
     @property
+    def kinds(self) -> str:
+        return ", ".join(f"{k} {n}" for k, n in sorted(self.counts.items()))
+
+    @property
     def label(self) -> str:
-        kinds = ", ".join(f"{k} {n}" for k, n in sorted(self.counts.items()))
-        return f"{self.name}: {kinds}"
+        return f"{self.name}: {self.kinds}"
 
 
 @dataclass(frozen=True)

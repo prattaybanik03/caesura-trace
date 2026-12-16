@@ -38,6 +38,7 @@ DEBOUNCE_MS = 300
 
 class Dialogs(Protocol):
     def open_path(self, title: str) -> Path | None: ...
+    def folder_path(self, title: str) -> Path | None: ...
     def save_path(self, title: str, initial: str) -> Path | None: ...
     def ask(self, question: str) -> bool: ...
     def error(self, message: str) -> None: ...
@@ -98,6 +99,10 @@ class TkDialogs:
         name = filedialog.askopenfilename(parent=self._root, title=title)
         return Path(name) if name else None
 
+    def folder_path(self, title: str) -> Path | None:
+        name = filedialog.askdirectory(parent=self._root, title=title, mustexist=True)
+        return Path(name) if name else None
+
     def save_path(self, title: str, initial: str) -> Path | None:
         # The presenter asks before replacing, so the dialog does not.
         name = filedialog.asksaveasfilename(
@@ -125,6 +130,7 @@ class Window:
         self.root, self.presenter, self.dialogs = root, presenter, dialogs
         self.clipboard = TkClipboard(root) if clipboard is None else clipboard
         self._pending: str | None = None
+        self._folder_job: str | None = None
         self._drawn: dict[str, object] = {}
         root.title(TITLE)
         root.minsize(760, 520)
@@ -140,6 +146,7 @@ class Window:
             self._button(bar, label, command)
             for label, command in (
                 ("Open file… (Ctrl+O)", self.open_file),
+                ("Scan folder…", self.scan_folder),
                 ("Show sample", self.show_sample),
                 ("Paste", self.paste),
                 ("Redact (Ctrl+R)", self.redact),
@@ -156,6 +163,7 @@ class Window:
         )
         rows = ttk.PanedWindow(root, orient="vertical")
         rows.pack(fill="both", expand=True, padx=6, pady=6)
+        self._rows, self._folder_shown = rows, False
         top = ttk.PanedWindow(rows, orient="horizontal")
         rows.add(top, weight=3)
         lower = ttk.Frame(rows)
@@ -184,6 +192,7 @@ class Window:
         self.original.tag_configure("label", foreground="#173f73", background="#dce8f7")
         self._editable(self.original, self._original_edited)
         self._editable(self.reply, self._reply_edited)
+        self._folder_panel(rows)
         root.bind("<Control-KeyPress>", self.on_key)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.show_sample()
@@ -218,6 +227,32 @@ class Window:
         scroll.pack(side="right", fill="y")
         text.pack(side="left", fill="both", expand=True)
         return text
+
+    def _folder_panel(self, rows: ttk.PanedWindow) -> None:
+        """The folder scan's list; added to the window by the first scan."""
+        self.folder_frame = frame = ttk.Frame(rows)
+        bar = ttk.Frame(frame)
+        bar.pack(side="top", fill="x")
+        self.folder_heading = tk.StringVar(self.root)
+        ttk.Label(bar, textvariable=self.folder_heading).pack(side="left")
+        self.cancel_button = ttk.Button(
+            bar, text="Cancel scan", command=self.cancel_scan, state="disabled"
+        )
+        self.cancel_button.pack(side="right", padx=3)
+        scroll = ttk.Scrollbar(frame, orient="vertical")
+        self.folder_list = ttk.Treeview(
+            frame,
+            columns=("found",),
+            height=6,
+            selectmode="browse",
+            yscrollcommand=scroll.set,
+        )
+        self.folder_list.heading("#0", text="File with findings: choose one to open")
+        self.folder_list.heading("found", text="Findings by kind")
+        scroll.configure(command=self.folder_list.yview)
+        scroll.pack(side="right", fill="y")
+        self.folder_list.pack(side="left", fill="both", expand=True)
+        self.folder_list.bind("<<TreeviewSelect>>", self._folder_chosen)
 
     def _editable(self, pane: tk.Text, edited: Callable[[], None]) -> None:
         """Route an edit, a paste and Control keys in pane through the window."""
@@ -392,6 +427,62 @@ class Window:
         """Replace the text worked on with the clipboard's."""
         self._run(lambda: self.presenter.use_text(self._clipboard_text()))
 
+    def scan_folder(self) -> None:
+        """Choose a folder and scan it a few entries at a time; writes nothing."""
+        self.sync()
+        path = self.dialogs.folder_path("Choose a folder to scan")
+        if path is None:
+            self.status.set("Cancelled; nothing was scanned.")
+            return
+        self._stop_folder_job()
+        if not self._folder_shown:
+            self._rows.add(self.folder_frame, weight=1)
+            self._folder_shown = True
+        self.folder_list.delete(*self.folder_list.get_children())
+        self.folder_heading.set("Folder scan")
+        if self._run(lambda: self.presenter.start_folder(path)) is not None:
+            self.cancel_button.configure(state="normal")
+            self._folder_job = self.root.after(1, self._folder_tick)
+
+    def _folder_tick(self) -> None:
+        # One step per callback: Tk handles clicks and redraws in between.
+        self._folder_job = None
+        message, failure = attempt(self.presenter.folder_step)
+        if failure is not None:
+            self._folder_ended("Folder scan stopped")
+            self._fail(failure)
+        elif self.presenter.folder_running:
+            self.status.set(message or "")
+            self._folder_job = self.root.after(1, self._folder_tick)
+        else:
+            self.status.set(message or "")
+            self._folder_ended(message or "")
+            for index, row in enumerate(self.presenter.folder_rows):
+                self.folder_list.insert(
+                    "", "end", iid=str(index), text=row.name, values=(row.kinds,)
+                )
+
+    def _folder_ended(self, heading: str) -> None:
+        self.cancel_button.configure(state="disabled")
+        self.folder_heading.set(heading)
+
+    def _stop_folder_job(self) -> None:
+        if self._folder_job is not None:
+            self.root.after_cancel(self._folder_job)
+            self._folder_job = None
+
+    def cancel_scan(self) -> None:
+        self._stop_folder_job()
+        message = self.presenter.cancel_folder()
+        self._folder_ended(message)
+        self.status.set(message)
+
+    def _folder_chosen(self, event: object) -> None:
+        chosen = self.folder_list.selection()
+        if chosen:
+            index = int(chosen[0])
+            self._run(lambda: self.presenter.open_listed(index))
+
     def redact(self) -> None:
         self._run(self.presenter.redact)
 
@@ -468,6 +559,8 @@ class Window:
         if self._pending is not None:
             self.root.after_cancel(self._pending)
             self._pending = None
+        if self.presenter.folder_running:
+            self.cancel_scan()
         self.root.destroy()
 
 
