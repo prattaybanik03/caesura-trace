@@ -2,7 +2,8 @@
 
 A name is found straight after a field label and its separator ("Name:",
 "first_name =", '"fullName": "'), after "Dear" or a title (Mr, Mrs, Ms, Miss,
-Mx, Dr, Prof). Nothing else: a name in prose with no label is not found.
+Mx, Dr, Prof), and in a table cell under a header that is a name label.
+Nothing else: a name in prose with no label is not found.
 
 A name is one to five name words on one line. A name word starts with an
 upper-case letter; it may hold Unicode letters, combining accents, hyphens and
@@ -77,6 +78,7 @@ _LETTERS = rf"(?:[^\W\d_]{_MARKS}*)+"
 _WORD = re.compile(rf"{_LETTERS}(?:['\u2019-]{_LETTERS})*")
 _TWO_LETTERS = re.compile(rf"[^\W\d_]{_MARKS}*[^\W\d_]")
 _GAP = re.compile(rf"{_SP}+")
+_CELL_EDGE = re.compile(r"[ \t\u00a0\"']*")
 
 
 def _word_before(text: str, index: int) -> str:
@@ -175,6 +177,8 @@ def _labelled(
         separator = _SEPARATOR.match(text, match.end(), end)
         if separator is None or separator.end() == match.end():
             continue
+        if "\t" in separator[0] and labels.heads_table(match.start()) == "\t":
+            continue  # a header cell: the next cell is another header
         value = _skip_title(text, separator.end(), end)
         stop = _value_end(text, value, end, match["part"] is None)
         if stop is not None:
@@ -194,6 +198,22 @@ def _greeted(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
                 yield value, stop
 
 
+def _heads_names(cell: str) -> bool:
+    return _LABEL.fullmatch(cell.strip(" \t\u00a0\"':")) is not None
+
+
+def _in_columns(
+    text: str, labels: LabelIndex, start: int, end: int
+) -> Iterator[tuple[int, int]]:
+    """The names in table cells under a name header."""
+    for first, last in labels.column_cells(NAME_KIND, _heads_names, start, end):
+        edge = _CELL_EDGE.match(text, first, last)
+        value = _skip_title(text, first if edge is None else edge.end(), last)
+        stop = _value_end(text, value, last, True)
+        if stop is not None:
+            yield value, stop
+
+
 def find_names(
     text: str,
     labels: LabelIndex,
@@ -205,6 +225,7 @@ def find_names(
     found = [
         *_labelled(text, labels, start, end),
         *_greeted(text, start, end),
+        *_in_columns(text, labels, start, end),
     ]
     for first, last in found:
         if (first, last) not in seen:

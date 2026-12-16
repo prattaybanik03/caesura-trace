@@ -2,6 +2,7 @@
 
 import re
 from bisect import bisect_right
+from collections.abc import Callable, Iterator
 
 from caesura_trace.core.models import KindKey
 
@@ -238,6 +239,7 @@ class LabelIndex:
         self._shapes: list[tuple[str, int] | None] = []
         self._headers: list[int] = []
         self._labelled: dict[tuple[int, KindKey], frozenset[int]] = {}
+        self._named: dict[tuple[int, str], frozenset[int]] = {}
         self._cached_row = -1
         self._cells: list[tuple[int, int]] = []
         self._indexed = False
@@ -332,6 +334,60 @@ class LabelIndex:
             )
             self._labelled[key] = columns
         return columns
+
+    def _row(self, offset: int) -> int:
+        if not self._indexed:
+            self._index()
+        return bisect_right(self._starts, offset) - 1
+
+    def heads_table(self, offset: int) -> str | None:
+        """The delimiter of the table whose header row holds offset, if any.
+
+        A header row heads a table only when a row of its shape follows it.
+        """
+        row = self._row(offset)
+        shape = self._shapes[row]
+        if shape is None or row + 1 == len(self._starts):
+            return None
+        return shape[0] if self._headers[row + 1] == row else None
+
+    def column_cells(
+        self, key: str, heads: Callable[[str], bool], start: int, end: int
+    ) -> Iterator[tuple[int, int]]:
+        """The cells in rows from start to end under a header cell that heads.
+
+        key names heads, so each header row is read once per key.
+        """
+        if not self._indexed:
+            self._index()
+        first, last = self._row(start), self._row(max(start, end - 1))
+        for row in range(first, last + 1):
+            header, shape = self._headers[row], self._shapes[row]
+            if header in (-1, row) or shape is None:
+                continue
+            columns = self._named_columns(key, heads, header, shape[0])
+            if not columns:
+                continue
+            base = self._starts[row]
+            cells = _cells(self._text[base : self._ends[row]], shape[0])
+            for column in sorted(columns):
+                if column < len(cells):
+                    yield base + cells[column][0], base + cells[column][1]
+
+    def _named_columns(
+        self, key: str, heads: Callable[[str], bool], header: int, delimiter: str
+    ) -> frozenset[int]:
+        found = self._named.get((header, key))
+        if found is None:
+            base = self._starts[header]
+            cells = _cells(self._text[base : self._ends[header]], delimiter)
+            found = frozenset(
+                column
+                for column, (first, last) in enumerate(cells)
+                if heads(self._text[base + first : base + last])
+            )
+            self._named[(header, key)] = found
+        return found
 
     def _column(self, kind: KindKey, pattern: re.Pattern[str], start: int) -> bool:
         if not self._indexed:
