@@ -40,6 +40,13 @@ MAX_RESTORED_BYTES = 16 * 1024 * 1024
 # larger than the text it restores to.
 _READ_LIMITS = {"rehydrate input": 64 * 1024 * 1024}
 _MAP_FORMAT = "caesura-trace-map/2"
+# The start of a map, even one cut short: its tag then its tokens, as written,
+# or its format first.
+_MAP_MARKER = re.compile(
+    rb'\A(?:\xef\xbb\xbf)?\s*\{\s*"(?:tag"\s*:\s*"[A-Z2-7]{6}"\s*,\s*"tokens"\s*:'
+    rb'|format"\s*:\s*"caesura-trace-map/)'
+)
+MAP_AS_INPUT = "this is a map file; it holds the original values and is not opened here"
 _MAP_TOKEN = re.compile(TOKEN_BODY)
 _COLLISION = re.compile(r"Token collision on line [1-9][0-9]*")
 
@@ -80,6 +87,19 @@ def read_map(path: Path) -> MapFile:
         raise SafeError("\n".join(safe_errors(error))) from None
 
 
+def refuse_map(data: bytes) -> None:
+    """Refuse a token map offered as text: it holds the original values."""
+    if _MAP_MARKER.match(data):
+        raise SafeError(MAP_AS_INPUT)
+    if data.lstrip()[:1] != b"{":
+        return
+    try:
+        MapFile.model_validate_json(data)
+    except ValidationError:
+        return
+    raise SafeError(MAP_AS_INPUT)
+
+
 def collision_message(error: TokenCollision) -> str:
     """The collision's line, or a fixed text if the message is not the usual one."""
     detail = str(error)
@@ -102,7 +122,7 @@ def read_limit(role: str) -> int:
 
 
 def decode_input(data: bytes, role: str) -> str:
-    """Refuse data over the role's limit or not UTF-8, naming the line only."""
+    """Refuse data over the role's limit, a map, or not UTF-8, naming the line only."""
     limit = read_limit(role)
     if len(data) > limit:
         if role == "redact input":
@@ -112,6 +132,7 @@ def decode_input(data: bytes, role: str) -> str:
             )
         size = f"{limit // (1024 * 1024)} MiB"
         raise SafeError(f"{role} exceeds {size}; split it into smaller files")
+    refuse_map(data)
     try:
         return data.decode("utf-8", errors="strict")
     except UnicodeDecodeError as error:
