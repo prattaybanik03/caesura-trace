@@ -68,6 +68,22 @@ def test_clock_monotonic_never_goes_back(make: Callable[[], ClockPort]) -> None:
     assert readings == sorted(readings)
 
 
+def test_system_clock_times_below_a_coarse_tick(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Some platforms tick time.monotonic every 15.6 ms (Windows before Python
+    # 3.13), which timed every benchmark case as zero. Freeze it to that case.
+    monkeypatch.setattr("time.monotonic_ns", lambda: 15_625_000)
+    clock = SystemClock()
+    start = clock.monotonic_ns()
+    end = start
+    for _ in range(1_000_000):
+        end = clock.monotonic_ns()
+        if end != start:
+            break
+    assert end > start
+
+
 def test_fixed_clock_moves_by_its_step() -> None:
     clock = FixedClock(START, timedelta(seconds=2))
     assert [clock.now(), clock.now()] == [START, START + timedelta(seconds=2)]

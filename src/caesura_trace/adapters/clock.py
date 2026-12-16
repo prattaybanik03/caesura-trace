@@ -11,4 +11,6 @@ class SystemClock:
         return datetime.now(UTC)
 
     def monotonic_ns(self) -> int:
-        return time.monotonic_ns()
+        # perf_counter is monotonic and has sub-microsecond resolution on every
+        # supported platform; time.monotonic ticks every 15.6 ms on some.
+        return time.perf_counter_ns()
