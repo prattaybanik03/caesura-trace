@@ -31,6 +31,7 @@ SHORTCUTS = {
     ("r", True): "restore",
 }
 SHIFT, CONTROL = 0x1, 0x4
+CANCELLED = "Cancelled; nothing was saved."
 
 
 class Dialogs(Protocol):
@@ -143,7 +144,8 @@ class Window:
         text.pack(side="left", fill="both", expand=True)
         return text
 
-    def _run(self, action: Callable[[], str | None]) -> None:
+    def _run(self, action: Callable[[], str | None]) -> str | None:
+        """Run action and show its message; None means the user cancelled."""
         self.status.set("Working…")
         self.root.update_idletasks()
         message, failure = attempt(action)
@@ -151,8 +153,9 @@ class Window:
         if failure is not None:
             self.status.set(failure)
             self.dialogs.error(failure)
-        elif message is not None:
-            self.status.set(message)
+        else:
+            self.status.set(CANCELLED if message is None else message)
+        return message
 
     @staticmethod
     def _fill(text: tk.Text, parts: list[tuple[str, tuple[str, ...]]]) -> None:
@@ -165,7 +168,10 @@ class Window:
     def refresh(self) -> None:
         presenter = self.presenter
         self.summary.set(presenter.summary() if presenter.can_redact else "")
-        self.source_title.set(f"Original: {presenter.source_label}")
+        restored = presenter.result_kind == "restored"
+        self.source_title.set(
+            f"{'Redacted file' if restored else 'Original'}: {presenter.source_label}"
+        )
         self._fill(
             self.original,
             [
@@ -235,9 +241,10 @@ class Window:
         map_path = self.dialogs.open_path("Open the map saved with that file")
         if map_path is None:
             return
-        restored: list[str] = []
-        self._run(lambda: restored.append(self.presenter.restore(redacted, map_path)))
-        if restored and self.dialogs.ask(f"{restored[0]}. Save the restored text?"):
+        summary = self._run(lambda: self.presenter.restore(redacted, map_path))
+        if summary is not None and self.dialogs.ask(
+            f"{summary}. Save the restored text?"
+        ):
             self._run(self._save_restored)
 
 

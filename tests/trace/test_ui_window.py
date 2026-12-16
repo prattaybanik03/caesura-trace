@@ -159,3 +159,52 @@ def test_removing_send_unregisters_the_command() -> None:
     root: Any = SimpleNamespace(_windowingsystem="x11", tk=interpreter.tk)
     remove_send(root)
     assert commands(interpreter.tk.call("info", "commands", "send")) == ()
+
+
+CANCELLED = "Cancelled; nothing was saved."
+
+
+@pytest.mark.parametrize(
+    ("paths", "answers"),
+    [(0, []), (1, [False]), (1, [True])],
+    ids=["no-output", "declined-map-warning", "no-map"],
+)
+def test_a_cancelled_save_says_nothing_was_saved(
+    root: Any, tmp_path: Path, paths: int, answers: list[bool]
+) -> None:
+    chosen = [tmp_path / "redacted.txt"][:paths]
+    view = window(root, FakeDialogs(chosen, answers))
+    view.redact()
+    view.save()
+    assert view.status.get() == CANCELLED
+    assert list(tmp_path.iterdir()) == []
+
+
+def saved_redaction(folder: Path) -> tuple[Path, Path]:
+    out, mapping = folder / "redacted.txt", folder / "local-map.json"
+    presenter = Presenter(log=lambda line: None)
+    presenter.load_sample()
+    presenter.redact()
+    assert presenter.save_redacted(out, mapping, lambda question: False).written
+    return out, mapping
+
+
+def test_after_a_restore_the_status_and_title_name_what_was_done(
+    root: Any, tmp_path: Path
+) -> None:
+    out, mapping = saved_redaction(tmp_path)
+    view = window(root, FakeDialogs([out, mapping], [False]))
+    view.restore()
+    assert view.status.get() == "restored 6 tokens"
+    assert view.source_title.get() == "Redacted file: redacted.txt"
+    assert view.result_title.get() == "Restored text"
+
+
+def test_a_cancelled_save_after_a_restore_says_nothing_was_saved(
+    root: Any, tmp_path: Path
+) -> None:
+    out, mapping = saved_redaction(tmp_path)
+    view = window(root, FakeDialogs([out, mapping], [True]))
+    view.restore()
+    assert view.status.get() == CANCELLED
+    assert not (tmp_path / "restored.txt").exists()
