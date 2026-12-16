@@ -13,7 +13,99 @@ python -m pip install .
 caesura-trace --version
 ~~~
 
-## Try it
+## Ask an AI about a document without giving it the TFN
+
+Trace replaces each identifier it finds, such as a tax file number (TFN), with
+a token like `[AU_TFN_1_K7QW2M]`. You ask an AI assistant about the redacted
+text, and Trace then puts the original values back into its answer. The values
+stay on your machine: the window holds them in memory, and the command line
+keeps them in a map file.
+
+Trace removes the identifier kinds it knows, listed under
+[What it finds and what it misses](#what-it-finds-and-what-it-misses), not
+names, street addresses or any other detail, and it can miss an identifier
+written in a form it does not support. Redacted text is not automatically safe
+to share: read it before you paste it anywhere.
+
+### In the window
+
+~~~sh
+caesura-trace ui
+~~~
+
+1. Press **Paste** to use the text on the clipboard, or **Open file…** to open
+   a UTF-8 text file. You can also type or paste into the original pane.
+2. Press **Redact**. The redacted text appears beside the original. Read it.
+3. Press **Copy redacted** and paste the text into the assistant with your
+   question.
+4. Copy the assistant's answer, paste it into the reply pane and press
+   **Restore reply**. The status line says how many tokens were restored.
+5. Press **Copy restored**. The clipboard now holds the answer with the
+   original values back in place.
+
+The window keeps the map of its last redaction in memory and writes nothing to
+disk in these steps. If the answer may come after you close the window, press
+**Save redacted…** first: it saves the redacted text and its map, and
+**Restore reply** asks for that map file when the window has none in memory.
+If you close the window while a map exists only in memory, it asks first.
+
+### With the command line
+
+To try it on synthetic data, write the seeded sample, which holds a TFN and
+five other identifiers:
+
+~~~sh
+caesura-trace demo --out letter.txt
+~~~
+
+Redact the document:
+
+~~~sh
+caesura-trace redact letter.txt --out redacted.txt --map local-map.json
+~~~
+
+Paste the contents of `redacted.txt` into the assistant with your question,
+and save its answer as `reply.txt`. Then put the values back:
+
+~~~sh
+caesura-trace rehydrate reply.txt --out answer.txt --map local-map.json
+~~~
+
+`answer.txt` is the answer with the original values in place of the tokens.
+`rehydrate` says what it did, for example:
+
+~~~text
+restored 3 tokens (2 written differently by the reply); 1 token-like text was not restored; check it by hand
+~~~
+
+`local-map.json` holds the original values: keep it on your machine and delete
+it when you are done. Neither command replaces an existing output file unless
+you add `--force`. Each adds an entry with counts, not values, to the receipt
+`caesura_audit.jsonl` unless you add `--no-receipt`. The input can also be
+`-`, for standard input.
+
+### If the assistant changes a token
+
+Ask the assistant to keep every token exactly as written, for example: "Keep
+tokens such as [AU_TFN_1_K7QW2M] exactly as written." If it does not:
+
+- A token written in another letter case, such as `[au_tfn_1_k7qw2m]`, or with
+  Markdown backslash escapes, such as `\[AU\_TFN\_1\_K7QW2M\]`, is still
+  restored. The summary counts it as written differently.
+- A token changed in any other way, such as `AU_TFN_1_K7QW2M]` with a bracket
+  missing or `[AU TFN 1 K7QW2M]` with spaces, is left as written and counted as
+  not restored. Find it in the reply, fix it, and restore again (with
+  `--force` on the command line, to replace `answer.txt`).
+- A token with a number the map does not hold, such as `[AU_TFN_2_K7QW2M]`,
+  is left as written and counted as not in the map.
+- A reply that holds a token from another redaction is refused, and nothing is
+  written.
+
+The six characters at the end of each token are drawn fresh for every
+redaction, so yours will differ from these examples. A map restores only
+tokens with its own ending.
+
+## More commands
 
 ~~~sh
 caesura-trace demo --out sample.txt
@@ -22,13 +114,6 @@ caesura-trace redact sample.txt --out redacted.txt --map local-map.json
 caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
 caesura-trace verify-receipt caesura_audit.jsonl
 ~~~
-
-`rehydrate` puts the original values back in place of the tokens, using the map
-from the same redaction, and prints how many tokens it restored. It also restores
-a token that an AI reply wrote in another letter case or with Markdown backslash
-escapes, and says how many were written differently. Text that still holds the
-map's ending but was changed some other way, such as a missing bracket or a
-changed number, is left as written and counted, with a note to check it by hand.
 
 `scan` also takes a folder: `caesura-trace scan my-folder`. It reads every
 UTF-8 text file under the folder, in sorted order, and prints one line per
@@ -51,9 +136,7 @@ redacted output from the first case in the synthetic benchmark dataset, using
 Referral [wexnu] | NDIS: [AU_NDIS_1_XM3SZT] | DOB: [DOB_1_XM3SZT] | DVA: [AU_DVA_1_XM3SZT]
 ~~~
 
-The six characters at the end of each token are drawn fresh for every
-redaction, so yours will differ. A map restores only tokens with its own
-ending: `rehydrate` refuses a file from another redaction and writes nothing.
+`rehydrate` refuses a file from another redaction and writes nothing.
 
 Review redacted text before sharing it. Scanner rules cover supported identifier
 forms and can miss others. The local map holds the original values. Keep it on
@@ -97,29 +180,19 @@ beside it. From there:
   machine and delete it when done.
 - **Restore…** (Ctrl+Shift+R) opens a redacted file and its map, shows the
   restored text and offers to save it.
+- **Restore reply** and **Copy restored** put the values back into an AI
+  assistant's answer, as described in
+  [Ask an AI about a document without giving it the TFN](#ask-an-ai-about-a-document-without-giving-it-the-tfn).
+  The status line says how many tokens were restored, how many the reply wrote
+  differently, and how many token-like texts were left for you to check.
 
-To ask an AI assistant about a document without giving it the identifiers,
-paste the document, press **Redact** and **Copy redacted**, and paste that
-into the assistant. Ask it to keep tokens exactly as written. Paste its answer
-into the reply pane and press **Restore reply**: the window puts the values
-back using the map of its last redaction, held in memory, or asks for a map
-file if it has none. **Copy restored** copies the result, which holds the
-original values. The status line says how many tokens were restored, how many
-the reply wrote differently, and how many token-like texts were left for you
-to check.
-
-Nothing is written to disk in this flow unless you choose **Save redacted…**.
-If you close the window while a redaction's map exists only in memory, it asks
-first: a reply that arrives later cannot be restored without the map. Text
-over 16 MiB is refused.
-
-The window asks before replacing an existing file and does not display the
-map's contents: it refuses to open or paste a map as text. Each save adds a
-receipt entry to `caesura_audit.jsonl` in the folder of the saved output;
-viewing the sample, scanning a folder, copying and restoring a reply write
-nothing. Like the
-commands, the window works offline. Very large files, several MiB of dense
-identifiers, can take a while to scan and show in the window.
+Text over 16 MiB is refused. The window asks before replacing an existing file
+and does not display the map's contents: it refuses to open or paste a map as
+text. Each save adds a receipt entry to `caesura_audit.jsonl` in the folder of
+the saved output; viewing the sample, scanning a folder, copying and restoring
+a reply write nothing. Like the commands, the window works offline. Very large
+files, several MiB of dense identifiers, can take a while to scan and show in
+the window.
 
 The window uses Tk from Python's standard library. On Linux, install the system
 Tk package first, for example `python3-tk`. Without Tk, `caesura-trace ui` says

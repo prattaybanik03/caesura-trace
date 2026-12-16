@@ -1,4 +1,7 @@
-"""The commands, tokens and window buttons the public pages show are real ones."""
+"""The commands, outputs, tokens and window buttons the public pages show are real.
+
+SYNTHETIC: the only identifier values are the seeded demo sample's.
+"""
 
 from __future__ import annotations
 
@@ -13,8 +16,11 @@ import pytest
 
 from caesura_trace.benchmark.cli import Parser as BenchParser
 from caesura_trace.benchmark.cli import add_options
-from caesura_trace.cli import build_parser
-from caesura_trace.core.models import TOKEN_PATTERN
+from caesura_trace.cli import build_parser, main
+from caesura_trace.core.models import TOKEN_BODY, TOKEN_PATTERN, TokenMap
+from caesura_trace.core.packs import kind_order
+from caesura_trace.core.redact import rehydrate
+from caesura_trace.packs import DEFAULT_PACKS
 
 ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -27,11 +33,11 @@ def _commands(lines: list[str]) -> list[str]:
     return [line.strip() for line in lines if line.strip().startswith(PROGRAM + " ")]
 
 
-def readme_commands() -> list[str]:
+def readme_commands(text: str = README) -> list[str]:
     """Lines of ~~~sh blocks and inline code spans that run the program."""
-    blocks = re.findall(r"^~~~sh\n(.*?)^~~~$", README, re.MULTILINE | re.DOTALL)
+    blocks = re.findall(r"^~~~sh\n(.*?)^~~~$", text, re.MULTILINE | re.DOTALL)
     lines = [line for block in blocks for line in block.splitlines()]
-    return _commands(lines + re.findall(r"`([^`\n]+)`", README))
+    return _commands(lines + re.findall(r"`([^`\n]+)`", text))
 
 
 def page_commands() -> list[str]:
@@ -120,3 +126,114 @@ def test_button_names_the_readme_shows_are_the_windows() -> None:
         if not any(text == name or text.startswith(name + " (") for text in texts)
     ]
     assert missing == []
+
+
+ROUND_TRIP = "Ask an AI about a document without giving it the TFN"
+
+
+def sections() -> dict[str, str]:
+    """The README's level-two sections by title, in order."""
+    parts = re.split(r"^## (.+)$", README, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def section(title: str) -> str:
+    return sections()[title]
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def run(command: str) -> int:
+    return main(shlex.split(command)[1:])
+
+
+def test_the_first_usage_section_is_the_ai_round_trip() -> None:
+    titles = list(sections())
+    assert titles[titles.index("Install") + 1] == ROUND_TRIP
+    body = section(ROUND_TRIP)
+    window = [
+        "**Paste**",
+        "**Open file…**",
+        "**Redact**",
+        "**Copy redacted**",
+        "**Restore reply**",
+        "**Copy restored**",
+        "**Save redacted…**",
+    ]
+    places = [body.index(step) for step in window]
+    assert places == sorted(places)
+    commands = readme_commands(body)
+    redact = next(c for c in commands if c.startswith(f"{PROGRAM} redact "))
+    restore = next(c for c in commands if c.startswith(f"{PROGRAM} rehydrate "))
+    assert commands.index(redact) < commands.index(restore)
+    for command in (redact, restore):
+        assert {"--out", "--map"} <= set(shlex.split(command))
+    plain = flat(body)
+    assert "exactly as written" in plain
+    for words in ("not names", "street addresses", "not automatically safe"):
+        assert words in plain
+
+
+def test_the_page_shows_the_same_round_trip() -> None:
+    commands = readme_commands(section(ROUND_TRIP))
+    shown = page_commands()
+    for verb in ("redact", "rehydrate"):
+        command = next(c for c in commands if c.startswith(f"{PROGRAM} {verb} "))
+        assert command in shown
+    assert "exactly as written" in flat(PAGE)
+
+
+def test_the_round_trip_commands_the_readme_shows_run_as_it_says(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Run the section's own commands on the seeded sample and a written reply."""
+    monkeypatch.chdir(tmp_path)
+    body = section(ROUND_TRIP)
+    commands = readme_commands(body)
+    demo = next(c for c in commands if c.startswith(f"{PROGRAM} demo "))
+    redact = next(c for c in commands if c.startswith(f"{PROGRAM} redact "))
+    restore = next(c for c in commands if c.startswith(f"{PROGRAM} rehydrate "))
+    assert run(demo) == 0
+    assert run(redact) == 0
+    out = shlex.split(redact)[shlex.split(redact).index("--out") + 1]
+    exact, lower, escaped, broken = re.findall(
+        TOKEN_BODY, Path(out).read_text(encoding="utf-8")
+    )[:4]
+    escaped = "\\[" + escaped[1:-1].replace("_", "\\_") + "\\]"
+    reply = f"{exact} {lower.lower()} {escaped} {broken[1:]}\n"
+    Path(shlex.split(restore)[2]).write_text(reply, encoding="utf-8")
+    capsys.readouterr()
+    assert run(restore) == 0
+    errors = capsys.readouterr().err.splitlines()
+    summary = next(line for line in errors if line.startswith("restored "))
+    assert summary == (
+        "restored 3 tokens (2 written differently by the reply); "
+        "1 token-like text was not restored; check it by hand"
+    )
+    assert f"\n{summary}\n" in body
+
+
+DOCUMENTED = {  # a form the README shows -> restored, rewritten, not restored, unknown
+    "[au_tfn_1_k7qw2m]": (1, 1, 0, 0),
+    "\\[AU\\_TFN\\_1\\_K7QW2M\\]": (1, 1, 0, 0),
+    "AU_TFN_1_K7QW2M]": (0, 0, 1, 0),
+    "[AU TFN 1 K7QW2M]": (0, 0, 1, 0),
+    "[AU_TFN_2_K7QW2M]": (0, 0, 0, 1),
+}
+
+
+@pytest.mark.parametrize(
+    ("form", "expected"),
+    DOCUMENTED.items(),
+    ids=["lower", "escaped", "no_bracket", "spaces", "not_in_map"],
+)
+def test_each_changed_token_the_readme_shows_does_what_it_says(
+    form: str, expected: tuple[int, int, int, int]
+) -> None:
+    assert f"`{form}`" in section(ROUND_TRIP)
+    token_map = TokenMap(tag="K7QW2M", tokens={"[AU_TFN_1_K7QW2M]": "synthetic-1"})
+    result = rehydrate(f"See {form}.", token_map, kind_order(DEFAULT_PACKS))
+    counts = (result.restored, result.rewritten, result.not_restored)
+    assert (*counts, len(result.unknown_tokens)) == expected
