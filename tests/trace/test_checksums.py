@@ -57,7 +57,8 @@ def make_acn(rng: random.Random) -> str:
 def make_medicare(rng: random.Random, irn: bool = False, first: int = -1) -> str:
     body = [rng.randrange(2, 7) if first < 0 else first, *_digits(rng, 7)]
     check = sum(d * w for d, w in zip(body, (1, 3, 7, 9, 1, 3, 7, 9), strict=True)) % 10
-    return _text([*body, check, *_digits(rng, 2 if irn else 1)])
+    issue = rng.randrange(1, 10)
+    return _text([*body, check, issue, *_digits(rng, 1 if irn else 0)])
 
 
 IHI_PREFIX = [8, 0, 0, 3, 6, 0]
@@ -100,8 +101,8 @@ def _allowed_change(kind: str, value: str, i: int, digit: int) -> bool:
     if kind == "acn":  # weights 8..1 and the check digit: w * delta can be 0 mod 10
         weight = 8 - i if i < 8 else 1
         return (weight * delta) % 10 == 0
-    if kind.startswith("medicare"):  # issue number and IRN carry no check
-        return i >= 9
+    if kind.startswith("medicare"):  # any issue number but 0, and any IRN
+        return i > 9 or (i == 9 and digit != 0)
     return False  # TFN (mod 11), ABN (mod 89) and IHI (Luhn) catch every one
 
 
@@ -153,6 +154,16 @@ def test_medicare_first_digit_range() -> None:
     for first in (0, 1, 7, 8, 9):
         for irn in (False, True):
             assert not cs.valid_medicare(make_medicare(rng, irn=irn, first=first))
+
+
+def test_medicare_issue_number_zero_is_refused() -> None:
+    # The check digit is right, so only the issue number rule rejects it.
+    rng = random.Random(SEED)
+    for _ in range(50):
+        card = make_medicare(rng, irn=True)
+        assert not cs.valid_medicare(card[:9] + "0")
+        assert not cs.valid_medicare(card[:9] + "0" + card[10])
+        assert cs.valid_medicare(card[:10] + "0")  # an IRN of 0 is still taken
 
 
 def _luhn_ok(value: str) -> bool:

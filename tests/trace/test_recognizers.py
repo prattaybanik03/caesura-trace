@@ -31,7 +31,7 @@ def grouped(value: str, *widths: int, sep: str = " ") -> str:
 def written_forms(seed: int) -> dict[str, list[tuple[str, str]]]:
     rng = random.Random(seed)
     tfn, abn, acn = make_tfn(rng), make_abn(rng), make_acn(rng)
-    medicare = make_medicare(rng, irn=True)[:9] + str(0) * 2
+    medicare = make_medicare(rng, irn=True)[:10] + str(0)  # an IRN of 0
     card, irn = medicare[:-1], medicare[-1]
     grouped_card = grouped(card, 4, 5, 1)
     ihi = make_ihi(rng)

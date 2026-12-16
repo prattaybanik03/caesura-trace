@@ -97,12 +97,12 @@ def valid_medicare(digits: str) -> bool:
     number, and an optional individual reference number. The first digit
     is 2 to 6, and the sum of the first eight weighted 1, 3, 7, 9, 1, 3, 7,
     9, mod 10, equals the ninth digit; the weights and the first-digit
-    range are from secondary sources.
-    The issue number and IRN may be any digit, 0 included: data sets write 0
-    when no IRN is known.
+    range are from secondary sources. The issue number is 1 to 9, as
+    Services Australia states. The IRN may be any digit, 0 included: data
+    sets write 0 when no IRN is known.
     """
     d = _digits(digits, 10, 11)
-    if d is None or not 2 <= d[0] <= 6:
+    if d is None or not 2 <= d[0] <= 6 or d[9] == 0:
         return False
     return _weighted_sum(d[:8], _MEDICARE_WEIGHTS) % 10 == d[8]
 
