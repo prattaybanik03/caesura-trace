@@ -79,13 +79,16 @@ def test_new_text_replaces_a_restored_file_and_its_result(tmp_path: Path) -> Non
         presenter.save_restored(tmp_path / "back.txt", never)
 
 
-def test_copy_redacted_gives_the_tokens_and_no_values() -> None:
+def test_copy_redacted_gives_the_tokens_in_place_of_found_values() -> None:
     presenter = pasted_and_redacted()
     copied = presenter.copy_redacted()
     assert copied.text == presenter.result_text
     assert len(TFN_TOKEN.findall(copied.text)) == 1
     assert all(value not in copied.text for value in values_of(presenter))
-    assert "no values" in copied.message
+    # Trace can miss a value, so the message claims only what it replaced.
+    assert "no values" not in copied.message
+    assert "found values are tokens" in copied.message
+    assert "check it before sharing" in copied.message
     assert "nothing was saved" in copied.message
 
 

@@ -426,14 +426,15 @@ class Presenter:
         )
 
     def copy_redacted(self) -> Copied:
-        """The redacted text, which holds tokens and no values, for the clipboard."""
+        """The redacted text, with tokens for the values found, for the clipboard."""
         with self._record("copy redacted") as entry:
             if self.result_kind != "redacted":
                 raise SafeError("redact the text before copying it")
             entry["counts"] = self._counts
         return Copied(
             self.result_text,
-            f"Copied the redacted text: tokens, no values; {NOTHING_SAVED}.",
+            "Copied the redacted text: found values are tokens; "
+            f"check it before sharing; {NOTHING_SAVED}.",
         )
 
     def restore_reply(self, reply: str, map_path: Path | None = None) -> str:
