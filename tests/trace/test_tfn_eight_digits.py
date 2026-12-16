@@ -167,6 +167,16 @@ def test_an_eight_digit_tfn_before_a_separate_number_is_found(
     assert found(text) == [("AU_TFN", 5, 5 + len(written))]
 
 
+@pytest.mark.parametrize("after", sorted(separate_numbers()))
+@pytest.mark.parametrize("form", sorted(WRITTEN))
+def test_an_eight_digit_tfn_joined_by_a_hyphen_to_a_number_is_not_found(
+    form: str, after: str
+) -> None:
+    # A hyphen joins what follows to the eight digits: no year or date reading.
+    text = f"TFN: {WRITTEN[form](TFN8)}-{separate_numbers()[after]} on file."
+    assert found(text) == []
+
+
 NINE_SPLIT = {
     "compact-space-digit": lambda value: grouped(value, 8, 1),
     "compact-hyphen-digit": lambda value: grouped(value, 8, 1, sep="-"),
@@ -213,6 +223,13 @@ LONGER_GROUPS = {
     "compact-then-two": lambda value: grouped(value, 8, 2),
     "compact-then-three": lambda value: grouped(value, 8, 3),
     "compact-hyphen-two": lambda value: grouped(value, 8, 2, sep="-"),
+    # After a hyphen, any further digit refuses the eight: no date, time or
+    # year reading of the groups after it.
+    "hyphenated-3-3-2-2-2": lambda value: grouped(value, 3, 3, 2, 2, 2, sep="-"),
+    "hyphenated-3-3-2-1-1": lambda value: grouped(value, 3, 3, 2, 1, 1, sep="-"),
+    "hyphenated-3-3-2-2-3": lambda value: grouped(value, 3, 3, 2, 2, 3, sep="-"),
+    "hyphenated-3-3-2-4": lambda value: grouped(value, 3, 3, 2, 4, sep="-"),
+    "compact-hyphen-two-two": lambda value: grouped(value, 8, 2, 2, sep="-"),
 }
 
 

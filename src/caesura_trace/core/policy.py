@@ -167,15 +167,19 @@ _HYPHEN9 = f"{_G3}-{_G3}-{_G3}"
 _ENDS = rf"(?![^\W_]|[/.:-][0-9]|{_JOIN}{_MONTH}(?![^\W_]))"
 _LONE = rf"[0-9]{_ENDS}"  # the last group of 3-3-2-1 or 8-1
 _SHORT = rf"[0-9]{{1,3}}{_ENDS}"  # a group of one to three digits after eight
-_NO_MORE = rf"(?!{_JOIN}{_SHORT})"  # 3-3-2 is not 3-3-2-1 or 3-3-2-2 cut short
+# 3-3-2 is not 3-3-2-1 or 3-3-2-2 cut short. After a hyphen, any digit joins
+# the eight to a longer number; only after a space can a date, a time or a
+# year follow as a separate number.
+_NO_MORE = rf"(?!-[0-9]|{_SP}{_SHORT})"
 _LAST = rf"(?:{_JOIN}{_LONE})?{_NO_MORE}"  # a lone ninth digit, if one follows
 _FORMS = {
-    # An older TFN has 8 digits, grouped 3-3-2, and never ends where a space or
-    # hyphen and a group of one to three digits follow, which would leave the
-    # rest of a longer number in clear.
+    # An older TFN has 8 digits, grouped 3-3-2, and never ends where a hyphen
+    # and a digit, or a space and a group of one to three digits, follow, which
+    # would leave the rest of a longer number in clear.
     # A 9-digit TFN written with a lone last digit (3-3-2-1, 8-1, either
-    # separator) is read whole. A separate number after the eight digits, such
-    # as a year or a date, does not hide them. See recognizers._needs_label.
+    # separator) is read whole. A separate number after the eight digits and a
+    # space, such as a year or a date, does not hide them. See
+    # recognizers._needs_label.
     "AU_TFN": _numeric(
         rf"[0-9]{{9}}|[0-9]{{8}}{_NO_MORE}",
         (_SPACED9, _SP, 3),
