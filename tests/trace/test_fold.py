@@ -56,7 +56,8 @@ TEXT = st.text(
         "a1-. \n\u00e9\U0001f642\uff11\U0001d7ce\u0663"
         + DASHES[:3]
         + SPACES[:3]
-        + ZERO_WIDTH
+        # Zero-width ones, a soft hyphen, a direction mark, a tag and NUL.
+        + "\u200b\u200c\u200d\u2060\ufeff\u00ad\u200e\U000e0020\x00"
     )
 )
 

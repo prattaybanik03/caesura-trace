@@ -8,10 +8,13 @@ The recognizers match ASCII forms. Folding rewrites what looks the same:
 - a fullwidth plus sign, solidus or commercial at becomes "+", "/" or "@".
 
 Each of these rewrites is one character for one, so the aligned view has
-the original's offsets. Zero-width characters stay in it, where they part
-a value from the word or number beside it.
+the original's offsets. Invisible characters stay in it, where they part
+a value from the word or number beside it. They are the characters Unicode
+says to leave unshown when not supported (zero-width spaces and joiners,
+soft hyphens, direction marks, variation selectors, tags and the like),
+and NUL.
 
-The joined view also drops every zero-width character, so the characters
+The joined view also drops every invisible character, so the characters
 either side meet: a value with one inside it reads whole. Only a dropped
 character moves the offsets after it. Both views take linear time, and a
 text with nothing to fold is used as it is.
@@ -27,15 +30,39 @@ DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"
 SPACES = "\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
 SPACES += "\u202f\u205f\u3000"
 SIGNS = {"\uff0b": "+", "\uff0f": "/", "\uff20": "@"}
-ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff"
+# Default_Ignorable_Code_Point in Unicode's DerivedCoreProperties, and NUL.
+INVISIBLE_RANGES = (
+    (0x0000, 0x0000),
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+ZERO_WIDTH = "".join(
+    chr(code) for low, high in INVISIBLE_RANGES for code in range(low, high + 1)
+)
+_INVISIBLE = "".join(f"\\U{low:08x}-\\U{high:08x}" for low, high in INVISIBLE_RANGES)
 
 _TABLE = {ord(char): "-" for char in DASHES}
 _TABLE |= {ord(char): " " for char in SPACES}
 _TABLE |= {ord(char): sign for char, sign in SIGNS.items()}
 # \d is every decimal digit (category Nd); [^\D0-9] is those outside ASCII.
 _OTHER_DIGIT = re.compile(r"[^\D0-9]")
-_ZERO_WIDTH = re.compile(f"[{ZERO_WIDTH}]")
-_ZERO_WIDTH_RUN = re.compile(f"[{ZERO_WIDTH}]+")
+_ZERO_WIDTH = re.compile(f"[{_INVISIBLE}]")
+_ZERO_WIDTH_RUN = re.compile(f"[{_INVISIBLE}]+")
 
 
 def aligned(text: str) -> str:
@@ -51,8 +78,8 @@ def aligned(text: str) -> str:
 
 
 def zero_width_at(text: str) -> list[int]:
-    """The offset of each zero-width character in text, in order."""
-    if text.isascii():
+    """The offset of each invisible character in text, in order."""
+    if text.isascii() and "\0" not in text:
         return []
     return [match.start() for match in _ZERO_WIDTH.finditer(text)]
 

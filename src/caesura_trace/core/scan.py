@@ -147,7 +147,7 @@ def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> Sca
 
     The recognizers read the folded views of the text (see core/fold.py): a
     value written with other digits, dashes or spaces is found as if written
-    in ASCII. When the text holds zero-width characters, both views are
+    in ASCII. When the text holds invisible characters, both views are
     read: the aligned one, where such a character beside a value parts it
     from its neighbour, and the joined one, where one inside a value is
     read as nothing. Offsets are into text as given.
@@ -155,7 +155,7 @@ def scan(text: str, *, packs: Sequence[Pack], ner: NerPort | None = None) -> Sca
     folded = FoldedText(text)
     date_orders = frozenset(order for pack in packs for order in pack.date_orders)
     labels = LabelIndex(folded.aligned)
-    # The joined view is read only on the lines that hold a zero-width
+    # The joined view is read only on the lines that hold an invisible
     # character: elsewhere it is the aligned view.
     views: list[_View] = [(folded.aligned, labels, [None], None)]
     if folded.text is not folded.aligned:

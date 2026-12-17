@@ -118,7 +118,7 @@ def _numbered_kinds(path: str) -> list[str]:
 
     The name is read as the scanner reads text: digits of any script as 0
     to 9, Unicode dashes and spaces as ASCII ones, and with and without its
-    zero-width characters. Each run of digits is split at its separators,
+    invisible characters. Each run of digits is split at its separators,
     and every stretch of whole groups up to 16 digits is checked, so a
     number beside a date or a counter in the same name is still found.
     """

@@ -220,7 +220,7 @@ between two of them, that pass the same TFN (9 or 8 digits), ABN, ACN,
 Medicare or IHI check the scanner uses are shown as
 `file N (its name may hold an AU_TFN)`, naming each kind whose check passed.
 The name is read as text is: digits from other scripts as 0 to 9, Unicode
-dashes and spaces as ASCII ones, and zero-width characters both ways. Numbers
+dashes and spaces as ASCII ones, and invisible characters both ways. Numbers
 that pass none of these checks, such as dates and version numbers, are shown
 as they are. The 8-digit TFN check is weak, so some dates in names are
 masked too, whether run together (`yyyymmdd`, `ddmmyyyy`) or written with
@@ -451,10 +451,12 @@ How it decides:
 - Digits from other scripts, such as fullwidth digits, are read as 0 to 9,
   Unicode dashes and minus signs as hyphens, Unicode spaces as spaces, and
   fullwidth plus signs, slashes and at signs as their ASCII forms. A value is
-  read both with and without its zero-width characters, so one inside a value
+  read both with and without its invisible characters, so one inside a value
   does not hide it, and one between a value and a word or label separates
-  them as a space would. The masked span still covers the characters as
-  written.
+  them as a space would. Invisible characters are zero-width spaces and
+  joiners, soft hyphens, direction marks, variation selectors, tag characters
+  and the others Unicode lists as default ignorable, and NUL. The masked span
+  still covers the characters as written.
 
 Agencies and data standards write these numbers in different ways; the forms
 above are the ones supported. The IHI check follows HL7 Australia's published
@@ -490,10 +492,10 @@ What it misses or gets wrong:
   digits, is not found. An 8-digit TFN followed by a short number of up to
   three digits, or by four digits that are not a year, such as a house
   number, is not found either, nor is one joined by a hyphen to any digit.
-- A value with only a zero-width character between it and another number,
+- A value with only an invisible character between it and another number,
   or between an email address and a word, can be read as one longer value.
   The mask then covers both.
-- A label with a zero-width character inside it counts only on the value's
+- A label with an invisible character inside it counts only on the value's
   own line.
 - A passport or licence number with no label, such as one in a sentence, or
   one under a bare "Licence:" or "Document number:" with no "passport" on
