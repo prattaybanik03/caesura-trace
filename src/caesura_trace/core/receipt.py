@@ -1,8 +1,9 @@
 """Build and verify a local chain of canonical JSON Lines.
 
 An outside anchor is needed to detect removal of the last lines or a rewrite
-of the chain with recomputed hashes. The signature field is outside the hash,
-so changing a future signature string can leave the chain intact.
+of the chain with recomputed hashes. The sig field is outside the hash: this
+build writes it as null and does not check any other value there, so changing
+that field alone leaves the chain intact.
 """
 
 from __future__ import annotations

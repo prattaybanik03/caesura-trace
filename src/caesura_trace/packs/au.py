@@ -1,4 +1,4 @@
-"""The Australian pack: the kinds it declares. Its rules live in the core for now."""
+"""The Australian pack: the kinds it declares. Its rules live in the core."""
 
 from caesura_trace.core.packs import Pack
 

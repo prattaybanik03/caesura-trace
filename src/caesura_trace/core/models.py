@@ -150,8 +150,8 @@ class ReceiptEntry(Frozen):
     counts: dict[KindKey, Count]  # pack-namespaced string keys
     prev_hash: Sha256Hex  # 64 zeros when seq is 0
     entry_hash: Sha256Hex  # SHA-256 of the canonical JSON of every other field but sig
-    # Reserved for a later signature over entry_hash: always null for now, and
-    # outside the hash input.
+    # Outside the hash input. This build writes null and does not append to a
+    # file holding another value; verification reports one as unknown, unchecked.
     sig: Annotated[str, StringConstraints(min_length=1)] | None = None
 
 
