@@ -10,6 +10,7 @@ import html
 import json
 import re
 import shlex
+import subprocess
 from itertools import product
 from pathlib import Path
 from typing import get_args
@@ -318,3 +319,90 @@ def test_the_folder_scan_output_the_readme_shows_is_real(
         assert f"`{name}`" in body
     limit = f"folder holds more than {MAX_FOLDER_FILES:,} files; scan a smaller folder"
     assert limit in flat(body)
+
+
+PUBLIC_PAGES = {
+    "readme": "README.md",
+    "page": "docs/index.html",
+    "bench": "bench/README.md",
+}
+
+# Wording that was once public and false, matched without regard to case.
+FALSE_PHRASES = {
+    # Labelled names are found, so no page says names are left alone.
+    "names-left-alone": r"\bnot names, street addresses|\bknows, not names\b",
+    "names-not-looked-for": r"\bdoes not look for names\b(?! in free text)",
+    # Trace can miss a value, so no page says the copied text holds none.
+    "tokens-and-no-values": r"\btokens,? (?:and )?no values\b",
+    "ai-never-sees-identifiers": r"\bwithout giving it the (?:identifiers|tfn)\b",
+    # The comparison with another detector was dropped from the benchmark.
+    "dropped-comparison": r"presidio",
+}
+
+PLANTED = {
+    "names-left-alone": "Trace removes the kinds it knows, not names, street "
+    "addresses or other details.",
+    "names-not-looked-for": "It does not look for names, street addresses or "
+    "anything else.",
+    "tokens-and-no-values": "The copied text holds tokens and no values.",
+    "ai-never-sees-identifiers": "Ask an AI about a document without giving it "
+    "the identifiers.",
+    "dropped-comparison": "The benchmark compares Trace with Presidio.",
+}
+
+
+def false_phrases(text: str) -> list[str]:
+    """The names of the false phrases the text holds."""
+    plain = flat(text)
+    return [
+        name
+        for name, pattern in FALSE_PHRASES.items()
+        if re.search(pattern, plain, re.IGNORECASE)
+    ]
+
+
+@pytest.mark.parametrize("name", PLANTED, ids=list(PLANTED))
+def test_a_planted_false_phrase_is_caught(name: str) -> None:
+    assert false_phrases(f"{README}\n{PLANTED[name]}\n") == [name]
+
+
+@pytest.mark.parametrize("page", PUBLIC_PAGES.values(), ids=list(PUBLIC_PAGES))
+def test_no_public_page_holds_a_false_phrase(page: str) -> None:
+    assert false_phrases((ROOT / page).read_text(encoding="utf-8")) == []
+
+
+def tracked_files() -> list[Path]:
+    """The files git tracks, or every file under the root outside a clone."""
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        listed = b""
+    if listed:
+        return [ROOT / name for name in listed.decode("utf-8").split("\0") if name]
+    return [
+        path
+        for path in ROOT.rglob("*")
+        if path.is_file()
+        and not any(
+            part.startswith(".") or part == "__pycache__"
+            for part in path.relative_to(ROOT).parts
+        )
+    ]
+
+
+LATER_VERSION = re.compile(r"\bv0\.2\b", re.IGNORECASE)
+
+
+def test_no_tracked_file_promises_a_later_version() -> None:
+    """0.1.0 is the whole open release: no file points to a version after it."""
+    files = tracked_files()
+    assert files
+    promising = [
+        path.relative_to(ROOT).as_posix()
+        for path in files
+        if path.is_file()
+        and LATER_VERSION.search(path.read_bytes().decode("utf-8", "replace"))
+    ]
+    assert promising == []
