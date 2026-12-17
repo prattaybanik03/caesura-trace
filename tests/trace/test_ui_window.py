@@ -5,8 +5,9 @@ Skipped where tkinter is missing or no display can be opened.
 
 from __future__ import annotations
 
+import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -171,17 +172,39 @@ def test_the_window_removes_send_on_x11_only(
     assert made[0].calls == [*expected, ("mainloop",)]
 
 
-def send_before_and_after_removal() -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Define send in a bare interpreter, remove it, and list it before and after."""
+def in_a_fresh_thread(check: Callable[[], None]) -> None:
+    """Run check in a thread of its own, wait for it, and raise what it raised.
+
+    A failed assertion in the thread fails the test that called this.
+    """
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        worker.submit(check).result(timeout=60)
+
+
+def test_a_failure_in_the_fresh_thread_fails_the_caller() -> None:
+    ran_in: list[int] = []
+
+    def failing() -> None:
+        ran_in.append(threading.get_ident())
+        raise AssertionError("raised in the thread")
+
+    with pytest.raises(AssertionError, match="raised in the thread"):
+        in_a_fresh_thread(failing)
+    assert len(ran_in) == 1
+    assert ran_in[0] != threading.get_ident()
+
+
+def send_is_removed() -> None:
+    """Define send in a bare interpreter, remove it, and check it is gone."""
     from caesura_trace.ui.app import remove_send
 
     interpreter = tkinter.Tcl()
     interpreter.tk.call("proc", "send", "args", "")
     commands = interpreter.tk.splitlist
-    before = commands(interpreter.tk.call("info", "commands", "send"))
+    assert commands(interpreter.tk.call("info", "commands", "send")) == ("send",)
     root: Any = SimpleNamespace(_windowingsystem="x11", tk=interpreter.tk)
     remove_send(root)
-    return before, commands(interpreter.tk.call("info", "commands", "send"))
+    assert commands(interpreter.tk.call("info", "commands", "send")) == ()
 
 
 def test_removing_send_unregisters_the_command() -> None:
@@ -191,10 +214,7 @@ def test_removing_send_unregisters_the_command() -> None:
     # window, can hold a closed handle that Windows then reuses for the next
     # file opened. A new interpreter there could take its init.tcl for that
     # channel and fail to read it. A fresh thread starts with no channels.
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        before, after = worker.submit(send_before_and_after_removal).result()
-    assert before == ("send",)
-    assert after == ()
+    in_a_fresh_thread(send_is_removed)
 
 
 CANCELLED = "Cancelled; nothing was saved."
