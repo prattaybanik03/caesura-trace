@@ -14,6 +14,9 @@ keywords = ["privacy", "redaction", "pii", "australia", "offline"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
     "Natural Language :: English",
@@ -32,6 +35,12 @@ classifiers = [
 dependencies = [
     "pydantic>=2,<3",
 ]
+
+[project.urls]
+Homepage = "https://github.com/prattaybanik03/caesura-trace"
+Source = "https://github.com/prattaybanik03/caesura-trace"
+Issues = "https://github.com/prattaybanik03/caesura-trace/issues"
+Changelog = "https://github.com/prattaybanik03/caesura-trace/blob/main/CHANGELOG.md"
 
 [project.scripts]
 caesura-trace = "caesura_trace.cli:main"
@@ -56,6 +65,9 @@ only-include = [
     "docs/index.html",
     "scripts",
     "README.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
     "LICENSE",
     "pyproject.toml",
     "uv.lock",

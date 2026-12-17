@@ -9,10 +9,22 @@ redacted.txt
 restored.txt
 .caesura-*
 
-# Environment files
+# Output of local trial runs, files and folders
+smoke-*/
+smoke-*
+
+# Environment files and keys
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.pypirc
+.netrc
 
 # Python environments, caches and builds
 .venv/
@@ -30,6 +42,7 @@ build/
 # OS and editor files
 .DS_Store
 Thumbs.db
+desktop.ini
 .vscode/
 .idea/
 # PyInstaller writes a spec file that can hold local paths.
