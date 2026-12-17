@@ -300,7 +300,8 @@ beside it. From there:
 - **Open file…** (Ctrl+O) opens a UTF-8 text file of up to 16 MiB.
 - **Scan folder…** scans every text file in a folder, with the same rules and
   skips as `caesura-trace scan` on a folder. The status line shows its
-  progress, and **Cancel scan** stops it. When it is done, a list shows each
+  progress, and **Cancel scan** stops it between files. A large file keeps
+  the window busy until it has been scanned. When it is done, a list shows each
   file with findings and its counts by kind, and the status line gives the
   skips by reason and, when the scan found a name, notes that names are found
   only where the text labels them. A name that holds an identifier, or may hold one, is shown

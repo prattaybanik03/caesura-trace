@@ -17,7 +17,7 @@ from caesura_trace.core.models import TokenMap
 from caesura_trace.ui import presenter as presenter_module
 from caesura_trace.ui.presenter import Presenter, attempt
 from tests.trace import synthetic_names
-from tests.trace.test_cli_folders import peaks_by_file_count
+from tests.trace.test_cli_folders import dense_text, peaks_by_file_count
 from tests.trace.test_folders import numbered
 from tests.trace.test_recognizers import written_forms
 
@@ -252,3 +252,38 @@ def test_window_scan_memory_does_not_grow_with_the_number_of_files(
 
     one, four = peaks_by_file_count(tmp_path, scan)
     assert four < 1.5 * one
+
+
+def test_a_step_stops_once_it_has_read_enough_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(presenter_module, "FOLDER_TICK_CHARS", 2_000)
+    text = dense_text(47, 1_001)
+    for index in range(4):
+        write(tmp_path / f"part{index}.txt", text)
+    presenter = Presenter(log=lambda line: None)
+    presenter.start_folder(tmp_path)
+    first = presenter.folder_step()
+    assert first.split(";")[0] == "Scanning the folder: 2 of 4"
+    assert presenter.folder_step().endswith(WRITTEN)
+    assert not presenter.folder_running
+
+
+def test_a_step_stops_once_its_time_is_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for index in range(6):
+        write(tmp_path / f"note{index}.txt", EMAIL)
+    ticks = iter(range(1000))
+    # Each reading of the clock moves it on 0.6 of a step's time: two a step.
+    tick = presenter_module.FOLDER_TICK_SECONDS * 0.6
+
+    monkeypatch.setattr(presenter_module, "monotonic", lambda: next(ticks) * tick)
+    presenter = Presenter(log=lambda line: None)
+    presenter.start_folder(tmp_path)
+    steps = [presenter.folder_step().split(";")[0] for _ in range(3)]
+    assert steps == [
+        "Listing the folder: 2 found",
+        "Listing the folder: 4 found",
+        "Listing the folder: 6 found",
+    ]

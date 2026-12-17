@@ -3,7 +3,11 @@
 Open the sample or a file, or take typed or pasted text, scan it, redact
 it, restore a redacted file or an AI's reply, and save results with the
 command line's file guarantees. A folder is scanned a few entries at a
-time, so the window stays responsive and can stop it; that writes nothing.
+time, so the window can redraw and stop it between steps; that writes
+nothing. A step ends after FOLDER_STEPS entries, FOLDER_TICK_SECONDS or
+FOLDER_TICK_CHARS characters of text, whichever comes first, and always
+covers at least one entry: one large file still holds the window while it
+is scanned.
 Values appear only in the texts the view shows. Messages, logs and receipts
 hold none, and the map is never shown.
 """
@@ -17,6 +21,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic
 from types import TracebackType
 from typing import Literal
 
@@ -75,8 +80,11 @@ NO_MAP = (
     "redaction the reply answers"
 )
 
-# Entries a folder scan lists or scans between two redraws of the window.
+# At most this many entries, seconds or characters of text scanned between
+# two redraws of the window, whichever is reached first.
 FOLDER_STEPS = 50
+FOLDER_TICK_SECONDS = 0.1
+FOLDER_TICK_CHARS = 256 * 1024
 FOLDER_NOTHING_WRITTEN = "nothing was written (no receipt)"
 FOLDER_NAMES_NOTE = "names are found only where the text labels them"
 
@@ -380,7 +388,15 @@ class Presenter:
         if folder is None or self._folder_record is None:
             raise SafeError("no folder scan is running")
         with _EndOnError(self._end_folder):
-            done = folder.advance(steps)
+            done, started, characters = folder.done, monotonic(), folder.characters
+            for _ in range(steps):
+                done = folder.advance(1)
+                if (
+                    done
+                    or monotonic() - started >= FOLDER_TICK_SECONDS
+                    or folder.characters - characters >= FOLDER_TICK_CHARS
+                ):
+                    break
         if not done:
             return self._folder_progress(folder)
         report = folder.report()
