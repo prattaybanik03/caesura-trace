@@ -9,27 +9,24 @@ as a command line or a desktop window, and works offline after installation.
 
 ### With Python
 
-From version 0.1.0, Caesura Trace is on PyPI. With Python 3.12 or later:
+Caesura Trace is not on PyPI yet. Until it is, install it from a clone of this
+repository, with Python 3.12 or later:
 
 ~~~sh
-pip install caesura-trace
+git clone https://github.com/prattaybanik03/caesura-trace.git
+cd caesura-trace
+python -m pip install .
 caesura-trace --version
 ~~~
 
-Or install [uv](https://docs.astral.sh/uv/getting-started/installation/) with
-its official installer, then:
-
-~~~sh
-uv tool install caesura-trace
-~~~
+When 0.1.0 is published on PyPI, install it with `pip install caesura-trace`,
+or with `uv tool install caesura-trace` after installing
+[uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 The desktop window uses Tk. Python from python.org and the Python that uv
 installs include it. With Homebrew's Python, install `python-tk` too. On
 Linux, install the system Tk package first, for example `python3-tk` on Debian
 and Ubuntu or `python3-tkinter` on Fedora.
-
-To install from a clone of this repository instead, run
-`python -m pip install .` in it.
 
 ### Desktop app for Windows and macOS
 

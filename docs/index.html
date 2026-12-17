@@ -105,10 +105,12 @@ caesura-trace rehydrate reply.txt --out answer.txt --map local-map.json</code></
   </section>
   <section id="run">
     <h2>Run locally</h2>
-    <p>From version 0.1.0, install from PyPI with Python 3.12 or later, then run
-      the seeded demo. Commands run offline after installation. On Linux, the
+    <p>Trace is not on PyPI yet: install it from a clone of the repository with
+      Python 3.12 or later, then run the seeded demo. Commands run offline after installation. On Linux, the
       window needs the system Tk package, such as <code>python3-tk</code>.</p>
-    <pre><code>pip install caesura-trace
+    <pre><code>git clone https://github.com/prattaybanik03/caesura-trace.git
+cd caesura-trace
+python -m pip install .
 caesura-trace demo --out sample.txt
 caesura-trace scan sample.txt
 caesura-trace redact sample.txt --out redacted.txt --map local-map.json
@@ -185,11 +187,8 @@ caesura-trace ui</code></pre>
   </section>
 </main>
 <footer class="wrap">
-  <p>From 10 December 2026, APPs 1.7 to 1.9 require APP entities to disclose
-    certain uses of personal information in their privacy policy when a computer
-    program makes or substantially and directly assists a decision that can
-    significantly affect an individual's rights or interests. Seek advice for
-    your circumstances.
+  <p>APPs 1.7 to 1.9 require disclosure only. Seek advice for your
+    circumstances.
     <a href="https://www.oaic.gov.au/privacy/australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information">OAIC guidance</a>.</p>
   <a href="https://github.com/prattaybanik03/caesura-trace/blob/main/LICENSE">Apache License 2.0</a>
 </footer>
