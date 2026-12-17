@@ -477,18 +477,22 @@ What it misses or gets wrong:
 ## Benchmark
 
 The comparison uses labelled spans in synthetic text: fielded records, tables,
-forms, JSON records, prose and text pasted from documents, plus negative cases
-that hold order numbers, references and dates ([how the data is made](bench/README.md)).
+forms, JSON records, prose and text pasted from documents, names where the
+document labels them, passport and driver licence numbers beside their labels,
+plus negative cases that hold order numbers, references and dates
+([how the data is made](bench/README.md)).
 Results are scoped to the identifier kinds each system supports, and a match
-needs the same kind and boundaries as the labelled span. The simple regex baseline has no rule for names. The negative-case rate is the share of negative cases with any finding.
+needs the same kind and boundaries as the labelled span. The simple regex
+baseline has no rule for names, so names are scored only for Caesura Trace.
+The negative-case rate is the share of negative cases with any finding.
 The cases were written alongside Caesura Trace's rules, so this is a
 development set and its figures favour Caesura Trace. Accuracy on real
 documents may differ.
 
 | System | Precision | Recall | F1 | Negative-case rate | p50 latency | p95 latency |
 |---|---:|---:|---:|---:|---:|---:|
-| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->98.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->97.2%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->97.9%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->4.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.346 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.772 ms<!-- /result --> |
-| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->34.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->94.4%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->50.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->84.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.047 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.115 ms<!-- /result --> |
+| Caesura Trace | <!-- result: bench/results/latest.json#systems.caesura_trace.precision\|.1% -->98.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.recall\|.1% -->97.2%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.f1\|.1% -->97.9%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.false_positive_rate\|.1% -->4.3%<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p50\|.3f ms -->0.405 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.caesura_trace.latency_ms.p95\|.3f ms -->0.913 ms<!-- /result --> |
+| Simple regex baseline | <!-- result: bench/results/latest.json#systems.naive_regex.precision\|.1% -->34.5%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.recall\|.1% -->94.4%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.f1\|.1% -->50.6%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.false_positive_rate\|.1% -->84.0%<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p50\|.3f ms -->0.059 ms<!-- /result --> | <!-- result: bench/results/latest.json#systems.naive_regex.latency_ms.p95\|.3f ms -->0.135 ms<!-- /result --> |
 
 Latency was measured on one machine (platform win-amd64). See the [saved result](bench/results/latest.json)
 for each system's supported kinds, per-kind scores and run provenance.
