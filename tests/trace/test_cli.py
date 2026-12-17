@@ -418,3 +418,16 @@ def test_new_file_alias_checked_before_publishing(
     args = ["redact", str(source), "--map", str(mapping), "--out", str(output)]
     assert main([*args, "--receipt", str(receipt)]) == 2
     assert not any(p.exists() for p in (mapping, output, receipt))
+
+
+def test_redact_refuses_an_escaped_token_rehydrate_would_refuse(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, output = tmp_path / "input.txt", tmp_path / "out.txt"
+    mapping = tmp_path / "map.json"
+    source.write_text("one\n\\[EMAIL\\_1\\_K7QW2M\\]\n", encoding="utf-8")
+    args = ["redact", str(source), "--out", str(output), "--map", str(mapping)]
+    assert main([*args, "--no-receipt"]) == 2
+    assert "Token collision on line 2" in capsys.readouterr().err
+    assert not output.exists()
+    assert not mapping.exists()

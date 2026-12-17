@@ -7,7 +7,13 @@ import pytest
 from pydantic import ValidationError
 
 from caesura_trace.core.models import Rehydration, TokenMap
-from caesura_trace.core.redact import TokenMismatch, redact, rehydrate, token_spans
+from caesura_trace.core.redact import (
+    TokenCollision,
+    TokenMismatch,
+    redact,
+    rehydrate,
+    token_spans,
+)
 
 TAG = "K7QW2M"
 OTHER = "B3XZ5P"
@@ -243,3 +249,44 @@ def test_rehydration_counts_are_consistent() -> None:
         Rehydration(text="", restored=0, not_restored=-1, unknown_tokens=())
     plain = Rehydration(text="", restored=0, unknown_tokens=())
     assert (plain.rewritten, plain.not_restored) == (0, 0)
+
+
+KNOWN = ("AU_TFN", "EMAIL")
+REWRITES: dict[str, Write] = {
+    "lower": str.lower,
+    "title": str.title,
+    "escaped": escaped,
+    "escaped-lower": lambda t: escaped(t.lower()),
+}
+
+
+@pytest.mark.parametrize("kind", KNOWN)
+@pytest.mark.parametrize("number", [0, 1], ids=["number-zero", "number-one"])
+@pytest.mark.parametrize("write", REWRITES.values(), ids=REWRITES.keys())
+def test_redact_refuses_a_rewritten_token_of_a_known_kind(
+    kind: str, number: int, write: Write
+) -> None:
+    """What rehydrate would refuse as another redaction's, redact refuses first."""
+    written = write(tok(kind, number, OTHER))
+    text = f"{value(number)}\n{written}\n"
+    with pytest.raises(TokenMismatch):
+        rehydrate(text, TokenMap(tag=TAG, tokens={}), KNOWN)
+
+    with pytest.raises(TokenCollision) as error:
+        redact(text, (), TAG, KNOWN)
+
+    assert str(error.value) == "Token collision on line 2"
+
+
+@pytest.mark.parametrize("write", REWRITES.values(), ids=REWRITES.keys())
+def test_redact_refuses_a_rewritten_token_with_its_own_tag(write: Write) -> None:
+    text = f"{value(3)}\n{write(tok('ROW', 1))}\n"
+    with pytest.raises(TokenCollision, match="line 2"):
+        redact(text, (), TAG)
+
+
+@pytest.mark.parametrize("write", REWRITES.values(), ids=REWRITES.keys())
+def test_a_rewritten_token_of_an_unknown_kind_round_trips(write: Write) -> None:
+    text = f"{value(4)}\n{write(tok('ROW', 1, OTHER))}\n"
+    result = redact(text, (), TAG, KNOWN)
+    assert rehydrate(result.text, result.token_map, KNOWN).text == text

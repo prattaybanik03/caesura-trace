@@ -164,6 +164,9 @@ tokens such as [AU_TFN_1_K7QW2M] exactly as written." If it does not:
 - A reply that holds a token from another redaction is refused, and nothing is
   written.
 
+`redact` refuses a file that already holds a token, as written or in either of
+the forms above, and names its line, since its reply could not be restored.
+
 The six characters at the end of each token are drawn fresh for every
 redaction, so yours will differ from these examples. A map restores only
 tokens with its own ending.

@@ -45,14 +45,37 @@ def _token_matches(text: str) -> Iterator[re.Match[str]]:
             yield match
 
 
-def redact(text: str, findings: Sequence[Finding], tag: str) -> Redaction:
+def _collision(text: str, tag: str, kinds: Collection[str]) -> int | None:
+    """Where the first token rehydrate would read in the text starts, if any.
+
+    That is an exact token, or one in another letter case or with Markdown
+    escapes whose kind is one of the given kinds or whose tag is the new one.
+    Rehydrate would refuse it or restore it, so the reply could not be
+    restored as written.
+    """
+    exact = next(_token_matches(text), None)
+    first = None if exact is None else exact.start()
+    for start, _, token in token_spans(text):
+        if first is not None and start >= first:
+            break
+        kind, _, token_tag = token_parts(token)
+        if kind in kinds or token_tag == tag:
+            return start
+    return first
+
+
+def redact(
+    text: str, findings: Sequence[Finding], tag: str, kinds: Collection[str] = ()
+) -> Redaction:
     """Replace sorted, disjoint spans with tokens numbered per kind.
 
-    The caller draws the tag, so the core stays free of randomness.
+    The caller draws the tag, so the core stays free of randomness. Refuses
+    text that already holds a token, exact or rewritten, that rehydrate
+    with the same kinds would read (see _collision): the error names its line.
     """
-    collision = next(_token_matches(text), None)
+    collision = _collision(text, tag, kinds)
     if collision is not None:
-        line = text.count("\n", 0, collision.start()) + 1
+        line = text.count("\n", 0, collision) + 1
         raise TokenCollision(f"Token collision on line {line}")
 
     counts: dict[str, int] = {}

@@ -416,7 +416,12 @@ class Presenter:
             if not self.can_redact:
                 raise SafeError("open a file or the sample to redact first")
             try:
-                result = redact(self.source_text, self.findings, self._tag())
+                result = redact(
+                    self.source_text,
+                    self.findings,
+                    self._tag(),
+                    kind_order(DEFAULT_PACKS),
+                )
             except TokenCollision as error:
                 raise SafeError(collision_message(error)) from None
             self.result_kind, self.result_text = "redacted", result.text

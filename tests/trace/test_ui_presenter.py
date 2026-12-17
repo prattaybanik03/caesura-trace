@@ -300,3 +300,12 @@ def test_a_folder_is_refused_with_a_plain_message(tmp_path: Path) -> None:
         presenter.restore(folder, mapping)
     assert str(opened.value) == "choose one text file, not a folder"
     assert str(restored.value) == "choose one text file, not a folder"
+
+
+def test_redact_refuses_a_token_a_reply_wrote_in_lower_case(tmp_path: Path) -> None:
+    source = tmp_path / "input.txt"
+    source.write_text("one\n[email_1_k7qw2m]\n", encoding="utf-8")
+    presenter = Presenter(log=lambda line: None)
+    presenter.open_file(source)
+    with pytest.raises(SafeError, match="Token collision on line 2"):
+        presenter.redact()

@@ -418,7 +418,9 @@ def _transform(
             )
         scan_result = scan(text, packs=DEFAULT_PACKS, ner=NullNer())
         try:
-            result = redact(text, scan_result.findings, new_tag())
+            result = redact(
+                text, scan_result.findings, new_tag(), kind_order(DEFAULT_PACKS)
+            )
         except TokenCollision as error:
             raise UsageError(collision_message(error)) from None
         counts.update(scan_result.counts)
