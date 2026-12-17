@@ -186,3 +186,12 @@ def check_cases(lines: list[bytes]) -> None:
         "DOB": 5,
     }
     assert all(c.total() >= 10 and min(c.values()) >= 2 for c in forms.values())
+
+
+def test_committed_dataset_is_the_generator_output_for_its_seed(
+    tmp_path: Path,
+) -> None:
+    committed = (ROOT / "bench" / "data" / "cases.jsonl").read_bytes()
+    seed = Header.model_validate_json(committed.splitlines()[0]).seed
+    if generate(tmp_path, seed) != committed:
+        raise AssertionError("bench/data differs from the generator's output")
