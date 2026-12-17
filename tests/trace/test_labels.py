@@ -10,6 +10,7 @@ from caesura_trace.core.recognizers import recognize
 from caesura_trace.core.scan import scan
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_checksums import make_tfn
+from tests.trace.test_names import scans_in_linear_time
 from tests.trace.test_recognizers import written_forms
 
 ORDERS = frozenset(o for pack in DEFAULT_PACKS for o in pack.date_orders)
@@ -322,3 +323,10 @@ def test_label_after_the_value_decides_the_kind() -> None:
     grouped = f"{value[:3]} {value[3:6]} {value[6:]}"
     result = scan(f"{grouped} (NDIS)", packs=DEFAULT_PACKS)
     assert [f.kind for f in result.findings] == ["AU_NDIS"]
+
+
+def test_a_large_cell_under_a_labelled_header_is_read_in_linear_time() -> None:
+    """Each number in the cell is checked for blanks before it without a copy."""
+    rng = random.Random(41)
+    numbers = " ".join(f"{rng.randrange(10**8, 10**9)}" for _ in range(100_000))
+    scans_in_linear_time(f"id,TFN,z\nr1,{numbers},z\n")

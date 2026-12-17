@@ -96,6 +96,7 @@ _AFTER_CLOSE = re.compile(r"[ \t\u00a0]*\)")
 _BREAK_CHARS = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
 _LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 _LABEL_TAIL = re.compile(r"[ \t\u00a0:=#.-]*")  # may follow a label that ends a line
+_CELL_BLANK = re.compile(r'[ \t"]*')  # all that may stand before a value in its cell
 _DELIMITERS = (",", "\t", ";", "|")
 # One extra character preserves the left word boundary at the edge of the slice.
 _LABEL_LOOKBACK = (
@@ -535,8 +536,14 @@ class LabelIndex:
             self._cells = _cells(self._text[row_start : self._ends[row]], shape[0])
             self._cached_row = row
         column = bisect_right(self._cells, offset, key=lambda cell: cell[0]) - 1
-        prefix = self._text[row_start + self._cells[column][0] : start]
-        return column in columns and not prefix.strip(' \t"')
+        # Only blanks may come before the value in its cell. Matching in place
+        # stops at the first other character, so a long cell is not copied
+        # once for every value in it.
+        cell_start = row_start + self._cells[column][0]
+        return (
+            column in columns
+            and _CELL_BLANK.fullmatch(self._text, cell_start, start) is not None
+        )
 
 
 def label_distance(
