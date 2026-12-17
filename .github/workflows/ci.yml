@@ -25,6 +25,8 @@ jobs:
         with:
           version: "0.13.12"
           python-version: ${{ matrix.python }}
+          # Restore no cache that another run could have written.
+          enable-cache: false
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -38,3 +40,18 @@ jobs:
       - if: runner.os != 'Linux'
         run: uv run pytest
       - run: uv run python scripts/render_results.py --check
+      # Build the sdist and a wheel from it, install the wheel into a tool
+      # environment of its own, as the README tells users to, and run it there.
+      - name: Install the built wheel and run it
+        shell: bash
+        env:
+          PYTHON_VERSION: ${{ matrix.python }}
+          UV_TOOL_DIR: ${{ runner.temp }}/wheel-tools
+          UV_TOOL_BIN_DIR: ${{ runner.temp }}/wheel-tools/bin
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/wheel-dist"
+          cd "$RUNNER_TEMP"
+          uv tool install --python "$PYTHON_VERSION" wheel-dist/caesura_trace-*.whl
+          "$UV_TOOL_BIN_DIR/caesura-trace" --version
+          "$UV_TOOL_BIN_DIR/caesura-trace" demo --receipt wheel-receipt.jsonl
+          "$UV_TOOL_BIN_DIR/caesura-trace" verify-receipt wheel-receipt.jsonl
