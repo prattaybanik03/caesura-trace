@@ -62,8 +62,9 @@
   <section class="hero" aria-labelledby="intro">
     <div>
       <h1 id="intro">Redact text on your machine.</h1>
-      <p class="lede">Find Australian identifiers in a text file, replace matches with
-        reversible tokens and check a local record of the run.</p>
+      <p class="lede">Find Australian identifiers, and names where the text labels
+        them, in a text file or a folder, replace matches with reversible tokens
+        and check a local record of the run.</p>
       <div class="actions">
         <a class="button" href="#run">Try the CLI</a>
         <a href="#benchmark">Benchmark method</a>
@@ -111,12 +112,25 @@ caesura-trace scan my-folder
 caesura-trace redact sample.txt --out redacted.txt --map local-map.json
 caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
 caesura-trace verify-receipt caesura_audit.jsonl</code></pre>
+    <p><code>caesura-trace scan my-folder</code> scans every text file in a folder
+      and prints each finding's file, line and kind, with no values. A file
+      whose name holds an identifier, or may hold one, is listed as
+      <code>file N</code> so the output does not repeat the value.
+      In the window, Scan folder&hellip; does the same and lists each file with
+      findings.</p>
+    <p>A tagged release also attaches a desktop app for Windows and macOS that
+      needs no Python: double-click it to open the window. The apps are not
+      code-signed, so Windows and macOS may warn before opening one; compare the
+      download with its line in <code>SHA256SUMS.txt</code> first.</p>
   </section>
   <section id="workflow">
     <h2>From text to receipt</h2>
     <div class="steps">
       <article><h3>Scan</h3><p>Rules find supported forms and apply Australian identifier
-        checksums where available.</p></article>
+        checksums where available. Passport and driver licence numbers have no
+        check digit and are found only beside their labels. Names are found only
+        where the text labels them: after a name label, Dear or a title, in a name
+        column, or where a labelled full name repeats.</p></article>
       <article><h3>Redact</h3><p>Matches become tokens. The separate local map stores
         the originals, and rehydrate puts them back. Review the redacted file before sharing.</p></article>
       <article><h3>Verify</h3><p>Receipts record rule versions and counts. Verification

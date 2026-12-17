@@ -172,8 +172,9 @@ Medicare or IHI check the scanner uses are shown as
 The name is read as text is: digits from other scripts as 0 to 9, Unicode
 dashes and spaces as ASCII ones, and zero-width characters both ways. Numbers
 that pass none of these checks, such as dates and version numbers, are shown
-as they are. The 8-digit TFN check is weak, so some 8-digit dates and
-counters in names are masked too.
+as they are. The 8-digit TFN check is weak, so some dates in names are
+masked too, whether run together (`yyyymmdd`, `ddmmyyyy`) or written with
+hyphens (`yyyy-mm-dd`), as are some 8-digit counters.
 
 N counts every entry the scan reports, skipped ones included, in the order of
 the walk: names in each folder sorted by character code, and a folder's
@@ -247,7 +248,8 @@ beside it. From there:
   skips as `caesura-trace scan` on a folder. The status line shows its
   progress, and **Cancel scan** stops it. When it is done, a list shows each
   file with findings and its counts by kind, and the status line gives the
-  skips by reason. A name that holds an identifier, or may hold one, is shown
+  skips by reason and, when the scan found a name, notes that names are found
+  only where the text labels them. A name that holds an identifier, or may hold one, is shown
   as `file N` as described in [Scan a folder](#scan-a-folder). Choose a file in
   the list to open it.
 - **Show sample** goes back to the built-in synthetic sample.
