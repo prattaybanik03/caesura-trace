@@ -18,21 +18,25 @@ jobs:
         include:
           - os: windows-latest
             asset: caesura-trace-windows-x64.exe
+            notices: THIRD_PARTY_NOTICES-windows-x64.txt
           - os: macos-latest
             asset: caesura-trace-macos-arm64.zip
+            notices: THIRD_PARTY_NOTICES-macos-arm64.txt
           - os: macos-15-intel
             asset: caesura-trace-macos-x64.zip
+            notices: THIRD_PARTY_NOTICES-macos-x64.txt
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # The build runs third-party build tools and the built app, so it gets
+    # no write scope and cannot mint an OIDC token; the attest job does that.
     permissions:
       contents: read
-      id-token: write
-      attestations: write
     defaults:
       run:
         shell: bash
     env:
       ASSET: ${{ matrix.asset }}
+      NOTICES: ${{ matrix.notices }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,20 +50,58 @@ jobs:
           version: "0.13.12"
           # A release build restores no cache that another run could have written.
           enable-cache: false
-      # The environment uses setup-python's interpreter; the build tools go
-      # into that environment, installed from wheels matching their hashes.
-      - name: Install the locked package and the pinned build tools
+      # The environment uses setup-python's interpreter. The project goes in
+      # from its wheel, by name from a folder rather than by path, so its
+      # metadata (direct_url.json) records no path on this runner. The build
+      # tools go into the same environment, from wheels matching their hashes.
+      - name: Install the locked dependencies, the project and the build tools
         env:
           UV_PYTHON_PREFERENCE: only-system
         run: |
-          uv sync --locked --no-dev --python python
+          uv sync --locked --no-dev --no-install-project --python python
+          uv build --wheel --out-dir wheel-dist --python python
+          uv pip install --python .venv --no-deps --no-index \
+            --find-links wheel-dist caesura-trace
           uv pip install --python .venv --no-build --require-hashes \
             -r packaging/requirements-build.txt
+      - name: Check the installed project records no local path
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import json, os, sys
+          from importlib.metadata import distribution
+
+          dist = distribution("caesura-trace")
+          raw = dist.read_text("direct_url.json")
+          if raw is not None:
+              url = json.loads(raw)
+              if url.get("dir_info", {}).get("editable") or str(
+                  url.get("url", "")
+              ).startswith("file:"):
+                  sys.exit("the project is installed editable or from a local path")
+          roots = {os.environ["GITHUB_WORKSPACE"], os.environ["RUNNER_TEMP"]}
+          roots |= {root.replace("\\", "/") for root in roots}
+          for file in dist.files or ():
+              if file.parts[0].endswith(".dist-info"):
+                  text = dist.read_text("/".join(file.parts[1:])) or ""
+                  if any(root in text for root in roots):
+                      sys.exit(f"{file.name} names a path on this runner")
+          print("the installed project records no local path")
+          EOF
+      - name: Write the third-party notices
+        run: >
+          uv run --no-sync python scripts/third_party_notices.py --strict
+          --out THIRD_PARTY_NOTICES.txt
+      # setuptools is in the environment only because PyInstaller needs it;
+      # keep it, and the packages it vendors, out of the app, so the notices
+      # cover everything the app holds.
       - name: Build the app
         run: >
           uv run --no-sync pyinstaller --noconfirm --clean --windowed
           --name "Caesura Trace"
           --collect-submodules caesura_trace
+          --add-data THIRD_PARTY_NOTICES.txt:.
+          --exclude-module setuptools --exclude-module _distutils_hack
+          --exclude-module pkg_resources
           $([ "$RUNNER_OS" = Windows ] && echo --onefile)
           packaging/caesura_trace_app.py
       - name: Package the macOS app
@@ -68,6 +110,21 @@ jobs:
       - name: Name the Windows app
         if: runner.os == 'Windows'
         run: mv "dist/Caesura Trace.exe" "dist/$ASSET"
+      - name: Check the app bundles the notices and keep a copy beside it
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            listing=$(uv run --no-sync pyi-archive_viewer --list --recursive \
+              --brief "dist/$ASSET" | tr -d '\r')
+            grep -qx ' *THIRD_PARTY_NOTICES.txt' <<< "$listing"
+            if grep -q setuptools <<< "$listing"; then
+              echo "the app bundles setuptools" >&2
+              exit 1
+            fi
+          else
+            find "dist/Caesura Trace.app/Contents" -name THIRD_PARTY_NOTICES.txt |
+              grep -q .
+          fi
+          cp THIRD_PARTY_NOTICES.txt "dist/$NOTICES"
       - name: Check the Windows app runs the command line
         if: runner.os == 'Windows'
         timeout-minutes: 5
@@ -111,20 +168,38 @@ jobs:
           sleep 20
           kill -0 "$pid"
           kill "$pid"
-      - name: Attest the build
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/${{ matrix.asset }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.asset }}
-          path: dist/${{ matrix.asset }}
+          path: |
+            dist/${{ matrix.asset }}
+            dist/${{ matrix.notices }}
           if-no-files-found: error
+
+  # The only job that can mint an OIDC token, and only for a pushed v* tag.
+  # It runs no build tools: it downloads the built apps and attests them.
+  attest:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Attest the apps
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: assets/caesura-trace-*
 
   draft-release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -136,7 +211,7 @@ jobs:
           merge-multiple: true
       - name: Write checksums
         working-directory: assets
-        run: sha256sum caesura-trace-* > SHA256SUMS.txt
+        run: sha256sum caesura-trace-* THIRD_PARTY_NOTICES-* > SHA256SUMS.txt
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -145,5 +220,5 @@ jobs:
         run: >
           gh release create "$TAG" --draft --verify-tag
           --title "Caesura Trace $TAG"
-          --notes "Draft. Desktop apps built by the release workflow from $TAG; see SHA256SUMS.txt and the build attestations."
+          --notes "Draft. Desktop apps built by the release workflow from $TAG; see SHA256SUMS.txt, the build attestations and each app's THIRD_PARTY_NOTICES file."
           assets/*
