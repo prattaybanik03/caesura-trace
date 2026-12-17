@@ -105,23 +105,34 @@ caesura-trace rehydrate reply.txt --out answer.txt --map local-map.json</code></
   </section>
   <section id="run">
     <h2>Run locally</h2>
-    <p>Install from a local checkout, then run the seeded demo. Commands run offline after installation.</p>
-    <pre><code>python -m pip install .
+    <p>From version 0.1.0, install from PyPI with Python 3.12 or later, then run
+      the seeded demo. Commands run offline after installation. On Linux, the
+      window needs the system Tk package, such as <code>python3-tk</code>.</p>
+    <pre><code>pip install caesura-trace
 caesura-trace demo --out sample.txt
-caesura-trace scan my-folder
+caesura-trace scan sample.txt
 caesura-trace redact sample.txt --out redacted.txt --map local-map.json
 caesura-trace rehydrate redacted.txt --out restored.txt --map local-map.json
-caesura-trace verify-receipt caesura_audit.jsonl</code></pre>
-    <p><code>caesura-trace scan my-folder</code> scans every text file in a folder
-      and prints each finding's file, line and kind, with no values. A file
-      whose name holds an identifier, or may hold one, is listed as
-      <code>file N</code> so the output does not repeat the value.
-      In the window, Scan folder&hellip; does the same and lists each file with
-      findings.</p>
+caesura-trace verify-receipt caesura_audit.jsonl
+caesura-trace ui</code></pre>
+    <h3>Scan a folder</h3>
+    <p><code>scan</code> also takes a folder of your own: give its path, or
+      <code>.</code> for the folder you are in, as in
+      <code>caesura-trace scan .</code>. It scans every text file under the
+      folder and prints each finding's file, line and kind, with no values. A
+      file whose name holds an identifier, or may hold one, is listed as
+      <code>file N</code> so the output does not repeat the value.</p>
+    <h3>The window</h3>
+    <p><code>caesura-trace ui</code> opens a desktop window for the same steps:
+      open or paste a document, redact it, copy the redacted text, restore an AI
+      assistant's reply and save. Scan folder&hellip; scans a folder of your own
+      and lists each file with findings.</p>
     <p>A tagged release also attaches a desktop app for Windows and macOS that
-      needs no Python: double-click it to open the window. The apps are not
-      code-signed, so Windows and macOS may warn before opening one; compare the
-      download with its line in <code>SHA256SUMS.txt</code> first.</p>
+      needs no Python: double-click it to open the window. Download it from the
+      <a href="https://github.com/prattaybanik03/caesura-trace/releases">Releases
+      page</a>. The apps are not code-signed, so Windows and macOS may warn before
+      opening one; compare the download with its line in
+      <code>SHA256SUMS.txt</code> first. The README gives the steps.</p>
   </section>
   <section id="workflow">
     <h2>From text to receipt</h2>
@@ -180,7 +191,7 @@ caesura-trace verify-receipt caesura_audit.jsonl</code></pre>
     significantly affect an individual's rights or interests. Seek advice for
     your circumstances.
     <a href="https://www.oaic.gov.au/privacy/australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information">OAIC guidance</a>.</p>
-  <a href="../LICENSE">Apache License 2.0</a>
+  <a href="https://github.com/prattaybanik03/caesura-trace/blob/main/LICENSE">Apache License 2.0</a>
 </footer>
 </body>
 </html>

@@ -7,22 +7,71 @@ as a command line or a desktop window, and works offline after installation.
 
 ## Install
 
-From a local checkout with Python 3.12 or later:
+### With Python
+
+From version 0.1.0, Caesura Trace is on PyPI. With Python 3.12 or later:
 
 ~~~sh
-python -m pip install .
+pip install caesura-trace
 caesura-trace --version
 ~~~
 
-### Desktop app
+Or install [uv](https://docs.astral.sh/uv/getting-started/installation/) with
+its official installer, then:
 
-The release workflow builds a desktop app for Windows (x64) and macOS (Apple
-silicon and Intel) from a version tag, and attaches it to that release with a
-`SHA256SUMS.txt` file of checksums. The app needs no Python: double-click it to
-open the window described under [Desktop window](#desktop-window). The apps are
-not code-signed, so Windows and macOS may warn before opening one; compare the
-download with its line in `SHA256SUMS.txt` first. On Linux, install from a
-checkout as above and run `caesura-trace ui`.
+~~~sh
+uv tool install caesura-trace
+~~~
+
+The desktop window uses Tk. Python from python.org and the Python that uv
+installs include it. With Homebrew's Python, install `python-tk` too. On
+Linux, install the system Tk package first, for example `python3-tk` on Debian
+and Ubuntu or `python3-tkinter` on Fedora.
+
+To install from a clone of this repository instead, run
+`python -m pip install .` in it.
+
+### Desktop app for Windows and macOS
+
+The app needs no Python: it opens the window described under
+[Desktop window](#desktop-window). Download it from the
+[Releases page](https://github.com/prattaybanik03/caesura-trace/releases),
+choosing the file for your computer, and download `SHA256SUMS.txt` beside it:
+
+- Windows (64-bit): `caesura-trace-windows-x64.exe`
+- macOS on Apple silicon (M1 or later): `caesura-trace-macos-arm64.zip`
+- macOS on Intel: `caesura-trace-macos-x64.zip`
+
+Before you open it, check that the download is the file the release built.
+Work out its checksum and compare it with the line for that file in
+`SHA256SUMS.txt`; they must be the same, ignoring letter case:
+
+- Windows, in PowerShell: `Get-FileHash caesura-trace-windows-x64.exe`
+- macOS, in Terminal: `shasum -a 256 caesura-trace-macos-arm64.zip`
+
+If you have the GitHub command line tool, you can also check the build
+attestation, which shows the file was built by this repository's release
+workflow:
+
+~~~sh
+gh attestation verify caesura-trace-windows-x64.exe --repo prattaybanik03/caesura-trace
+~~~
+
+The apps are not code-signed, so the first time you open one, the system warns
+you:
+
+- Windows: double-click the `.exe`. If a blue "Windows protected your PC"
+  window appears, choose "More info", then "Run anyway".
+- macOS: double-click the `.zip` to unpack it, then double-click Caesura
+  Trace. If macOS says it cannot check the app, choose "Done". Open System
+  Settings, choose Privacy & Security, scroll down to Security, and choose
+  "Open Anyway" beside the message about Caesura Trace. Confirm with your
+  password, then choose "Open Anyway" again.
+
+A work computer managed by an IT team may block apps that are not signed; ask
+them, or install with Python as above. Antivirus software can wrongly flag a
+new unsigned app: check the checksum, and report it to your antivirus vendor
+as a false positive if you trust the download.
 
 ## Ask an AI about a document with the identifiers Trace finds replaced by tokens
 
@@ -125,7 +174,8 @@ tokens with its own ending.
 caesura-trace scan my-folder
 ~~~
 
-`scan` takes a folder as well as a file. It lists the whole folder first, then
+`my-folder` stands for a folder of your own: give its path, or `.` for the
+folder you are in. `scan` takes a folder as well as a file. It lists the whole folder first, then
 reads every UTF-8 text file under it, whatever its extension, in sorted order.
 It prints one line per finding as `relative/path:line:col KIND`, with no
 values:
@@ -271,6 +321,8 @@ beside it. From there:
   [Ask an AI about a document with the identifiers Trace finds replaced by tokens](#ask-an-ai-about-a-document-with-the-identifiers-trace-finds-replaced-by-tokens).
   The status line says how many tokens were restored, how many the reply wrote
   differently, and how many token-like texts were left for you to check.
+  **Copy restored** puts the original values on the clipboard, where clipboard
+  history or sync tools can keep them: clear them when you are done.
 
 Text over 16 MiB is refused. The window asks before replacing an existing file
 and does not display the map's contents: it refuses to open or paste a map as
