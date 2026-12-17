@@ -475,7 +475,8 @@ class Presenter:
                 raise SafeError("restore a reply before copying it")
         return Copied(
             self.restored_reply,
-            f"Copied the restored text; it holds the original values; {NOTHING_SAVED}.",
+            "Copied the restored text; it holds the original values, and "
+            f"clipboard history or sync can keep them; {NOTHING_SAVED}.",
         )
 
     def _destinations(self, out: Path, *extra: Path) -> tuple[Path, list[Path]]:

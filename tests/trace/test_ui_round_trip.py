@@ -110,6 +110,15 @@ def test_a_reply_is_restored_with_the_map_held_in_memory() -> None:
     assert tfn not in message + copied.message
 
 
+def test_copy_restored_warns_that_clipboard_history_can_keep_the_values() -> None:
+    presenter = pasted_and_redacted()
+    presenter.restore_reply(presenter.copy_redacted().text)
+    message = presenter.copy_restored().message
+    assert "clipboard history or sync can keep them" in message
+    assert message.endswith("nothing was saved.")
+    assert len(message) <= 120
+
+
 def test_the_map_in_memory_outlives_an_edit_of_the_text() -> None:
     presenter = pasted_and_redacted()
     token = TFN_TOKEN.findall(presenter.copy_redacted().text)[0]
