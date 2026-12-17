@@ -65,6 +65,9 @@ PolicyVersion = Annotated[  # the grammar in core/packs.py
 Count = Annotated[int, Field(ge=1)]
 # What VerifyResult.unknown may name: a key, a command, or one of two fields.
 UnknownName = KindKey | CommandName | Literal["sig", "format_version"]
+# The most kind keys and command names VerifyResult.unknown lists, so a long
+# receipt full of new names holds a reader's memory to this many.
+MAX_UNKNOWN_NAMES = 100
 
 
 class Frozen(BaseModel):
@@ -165,5 +168,11 @@ class VerifyResult(Frozen):
     reason: Annotated[str, StringConstraints(max_length=200)] | None
     # What this build does not know, read only after the chain checks: a kind
     # key, a command name, a format_version above 1, or "sig" when not null.
-    # Each is a well-formed key or field name, never a value.
-    unknown: tuple[UnknownName, ...] = ()
+    # Each is a well-formed key or field name, never a value. Keys and
+    # commands stop at MAX_UNKNOWN_NAMES; "sig" and "format_version" are kept.
+    unknown: tuple[UnknownName, ...] = Field(
+        default=(), max_length=MAX_UNKNOWN_NAMES + 2
+    )
+    # Each time a key or command not listed was seen after the list was full,
+    # repeats included: telling them apart would need every one held.
+    unknown_more: int = Field(default=0, ge=0)

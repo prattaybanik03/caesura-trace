@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import (
     KNOWN_COMMANDS,
+    MAX_UNKNOWN_NAMES,
     RECEIPT_FORMAT_VERSION,
     ReceiptEntry,
     VerifyResult,
@@ -168,6 +169,35 @@ def _split(data: bytes) -> Iterator[bytes]:
         start = end + 1
 
 
+class _Unknown:
+    """The names a receipt uses that this build does not know, in order seen.
+
+    Kind keys and command names are listed up to MAX_UNKNOWN_NAMES; any other
+    seen after that is only counted, so the list cannot grow without limit.
+    """
+
+    def __init__(self) -> None:
+        self.names: dict[str, None] = {}
+        self.listed = 0
+        self.more = 0
+
+    def add(self, name: str, *, limited: bool = True) -> None:
+        if name in self.names:
+            return
+        if not limited:
+            self.names[name] = None
+        elif self.listed < MAX_UNKNOWN_NAMES:
+            self.names[name] = None
+            self.listed += 1
+        else:
+            self.more += 1
+
+    def result(self, **fields: object) -> VerifyResult:
+        return VerifyResult.model_validate(
+            {**fields, "unknown": tuple(self.names), "unknown_more": self.more}
+        )
+
+
 def verify_lines(data: bytes, *, known_kinds: Collection[str]) -> VerifyResult:
     """Verify a receipt held in memory; see verify_stream."""
     return verify_stream(_split(data), known_kinds=known_kinds)
@@ -184,7 +214,7 @@ def verify_stream(
     line is taken after the first that fails.
     """
     previous_hash = GENESIS
-    unknown: dict[str, None] = {}
+    unknown = _Unknown()
     entries = 0
     for raw in lines:
         entry: ReceiptEntry | str
@@ -202,28 +232,21 @@ def verify_stream(
             )
         if isinstance(entry, str):
             line_number = entries + 1
-            return VerifyResult(
+            return unknown.result(
                 ok=False,
                 entries=entries,
                 first_bad_line=line_number,
                 reason=f"line {line_number}: {entry}",
-                unknown=tuple(unknown),
             )
-        unknown.update(
-            dict.fromkeys(kind for kind in entry.counts if kind not in known_kinds)
-        )
+        for kind in entry.counts:
+            if kind not in known_kinds:
+                unknown.add(kind)
         if entry.command not in KNOWN_COMMANDS:
-            unknown[entry.command] = None
+            unknown.add(entry.command)
         if entry.format_version > RECEIPT_FORMAT_VERSION:
-            unknown["format_version"] = None
+            unknown.add("format_version", limited=False)
         if entry.sig is not None:
-            unknown["sig"] = None
+            unknown.add("sig", limited=False)
         previous_hash = entry.entry_hash
         entries += 1
-    return VerifyResult(
-        ok=True,
-        entries=entries,
-        first_bad_line=None,
-        reason=None,
-        unknown=tuple(unknown),
-    )
+    return unknown.result(ok=True, entries=entries, first_bad_line=None, reason=None)

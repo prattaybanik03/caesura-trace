@@ -9,6 +9,7 @@ from typing import Literal
 
 import pytest
 
+from caesura_trace.core import models
 from caesura_trace.core.packs import policy_version
 from caesura_trace.core.receipt import entry_line, next_entry
 from caesura_trace.packs import DEFAULT_PACKS
@@ -77,6 +78,28 @@ def test_verify_receipt_from_another_pack(tmp_path: Path) -> None:
     assert last.startswith("last entry hash: ")
     assert ZZ.kinds[0] not in result.stderr
     assert private_name not in result.stderr
+
+
+def test_verify_receipt_says_how_many_unknown_names_were_not_listed(
+    tmp_path: Path,
+) -> None:
+    limit = models.MAX_UNKNOWN_NAMES
+    entry = next_entry(
+        None,
+        run_id=synthetic_run_id(32),
+        now=START,
+        policy_version=policy_version(DEFAULT_PACKS),
+        command="scan",
+        counts={f"ZZ_K{number}": 1 for number in range(limit + 3)},
+    )
+    path = tmp_path / "receipt.jsonl"
+    path.write_bytes(entry_line(entry))
+    result = invoke(tmp_path, "verify-receipt", path.name)
+    assert result.returncode == 0
+    assert result.stdout.splitlines()[-1] == (
+        f"unknown to this build: {limit}, and 3 more seen after the list was "
+        "full (repeats included)"
+    )
 
 
 def invoke_closed_pipe(

@@ -481,7 +481,15 @@ def _verify(args: VerifyArgs) -> int:
         last = json.loads(tail)["entry_hash"]
         _print_output(f"last entry hash: {last}")
     if result.unknown:
-        _print_output(f"unknown to this build: {len(result.unknown)}")
+        more = result.unknown_more
+        _print_output(
+            f"unknown to this build: {len(result.unknown)}"
+            + (
+                f", and {more} more seen after the list was full (repeats included)"
+                if more
+                else ""
+            )
+        )
     return 0
 
 

@@ -4,7 +4,9 @@ import json
 from hashlib import sha256
 
 import pytest
+from pydantic import ValidationError
 
+from caesura_trace.core import models
 from caesura_trace.core.models import VerifyResult
 from caesura_trace.core.packs import check_packs, kind_order, policy_version
 from caesura_trace.core.receipt import entry_line, next_entry, verify_lines
@@ -164,3 +166,52 @@ def test_loaded_test_pack_makes_its_kind_known_without_a_core_change() -> None:
     assert verify_lines(data, known_kinds=KNOWN_KINDS) == VerifyResult(
         ok=True, entries=1, first_bad_line=None, reason=None, unknown=(ZZ_KIND,)
     )
+
+
+def kinds_unknown(start: int, count: int) -> dict[str, object]:
+    """Counts for count kind keys this build does not know, numbered from start."""
+    return {f"ZZ_K{number:04d}": 1 for number in range(start, start + count)}
+
+
+def test_unknown_names_are_listed_up_to_a_limit_and_the_rest_counted() -> None:
+    limit = models.MAX_UNKNOWN_NAMES
+    first = row(counts=kinds_unknown(0, limit + 5), command="replay")
+    second = row(
+        1,
+        seal(first),
+        counts=kinds_unknown(0, limit + 5),
+        format_version=2,
+        sig=synthetic_run_id(1),
+    )
+    result = verify(first, second)
+    assert result.ok
+    assert result.unknown == (
+        *kinds_unknown(0, limit),
+        "format_version",
+        "sig",
+    )
+    # Six names past the limit on the first line, five again on the second.
+    assert result.unknown_more == 11
+
+
+def test_a_long_receipt_of_new_kinds_holds_only_the_limit() -> None:
+    limit = models.MAX_UNKNOWN_NAMES
+    rows = [row(counts=kinds_unknown(0, limit))]
+    for seq in range(1, 4):
+        rows.append(row(seq, seal(rows[-1]), counts=kinds_unknown(seq * limit, limit)))
+    result = verify(*rows)
+    assert result.ok
+    assert len(result.unknown) == limit
+    assert result.unknown_more == 3 * limit
+
+
+def test_a_verify_result_refuses_a_list_past_the_limit() -> None:
+    names = tuple(kinds_unknown(0, models.MAX_UNKNOWN_NAMES + 3))
+    with pytest.raises(ValidationError):
+        VerifyResult(
+            ok=True, entries=1, first_bad_line=None, reason=None, unknown=names
+        )
+    with pytest.raises(ValidationError):
+        VerifyResult(
+            ok=True, entries=1, first_bad_line=None, reason=None, unknown_more=-1
+        )
