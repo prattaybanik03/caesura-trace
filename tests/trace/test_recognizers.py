@@ -7,7 +7,7 @@ import pytest
 
 from caesura_trace.core.checksums import digits_only
 from caesura_trace.core.policy import label_distance
-from caesura_trace.core.recognizers import recognize
+from caesura_trace.core.recognizers import CHECKSUMS, recognize
 from caesura_trace.packs import DEFAULT_PACKS
 from tests.trace.test_checksums import (
     make_abn,
@@ -314,3 +314,8 @@ def test_table_keeps_header_delimiter(sep: str) -> None:
     text = "\n".join(rows)
     end = len(rows[0]) + 1 + len(rows[1])
     assert spans(text, "AU_TFN") == [(end - 9, end), (len(text) - 9, len(text))]
+
+
+def test_the_checksum_table_is_read_only_for_its_importers() -> None:
+    assert not hasattr(CHECKSUMS, "__setitem__")
+    assert not hasattr(CHECKSUMS, "clear")

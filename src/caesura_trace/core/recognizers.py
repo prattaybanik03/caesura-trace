@@ -1,22 +1,26 @@
 """Find candidates by written form, then apply each kind's validation rules."""
 
 import re
-from collections.abc import Callable, Iterator, Set
+from collections.abc import Callable, Iterator, Mapping, Set
 from datetime import date
+from types import MappingProxyType
 
 from caesura_trace.core import checksums
 from caesura_trace.core.models import Basis, Finding, KindKey
 from caesura_trace.core.names import NAME_KIND, find_names, name_key
 from caesura_trace.core.policy import FORMS, MONTH_SPELLINGS, LabelIndex
 
-# Kinds with a check digit, each with its check of the value's digits.
-CHECKSUMS: dict[KindKey, Callable[[str], bool]] = {
-    "AU_TFN": checksums.valid_tfn,
-    "AU_ABN": checksums.valid_abn,
-    "AU_ACN": checksums.valid_acn,
-    "AU_MEDICARE": checksums.valid_medicare,
-    "AU_IHI": checksums.valid_ihi,
-}
+# Kinds with a check digit, each with its check of the value's digits. The
+# folder scan reads it too, so it is read-only.
+CHECKSUMS: Mapping[KindKey, Callable[[str], bool]] = MappingProxyType(
+    {
+        "AU_TFN": checksums.valid_tfn,
+        "AU_ABN": checksums.valid_abn,
+        "AU_ACN": checksums.valid_acn,
+        "AU_MEDICARE": checksums.valid_medicare,
+        "AU_IHI": checksums.valid_ihi,
+    }
+)
 _NEEDS_LABEL_IF_COMPACT = frozenset(CHECKSUMS) - {"AU_IHI"}
 _LABELLED: dict[KindKey, Callable[[str], bool]] = {
     "AU_DVA": checksums.valid_dva,
