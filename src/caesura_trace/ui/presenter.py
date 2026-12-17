@@ -50,6 +50,7 @@ from caesura_trace.adapters.folders import FolderScan, folder_summary
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import Finding, TokenMap
+from caesura_trace.core.names import NAME_KIND
 from caesura_trace.core.packs import kind_order, policy_version
 from caesura_trace.core.redact import TokenCollision, TokenMismatch, redact, rehydrate
 from caesura_trace.core.scan import scan
@@ -77,6 +78,7 @@ NO_MAP = (
 # Entries a folder scan lists or scans between two redraws of the window.
 FOLDER_STEPS = 50
 FOLDER_NOTHING_WRITTEN = "nothing was written (no receipt)"
+FOLDER_NAMES_NOTE = "names are found only where the text labels them"
 
 Confirm = Callable[[str], bool]
 
@@ -391,7 +393,10 @@ class Presenter:
         self._folder_paths = tuple(folder.source(index) for index, _ in listed)
         self._folder_record.entry["counts"] = dict(report.counts)
         self._end_folder()
-        return f"{folder_summary(report)}; {FOLDER_NOTHING_WRITTEN}"
+        parts = [folder_summary(report), FOLDER_NOTHING_WRITTEN]
+        if report.counts.get(NAME_KIND):
+            parts.insert(1, FOLDER_NAMES_NOTE)
+        return "; ".join(parts)
 
     def cancel_folder(self) -> str:
         """Stop a running folder scan; what it found so far is dropped."""

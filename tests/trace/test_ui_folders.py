@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from random import Random
 
 import pytest
 
@@ -15,6 +16,7 @@ from caesura_trace.adapters.files import SafeError, map_data
 from caesura_trace.core.models import TokenMap
 from caesura_trace.ui import presenter as presenter_module
 from caesura_trace.ui.presenter import Presenter, attempt
+from tests.trace import synthetic_names
 from tests.trace.test_folders import numbered
 from tests.trace.test_recognizers import written_forms
 
@@ -22,6 +24,7 @@ FORMS = written_forms(37)
 EMAIL = FORMS["EMAIL"][0][1]
 TFN = FORMS["AU_TFN"][2][1]
 WRITTEN = "nothing was written (no receipt)"
+NAMES = "names are found only where the text labels them"
 
 
 def write(path: Path, data: str | bytes) -> Path:
@@ -217,3 +220,22 @@ def test_only_a_local_folder_can_be_scanned(tmp_path: Path) -> None:
     with pytest.raises(SafeError, match="network and device paths are refused"):
         presenter.start_folder(Path("//server/share"))
     assert not presenter.folder_running
+
+
+def test_a_folder_scan_that_finds_a_name_says_where_names_are_found(
+    tmp_path: Path,
+) -> None:
+    name = synthetic_names.full(Random(29))
+    write(tmp_path / "c.txt", f"Name: {name}\n")
+    presenter = Presenter(log=lambda line: None)
+    presenter.start_folder(tmp_path)
+    messages = finish(presenter)
+    assert NAMES in messages[-1]
+    assert messages[-1].endswith(WRITTEN)
+    assert all(name not in text for text in messages)
+
+
+def test_a_folder_scan_without_names_adds_no_names_note(tmp_path: Path) -> None:
+    presenter = Presenter(log=lambda line: None)
+    presenter.start_folder(sample_folder(tmp_path))
+    assert NAMES not in finish(presenter)[-1]
