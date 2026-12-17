@@ -239,6 +239,17 @@ def test_a_cancelled_restore_dialog_says_so(
     assert view.presenter.result_kind == "none"
 
 
+def test_a_cancelled_restore_reply_map_dialog_says_so(root: Any) -> None:
+    dialogs = FakeDialogs([], [])
+    view = window(root, dialogs)
+    view.reply.insert("1.0", "A reply.")
+    view.status.set("")
+    view.restore_reply()
+    assert dialogs.shown == ["Open the map saved with the redaction"]
+    assert view.status.get() == CANCELLED
+    assert shown(view.restored) == ""
+
+
 def saved_redaction(folder: Path) -> tuple[Path, Path]:
     out, mapping = folder / "redacted.txt", folder / "local-map.json"
     presenter = Presenter(log=lambda line: None)

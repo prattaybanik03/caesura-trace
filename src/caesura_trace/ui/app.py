@@ -507,7 +507,7 @@ class Window:
         if not self.presenter.has_session_map:
             map_path = self.dialogs.open_path("Open the map saved with the redaction")
             if map_path is None:
-                self.status.set("Cancelled; nothing was restored.")
+                self.status.set(CANCELLED)
                 return
         self._run(lambda: self.presenter.restore_reply(reply, map_path))
 
