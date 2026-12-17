@@ -434,3 +434,20 @@ def test_the_walk_reads_only_inside_the_folder(
 def test_an_unreadable_folder_is_a_safe_error(tmp_path: Path) -> None:
     with pytest.raises(SafeError, match=r"^FileNotFoundError: scan folder$"):
         scan_folder(tmp_path / "absent")
+
+
+def test_a_scan_that_hands_on_each_file_keeps_only_its_counts(tmp_path: Path) -> None:
+    write(tmp_path / "a.txt", f"{EMAIL} and {EMAIL}")
+    write(tmp_path / "b.txt", f"TFN: {TFN}")
+    seen: list[folders.FileReport] = []
+    report = scan_folder(tmp_path, on_file=seen.append)
+    full = scan_folder(tmp_path)
+    assert seen == list(full.files)
+    assert [(item.path, item.findings, item.counts) for item in report.files] == [
+        (item.path, (), item.counts) for item in full.files
+    ]
+    assert report.counts == full.counts
+    assert folder_summary(report) == folder_summary(full)
+    folder = FolderScan(tmp_path, keep_findings=False)
+    assert folder.advance(100) is True
+    assert folder.report() == report

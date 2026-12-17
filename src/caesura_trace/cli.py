@@ -42,7 +42,12 @@ from caesura_trace.adapters.files import (
     restore_summary,
 )
 from caesura_trace.adapters.files import SafeError as UsageError
-from caesura_trace.adapters.folders import folder_summary, line_columns, scan_folder
+from caesura_trace.adapters.folders import (
+    FileReport,
+    folder_summary,
+    line_columns,
+    scan_folder,
+)
 from caesura_trace.adapters.null_ner import NullNer
 from caesura_trace.core.errors import safe_errors
 from caesura_trace.core.models import (
@@ -332,17 +337,36 @@ NAMES_NOTE = (
 def _scan_folder(
     args: ScanArgs, run_id: str, policy: str, counts: dict[str, int]
 ) -> None:
+    """Print each file's findings as it is scanned, then record the totals.
+
+    Findings are not kept once printed, so memory does not grow with the
+    folder. The JSON document is written piece by piece and is the same as
+    json.dumps of the whole report would give.
+    """
+    check_receipt(args.receipt)
     receipt = None if args.receipt is None else Path(args.receipt)
-    report = scan_folder(Path(args.path), receipt=receipt)
+    as_json = args.format == "json"
+    opening = '{"files": ['
+
+    def show(item: FileReport) -> None:
+        nonlocal opening
+        if as_json:
+            _print_output(opening + json.dumps(item.model_dump(mode="json")), end="")
+            opening = ", "
+            return
+        for found in item.findings:
+            _print_output(f"{item.path}:{found.line}:{found.column} {found.kind}")
+
+    report = scan_folder(Path(args.path), receipt=receipt, on_file=show)
+    if as_json:
+        dumped = report.model_dump(mode="json")
+        rest = {"skipped": dumped["skipped"], "counts": dumped["counts"]}
+        rest["policy_version"] = policy
+        # opening is ", " once a file was written, and the list then ends.
+        closing = "]" if opening == ", " else '{"files": []'
+        _print_output(f"{closing}, {json.dumps(rest)[1:]}")
     counts.update(report.counts)
     _receipt(args.receipt, run_id, policy, counts, "scan")
-    if args.format == "json":
-        dumped = report.model_dump(mode="json")
-        _print_output(json.dumps({**dumped, "policy_version": policy}))
-    else:
-        for item in report.files:
-            for found in item.findings:
-                _print_output(f"{item.path}:{found.line}:{found.column} {found.kind}")
     _print_output(folder_summary(report), file=sys.stderr)
     if report.counts.get(NAME_KIND):
         _print_output(NAMES_NOTE, file=sys.stderr)

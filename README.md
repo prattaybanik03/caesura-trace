@@ -181,7 +181,7 @@ caesura-trace scan my-folder
 folder you are in. `scan` takes a folder as well as a file. It lists the whole folder first, then
 reads every UTF-8 text file under it, whatever its extension, in sorted order.
 It prints one line per finding as `relative/path:line:col KIND`, with no
-values:
+values. Each file's lines are printed as soon as that file is scanned:
 
 ~~~text
 letter.txt:2:6 AU_TFN
@@ -239,7 +239,8 @@ read, with "folder holds more than 100,000 files; scan a smaller folder". The
 limit counts folders as well as files. The command exits with code 2 and
 writes no receipt.
 
-With `--format json`, `scan` prints one JSON object:
+With `--format json`, `scan` prints one JSON object, written file by file as
+the scan goes:
 
 - `files`: every file scanned, each with its `path`, its `findings` (kind,
   position, line and column, never the value) and its `counts` by kind;

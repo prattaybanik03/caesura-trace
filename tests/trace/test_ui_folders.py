@@ -17,6 +17,7 @@ from caesura_trace.core.models import TokenMap
 from caesura_trace.ui import presenter as presenter_module
 from caesura_trace.ui.presenter import Presenter, attempt
 from tests.trace import synthetic_names
+from tests.trace.test_cli_folders import peaks_by_file_count
 from tests.trace.test_folders import numbered
 from tests.trace.test_recognizers import written_forms
 
@@ -239,3 +240,15 @@ def test_a_folder_scan_without_names_adds_no_names_note(tmp_path: Path) -> None:
     presenter = Presenter(log=lambda line: None)
     presenter.start_folder(sample_folder(tmp_path))
     assert NAMES not in finish(presenter)[-1]
+
+
+def test_window_scan_memory_does_not_grow_with_the_number_of_files(
+    tmp_path: Path,
+) -> None:
+    def scan(root: Path) -> None:
+        presenter = Presenter(log=lambda line: None)
+        presenter.start_folder(root)
+        finish(presenter)
+
+    one, four = peaks_by_file_count(tmp_path, scan)
+    assert four < 1.5 * one

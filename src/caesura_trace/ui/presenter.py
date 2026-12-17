@@ -357,7 +357,7 @@ class Presenter:
         self.folder_rows, self._folder_paths = (), ()
         self._folder_record = self._record("scan folder")
         self._folder_record.__enter__()["cancelled"] = False
-        self._folder = FolderScan(path)
+        self._folder = FolderScan(path, keep_findings=False)
         return self._folder_progress(self._folder)
 
     @staticmethod
@@ -385,7 +385,7 @@ class Presenter:
             return self._folder_progress(folder)
         report = folder.report()
         listed = [
-            (index, item) for index, item in enumerate(report.files) if item.findings
+            (index, item) for index, item in enumerate(report.files) if item.counts
         ]
         self.folder_rows = tuple(
             FolderRow(item.path, dict(item.counts)) for _, item in listed

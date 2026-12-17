@@ -14,7 +14,7 @@ import os
 import re
 import stat
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal
@@ -243,6 +243,11 @@ class FolderScan:
 
     The whole folder is listed, without opening a file, before any file is
     read; listing past MAX_FOLDER_FILES entries raises SafeError.
+
+    on_file, if given, is handed each file's report, findings and all, as
+    soon as the file is scanned. Without keep_findings, report() keeps only
+    each file's path and counts, so memory does not grow with the findings
+    of every file in the folder.
     """
 
     def __init__(
@@ -251,8 +256,12 @@ class FolderScan:
         *,
         receipt: Path | None = None,
         packs: Sequence[Pack] = DEFAULT_PACKS,
+        on_file: Callable[[FileReport], None] | None = None,
+        keep_findings: bool = True,
     ) -> None:
         self._packs = packs
+        self._on_file = on_file
+        self._keep_findings = keep_findings
         self._entries = _walk(root)
         self._listed: list[tuple[str, str, SkipReason | None]] = []
         self._receipt: os.stat_result | None = None
@@ -265,6 +274,7 @@ class FolderScan:
         self._totals: Counter[str] = Counter()
         self.listing = True
         self.scanned = 0  # entries listed so far that were scanned or skipped
+        self.characters = 0  # characters of text scanned so far
 
     @property
     def listed(self) -> int:
@@ -300,17 +310,20 @@ class FolderScan:
             self._skipped.append(Skip(path=shown, reason=reason or "unreadable"))
             return
         found = scan(text, packs=self._packs, ner=NullNer())
+        self.characters += len(text)
         self._totals.update(found.counts)
-        self._files.append(
-            FileReport(
-                path=shown,
-                findings=tuple(
-                    FolderFinding(**item.model_dump(), line=line, column=column)
-                    for line, column, item in line_columns(text, found.findings)
-                ),
-                counts=found.counts,
+        counted = FileReport(path=shown, findings=(), counts=found.counts)
+        if self._keep_findings or self._on_file is not None:
+            findings = tuple(
+                FolderFinding(**item.model_dump(), line=line, column=column)
+                for line, column, item in line_columns(text, found.findings)
             )
-        )
+            report = FileReport(path=shown, findings=findings, counts=found.counts)
+            if self._on_file is not None:
+                self._on_file(report)
+            if self._keep_findings:
+                counted = report
+        self._files.append(counted)
         self._sources.append(Path(path))
 
     def source(self, index: int) -> Path:
@@ -332,10 +345,24 @@ class FolderScan:
 
 
 def scan_folder(
-    root: Path, *, receipt: Path | None = None, packs: Sequence[Pack] = DEFAULT_PACKS
+    root: Path,
+    *,
+    receipt: Path | None = None,
+    packs: Sequence[Pack] = DEFAULT_PACKS,
+    on_file: Callable[[FileReport], None] | None = None,
 ) -> FolderReport:
-    """Scan every UTF-8 text file under root; receipt, if it exists, is skipped."""
-    folder = FolderScan(root, receipt=receipt, packs=packs)
+    """Scan every UTF-8 text file under root; receipt, if it exists, is skipped.
+
+    With on_file, each file's findings go to it as the file is scanned, and
+    the report keeps only each file's path and counts (see FolderScan).
+    """
+    folder = FolderScan(
+        root,
+        receipt=receipt,
+        packs=packs,
+        on_file=on_file,
+        keep_findings=on_file is None,
+    )
     while not folder.advance(MAX_FOLDER_FILES):
         pass
     return folder.report()
@@ -344,7 +371,7 @@ def scan_folder(
 def folder_summary(report: FolderReport) -> str:
     """Files scanned, files with findings, and skips by reason, without names."""
     scanned = len(report.files)
-    found = sum(1 for item in report.files if item.findings)
+    found = sum(1 for item in report.files if item.counts)
     noun = "file" if scanned == 1 else "files"
     message = (
         f"{scanned} {noun} scanned, {found} with findings, "
