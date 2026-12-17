@@ -6,6 +6,11 @@ Please report security problems privately, through this repository's
 **Security** tab: choose **Report a vulnerability**. Do not open a public
 issue for them.
 
+If that form is unavailable, open an issue that says only that you have a
+security report, with no details and no data: the issue form **Ask for a
+private security channel** is made for this. The maintainer will reply there
+to arrange a private channel.
+
 Examples of what to report:
 
 - an identifier the scanner should find that passes through `redact` unchanged;

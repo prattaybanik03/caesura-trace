@@ -1,0 +1,59 @@
+name: Bug report
+description: Something Caesura Trace does wrong. Use made-up values only.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Never paste a real tax file number, Medicare
+        number, name, address or any other real personal data, and never attach
+        a file that holds one. Make up values to show the problem, for example
+        with `caesura-trace demo --out sample.txt`, and use example.com,
+        example.org or example.net for email addresses.
+
+        To report a security problem, follow SECURITY.md instead of opening an
+        issue.
+  - type: checkboxes
+    id: synthetic
+    attributes:
+      label: Made-up data only
+      options:
+        - label: >-
+            Every value in this report is made up. It includes no real personal
+            data, and no file that holds any.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `caesura-trace --version`, or the app's version.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: For example Windows 11, macOS 15 or Ubuntu 24.04.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: >-
+        What you saw and what you expected instead. Describe a missed or wrong
+        finding by its kind and format, with made-up values.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran or the buttons you pressed, in order.
+      placeholder: |
+        1. caesura-trace demo --out sample.txt
+        2. caesura-trace scan sample.txt
+        3. ...
+    validations:
+      required: true
