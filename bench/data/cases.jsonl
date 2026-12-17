@@ -11,8 +11,8 @@
 {"id":"case-0010","category":"tax","text":"Subject: Tax return [wexnu]\nEmail: wexnu.5978@example.org\nABN: 99 088 831 279\nTFN: 835 098 308","entities":[{"kind":"EMAIL","start":35,"end":57},{"kind":"AU_ABN","start":63,"end":77},{"kind":"AU_TFN","start":83,"end":94}]}
 {"id":"case-0011","category":"legal","text":"Intake [xyvri]\nBSB: 813-914\nDOB: 5/3/1992\nEmail: xyvri.5007@example.org","entities":[{"kind":"AU_BSB","start":20,"end":27},{"kind":"DOB","start":33,"end":41},{"kind":"EMAIL","start":49,"end":71}]}
 {"id":"case-0012","category":"retail","text":"Ticket: Return [qevix] ; Phone: +61491570157 ; Email: qevix.520@example.net","entities":[{"kind":"AU_PHONE","start":32,"end":44},{"kind":"EMAIL","start":54,"end":75}]}
-{"id":"case-0013","category":"clinical","text":"Discharge [wexnu] ; Medicare: 6654 06368 0 ; DOB: 15-09-1969 ; NDIS: 430 182 310","entities":[{"kind":"AU_MEDICARE","start":30,"end":42},{"kind":"DOB","start":50,"end":60},{"kind":"AU_NDIS","start":69,"end":80}]}
-{"id":"case-0014","category":"tax","text":"Subject: BAS [wexnu] | ABN: 41253134777 | ACN: 288 910 869 | Email: wexnu.1226@example.com","entities":[{"kind":"AU_ABN","start":28,"end":39},{"kind":"AU_ACN","start":47,"end":58},{"kind":"EMAIL","start":68,"end":90}]}
+{"id":"case-0013","category":"clinical","text":"Discharge [wexnu] ; Medicare: 6035 51170 4 ; DOB: 19-12-1984 ; NDIS: 431 136 584","entities":[{"kind":"AU_MEDICARE","start":30,"end":42},{"kind":"DOB","start":50,"end":60},{"kind":"AU_NDIS","start":69,"end":80}]}
+{"id":"case-0014","category":"tax","text":"Subject: BAS [wexnu] ; ABN: 41253134777 ; ACN: 288 910 869 ; Email: wexnu.1226@example.com","entities":[{"kind":"AU_ABN","start":28,"end":39},{"kind":"AU_ACN","start":47,"end":58},{"kind":"EMAIL","start":68,"end":90}]}
 {"id":"case-0015","category":"legal","text":"Intake [xyvri] | BSB: 311297 | DOB: 1985-12-21 | Phone: (07) 5550 9988","entities":[{"kind":"AU_BSB","start":22,"end":28},{"kind":"DOB","start":36,"end":46},{"kind":"AU_PHONE","start":56,"end":70}]}
 {"id":"case-0016","category":"retail","text":"Ticket: Delivery [zunlo] | Phone: (07)55505400 | Email: zunlo.3642@example.net","entities":[{"kind":"AU_PHONE","start":34,"end":46},{"kind":"EMAIL","start":56,"end":78}]}
 {"id":"case-0017","category":"clinical","text":"Discharge [wexnu] | IHI: 8003600456921979 | DVA: VA340105 | DOB: 22 Jan 1971","entities":[{"kind":"AU_IHI","start":25,"end":41},{"kind":"AU_DVA","start":49,"end":57},{"kind":"DOB","start":65,"end":76}]}
@@ -107,26 +107,26 @@
 {"id":"case-0106","category":"tax","text":"Subject: Tax return [xyvri] ; TFN: 805 806 396 ; ABN: 19 306 223 440 ; Email: xyvri.2375@example.org","entities":[{"kind":"AU_TFN","start":35,"end":46},{"kind":"AU_ABN","start":54,"end":68},{"kind":"EMAIL","start":78,"end":100}]}
 {"id":"case-0107","category":"legal","text":"Matter [wexnu]\nDOB: 22 Sep 1976\nEmail: wexnu.5983@example.net\nBSB: 178-216","entities":[{"kind":"DOB","start":20,"end":31},{"kind":"EMAIL","start":39,"end":61},{"kind":"AU_BSB","start":67,"end":74}]}
 {"id":"case-0108","category":"retail","text":"Ticket: Return [wexnu] ; Phone: +61355500164 ; Email: wexnu.7861@example.net","entities":[{"kind":"AU_PHONE","start":32,"end":44},{"kind":"EMAIL","start":54,"end":76}]}
-{"id":"case-0109","category":"clinical","text":"Discharge [wexnu] | Medicare: 4743 48947 0-7 | NDIS: 435 251 991 | DOB: 1 August 1980","entities":[{"kind":"AU_MEDICARE","start":30,"end":44},{"kind":"AU_NDIS","start":53,"end":64},{"kind":"DOB","start":72,"end":85}]}
-{"id":"case-0110","category":"tax","text":"Subject: BAS [zunlo]\nACN: 065 739 086\nABN: 76163345538\nEmail: zunlo.2402@example.com","entities":[{"kind":"AU_ACN","start":26,"end":37},{"kind":"AU_ABN","start":43,"end":54},{"kind":"EMAIL","start":62,"end":84}]}
-{"id":"case-0111","category":"legal","text":"Matter [qevix] ; BSB: 085924 ; DOB: 21/6/1947 ; Phone: 0491 570 158","entities":[{"kind":"AU_BSB","start":22,"end":28},{"kind":"DOB","start":36,"end":45},{"kind":"AU_PHONE","start":55,"end":67}]}
-{"id":"case-0112","category":"retail","text":"Ticket: Delivery [qevix] | Phone: 0491570159 | Email: qevix.8923@example.net","entities":[{"kind":"AU_PHONE","start":34,"end":44},{"kind":"EMAIL","start":54,"end":76}]}
-{"id":"case-0113","category":"clinical","text":"Review [wexnu] | DVA: VDEF6190 | IHI: 8003608078850021 | DOB: 11-01-1950","entities":[{"kind":"AU_DVA","start":22,"end":30},{"kind":"AU_IHI","start":38,"end":54},{"kind":"DOB","start":62,"end":72}]}
-{"id":"case-0114","category":"tax","text":"Subject: BAS [wexnu] | Email: wexnu.9270@example.net | ABN: 17 297 967 312 | TFN: 594-870-994","entities":[{"kind":"EMAIL","start":30,"end":52},{"kind":"AU_ABN","start":60,"end":74},{"kind":"AU_TFN","start":82,"end":93}]}
-{"id":"case-0115","category":"legal","text":"Matter [zunlo]\nBSB: 969 993\nDOB: 1971-04-01\nEmail: zunlo.7503@example.net","entities":[{"kind":"AU_BSB","start":20,"end":27},{"kind":"DOB","start":33,"end":43},{"kind":"EMAIL","start":51,"end":73}]}
-{"id":"case-0116","category":"retail","text":"Ticket: Refund [xyvri] | Phone: +61 491 570 159 | Email: xyvri.439@example.org","entities":[{"kind":"AU_PHONE","start":32,"end":47},{"kind":"EMAIL","start":57,"end":78}]}
-{"id":"case-0117","category":"clinical","text":"Review [zunlo] | IHI: 8003 6009 9258 1253 | Medicare: 4481847910 | DOB: 18 Sep 1997","entities":[{"kind":"AU_IHI","start":22,"end":41},{"kind":"AU_MEDICARE","start":54,"end":64},{"kind":"DOB","start":72,"end":83}]}
-{"id":"case-0118","category":"tax","text":"Subject: Tax return [wexnu] ; ACN: 326488019 ; ABN: 81939323849 ; Email: wexnu.3325@example.com","entities":[{"kind":"AU_ACN","start":35,"end":44},{"kind":"AU_ABN","start":52,"end":63},{"kind":"EMAIL","start":73,"end":95}]}
-{"id":"case-0119","category":"legal","text":"Intake [zunlo]\nPhone: +61491570159\nDOB: 15 October 1972\nBSB: 374-986","entities":[{"kind":"AU_PHONE","start":22,"end":34},{"kind":"DOB","start":40,"end":55},{"kind":"AU_BSB","start":61,"end":68}]}
-{"id":"case-0120","category":"retail","text":"Ticket: Refund [xyvri] ; Email: xyvri.1862@example.com ; Phone: (08) 5550 3764","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":64,"end":78}]}
-{"id":"case-0121","category":"clinical","text":"Review [xyvri]\nNDIS: 431926079\nDOB: 1/1/1998\nDVA: NDEF3130B","entities":[{"kind":"AU_NDIS","start":21,"end":30},{"kind":"DOB","start":36,"end":44},{"kind":"AU_DVA","start":50,"end":59}]}
-{"id":"case-0122","category":"tax","text":"Subject: Tax return [xyvri]\nABN: 89 821 347 239\nTFN: 400932148\nEmail: xyvri.5317@example.org","entities":[{"kind":"AU_ABN","start":33,"end":47},{"kind":"AU_TFN","start":53,"end":62},{"kind":"EMAIL","start":70,"end":92}]}
-{"id":"case-0123","category":"legal","text":"Intake [qevix]\nBSB: 476315\nEmail: qevix.8345@example.org\nDOB: 25-04-1991","entities":[{"kind":"AU_BSB","start":20,"end":26},{"kind":"EMAIL","start":34,"end":56},{"kind":"DOB","start":62,"end":72}]}
-{"id":"case-0124","category":"retail","text":"Ticket: Refund [xyvri] | Email: xyvri.5206@example.com | Phone: (07)55505122","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":64,"end":76}]}
-{"id":"case-0125","category":"clinical","text":"Referral [wexnu]\nDOB: 1948-07-01\nMedicare: 5152 03231 3\nIHI: 8003608628011579","entities":[{"kind":"DOB","start":22,"end":32},{"kind":"AU_MEDICARE","start":43,"end":55},{"kind":"AU_IHI","start":61,"end":77}]}
+{"id":"case-0109","category":"clinical","text":"Discharge [wexnu] | Medicare: 5170 65673 6-2 | NDIS: 434 722 486 | DOB: 12 April 1981","entities":[{"kind":"AU_MEDICARE","start":30,"end":44},{"kind":"AU_NDIS","start":53,"end":64},{"kind":"DOB","start":72,"end":85}]}
+{"id":"case-0110","category":"tax","text":"Subject: BAS [zunlo] ; ABN: 76163345538 ; ACN: 728 938 761 ; Email: zunlo.1842@example.net","entities":[{"kind":"AU_ABN","start":28,"end":39},{"kind":"AU_ACN","start":47,"end":58},{"kind":"EMAIL","start":68,"end":90}]}
+{"id":"case-0111","category":"legal","text":"Matter [qevix]\nBSB: 709878\nPhone: 0491 570 158\nDOB: 3/7/1994","entities":[{"kind":"AU_BSB","start":20,"end":26},{"kind":"AU_PHONE","start":34,"end":46},{"kind":"DOB","start":52,"end":60}]}
+{"id":"case-0112","category":"retail","text":"Ticket: Delivery [wexnu] | Phone: 0491570159 | Email: wexnu.7833@example.net","entities":[{"kind":"AU_PHONE","start":34,"end":44},{"kind":"EMAIL","start":54,"end":76}]}
+{"id":"case-0113","category":"clinical","text":"Discharge [zunlo] | DOB: 25-03-1986 | DVA: SDEF6030 | IHI: 8003608492953930","entities":[{"kind":"DOB","start":25,"end":35},{"kind":"AU_DVA","start":43,"end":51},{"kind":"AU_IHI","start":59,"end":75}]}
+{"id":"case-0114","category":"tax","text":"Subject: BAS [zunlo] ; TFN: 985-075-909 ; Email: zunlo.8298@example.net ; ABN: 30 867 436 812","entities":[{"kind":"AU_TFN","start":28,"end":39},{"kind":"EMAIL","start":49,"end":71},{"kind":"AU_ABN","start":79,"end":93}]}
+{"id":"case-0115","category":"legal","text":"Matter [qevix] | BSB: 624 220 | Email: qevix.4025@example.org | DOB: 1970-05-01","entities":[{"kind":"AU_BSB","start":22,"end":29},{"kind":"EMAIL","start":39,"end":61},{"kind":"DOB","start":69,"end":79}]}
+{"id":"case-0116","category":"retail","text":"Ticket: Delivery [zunlo]\nEmail: zunlo.1180@example.org\nPhone: +61 491 570 158","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":62,"end":77}]}
+{"id":"case-0117","category":"clinical","text":"Review [wexnu] | DOB: 20 Jun 1954 | Medicare: 5001184893 | IHI: 8003 6035 8302 2331","entities":[{"kind":"DOB","start":22,"end":33},{"kind":"AU_MEDICARE","start":46,"end":56},{"kind":"AU_IHI","start":64,"end":83}]}
+{"id":"case-0118","category":"tax","text":"Subject: Tax return [zunlo]\nACN: 305520807\nABN: 69706371192\nEmail: zunlo.1828@example.org","entities":[{"kind":"AU_ACN","start":33,"end":42},{"kind":"AU_ABN","start":48,"end":59},{"kind":"EMAIL","start":67,"end":89}]}
+{"id":"case-0119","category":"legal","text":"Retainer [xyvri]\nPhone: +61491570156\nBSB: 959-088\nDOB: 12 September 1951","entities":[{"kind":"AU_PHONE","start":24,"end":36},{"kind":"AU_BSB","start":42,"end":49},{"kind":"DOB","start":55,"end":72}]}
+{"id":"case-0120","category":"retail","text":"Ticket: Return [qevix] | Email: qevix.482@example.com | Phone: (03) 5550 0503","entities":[{"kind":"EMAIL","start":32,"end":53},{"kind":"AU_PHONE","start":63,"end":77}]}
+{"id":"case-0121","category":"clinical","text":"Review [wexnu] | DOB: 6/6/1985 | DVA: SDEF7711B | NDIS: 436353655","entities":[{"kind":"DOB","start":22,"end":30},{"kind":"AU_DVA","start":38,"end":47},{"kind":"AU_NDIS","start":56,"end":65}]}
+{"id":"case-0122","category":"tax","text":"Subject: Tax return [wexnu] | Email: wexnu.1558@example.com | ABN: 89 821 347 239 | TFN: 400932148","entities":[{"kind":"EMAIL","start":37,"end":59},{"kind":"AU_ABN","start":67,"end":81},{"kind":"AU_TFN","start":89,"end":98}]}
+{"id":"case-0123","category":"legal","text":"Matter [wexnu] ; Email: wexnu.7510@example.net ; DOB: 05-08-1971 ; BSB: 534117","entities":[{"kind":"EMAIL","start":24,"end":46},{"kind":"DOB","start":54,"end":64},{"kind":"AU_BSB","start":72,"end":78}]}
+{"id":"case-0124","category":"retail","text":"Ticket: Refund [zunlo] | Phone: (02)55505206 | Email: zunlo.5597@example.com","entities":[{"kind":"AU_PHONE","start":32,"end":44},{"kind":"EMAIL","start":54,"end":76}]}
+{"id":"case-0125","category":"clinical","text":"Discharge [zunlo] | Medicare: 4141 33149 6 | DOB: 1989-07-16 | IHI: 8003608628011579","entities":[{"kind":"AU_MEDICARE","start":30,"end":42},{"kind":"DOB","start":50,"end":60},{"kind":"AU_IHI","start":68,"end":84}]}
 {"id":"case-0126","category":"tax","text":"Subject: BAS [xyvri]\nACN: 765 563 700\nEmail: xyvri.4109@example.net\nABN: 64264006889","entities":[{"kind":"AU_ACN","start":26,"end":37},{"kind":"EMAIL","start":45,"end":67},{"kind":"AU_ABN","start":73,"end":84}]}
-{"id":"case-0127","category":"legal","text":"Matter [xyvri] | BSB: 407 610 | DOB: 18 Jun 1962 | Phone: 07 5550 8341","entities":[{"kind":"AU_BSB","start":22,"end":29},{"kind":"DOB","start":37,"end":48},{"kind":"AU_PHONE","start":58,"end":70}]}
-{"id":"case-0128","category":"retail","text":"Ticket: Return [xyvri] | Email: xyvri.9124@example.com | Phone: 0755503481","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":64,"end":74}]}
+{"id":"case-0127","category":"legal","text":"Intake [xyvri] | BSB: 407 610 | DOB: 18 Jun 1962 | Phone: 07 5550 8341","entities":[{"kind":"AU_BSB","start":22,"end":29},{"kind":"DOB","start":37,"end":48},{"kind":"AU_PHONE","start":58,"end":70}]}
+{"id":"case-0128","category":"retail","text":"Ticket: Delivery [xyvri] | Email: xyvri.9124@example.com | Phone: 0755503481","entities":[{"kind":"EMAIL","start":34,"end":56},{"kind":"AU_PHONE","start":66,"end":76}]}
 {"id":"case-0129","category":"clinical","text":"Discharge [qevix] | IHI: 8003 6091 1113 6253 | DOB: 12 October 1988 | DVA: N 800241","entities":[{"kind":"AU_IHI","start":25,"end":44},{"kind":"DOB","start":52,"end":67},{"kind":"AU_DVA","start":75,"end":83}]}
 {"id":"case-0130","category":"tax","text":"Subject: BAS [wexnu]\nABN: 60 094 173 146\nTFN: 004 869 892\nEmail: wexnu.1725@example.net","entities":[{"kind":"AU_ABN","start":26,"end":40},{"kind":"AU_TFN","start":46,"end":57},{"kind":"EMAIL","start":65,"end":87}]}
 {"id":"case-0131","category":"legal","text":"Intake [xyvri] ; DOB: 13/2/1981 ; Email: xyvri.1475@example.net ; BSB: 883-721","entities":[{"kind":"DOB","start":22,"end":31},{"kind":"EMAIL","start":41,"end":63},{"kind":"AU_BSB","start":71,"end":78}]}
@@ -155,22 +155,22 @@
 {"id":"case-0154","category":"tax","text":"Subject: Tax return [zunlo]\nABN: 63 051 573 218\nEmail: zunlo.9136@example.net\nTFN: 201 452 635","entities":[{"kind":"AU_ABN","start":33,"end":47},{"kind":"EMAIL","start":55,"end":77},{"kind":"AU_TFN","start":83,"end":94}]}
 {"id":"case-0155","category":"legal","text":"Intake [zunlo] | Email: zunlo.1808@example.org | BSB: 910-764 | DOB: 1988-09-24","entities":[{"kind":"EMAIL","start":24,"end":46},{"kind":"AU_BSB","start":54,"end":61},{"kind":"DOB","start":69,"end":79}]}
 {"id":"case-0156","category":"retail","text":"Ticket: Return [qevix] ; Email: qevix.7065@example.com ; Phone: 0355500949","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":64,"end":74}]}
-{"id":"case-0157","category":"clinical","text":"Discharge [zunlo] | NDIS: 431 212 312 | Medicare: 3585 24465 0/2 | DOB: 18 Nov 1959","entities":[{"kind":"AU_NDIS","start":26,"end":37},{"kind":"AU_MEDICARE","start":50,"end":64},{"kind":"DOB","start":72,"end":83}]}
-{"id":"case-0158","category":"tax","text":"Subject: BAS [qevix] ; ACN: 708 919 706 ; Email: qevix.1391@example.com ; ABN: 68283475198","entities":[{"kind":"AU_ACN","start":28,"end":39},{"kind":"EMAIL","start":49,"end":71},{"kind":"AU_ABN","start":79,"end":90}]}
-{"id":"case-0159","category":"legal","text":"Matter [wexnu]\nBSB: 745418\nDOB: 11 September 1972\nPhone: +61 3 5550 9474","entities":[{"kind":"AU_BSB","start":20,"end":26},{"kind":"DOB","start":32,"end":49},{"kind":"AU_PHONE","start":57,"end":72}]}
-{"id":"case-0160","category":"retail","text":"Ticket: Refund [xyvri] | Phone: +61255500786 | Email: xyvri.1042@example.com","entities":[{"kind":"AU_PHONE","start":32,"end":44},{"kind":"EMAIL","start":54,"end":76}]}
-{"id":"case-0161","category":"clinical","text":"Discharge [xyvri] | DOB: 27/9/1976 | DVA: SBC75282 | IHI: 8003604675741226","entities":[{"kind":"DOB","start":25,"end":34},{"kind":"AU_DVA","start":42,"end":50},{"kind":"AU_IHI","start":58,"end":74}]}
-{"id":"case-0162","category":"tax","text":"Subject: Tax return [xyvri] ; ABN: 83 395 475 926 ; TFN: 483-722-026 ; Email: xyvri.813@example.com","entities":[{"kind":"AU_ABN","start":35,"end":49},{"kind":"AU_TFN","start":57,"end":68},{"kind":"EMAIL","start":78,"end":99}]}
-{"id":"case-0163","category":"legal","text":"Retainer [zunlo] | DOB: 27-10-1993 | BSB: 208 176 | Email: zunlo.8707@example.org","entities":[{"kind":"DOB","start":24,"end":34},{"kind":"AU_BSB","start":42,"end":49},{"kind":"EMAIL","start":59,"end":81}]}
-{"id":"case-0164","category":"retail","text":"Ticket: Delivery [zunlo] ; Email: zunlo.2626@example.org ; Phone: 0491 570 159","entities":[{"kind":"EMAIL","start":34,"end":56},{"kind":"AU_PHONE","start":66,"end":78}]}
-{"id":"case-0165","category":"clinical","text":"Review [wexnu] | DOB: 1985-03-14 | IHI: 8003 6030 0778 0589 | Medicare: 3014 94797 8-1","entities":[{"kind":"DOB","start":22,"end":32},{"kind":"AU_IHI","start":40,"end":59},{"kind":"AU_MEDICARE","start":72,"end":86}]}
-{"id":"case-0166","category":"tax","text":"Subject: Tax return [zunlo] | ACN: 042598247 | ABN: 20556183602 | Email: zunlo.3524@example.org","entities":[{"kind":"AU_ACN","start":35,"end":44},{"kind":"AU_ABN","start":52,"end":63},{"kind":"EMAIL","start":73,"end":95}]}
-{"id":"case-0167","category":"legal","text":"Intake [wexnu] ; DOB: 6 Oct 1985 ; Phone: 0491570159 ; BSB: 039-569","entities":[{"kind":"DOB","start":22,"end":32},{"kind":"AU_PHONE","start":42,"end":52},{"kind":"AU_BSB","start":60,"end":67}]}
-{"id":"case-0168","category":"retail","text":"Ticket: Return [qevix] | Phone: +61 491 570 159 | Email: qevix.5304@example.org","entities":[{"kind":"AU_PHONE","start":32,"end":47},{"kind":"EMAIL","start":57,"end":79}]}
+{"id":"case-0157","category":"clinical","text":"Discharge [zunlo] | NDIS: 431 212 312 | Medicare: 4659 70537 6/0 | DOB: 13 Mar 1977","entities":[{"kind":"AU_NDIS","start":26,"end":37},{"kind":"AU_MEDICARE","start":50,"end":64},{"kind":"DOB","start":72,"end":83}]}
+{"id":"case-0158","category":"tax","text":"Subject: BAS [zunlo]\nEmail: zunlo.3165@example.net\nABN: 68283475198\nACN: 647 329 922","entities":[{"kind":"EMAIL","start":28,"end":50},{"kind":"AU_ABN","start":56,"end":67},{"kind":"AU_ACN","start":73,"end":84}]}
+{"id":"case-0159","category":"legal","text":"Matter [xyvri]\nBSB: 511153\nPhone: +61 8 5550 1821\nDOB: 2 February 1995","entities":[{"kind":"AU_BSB","start":20,"end":26},{"kind":"AU_PHONE","start":34,"end":49},{"kind":"DOB","start":55,"end":70}]}
+{"id":"case-0160","category":"retail","text":"Ticket: Refund [qevix] | Phone: +61755509443 | Email: qevix.2405@example.com","entities":[{"kind":"AU_PHONE","start":32,"end":44},{"kind":"EMAIL","start":54,"end":76}]}
+{"id":"case-0161","category":"clinical","text":"Review [zunlo] ; IHI: 8003604020759188 ; DOB: 25/1/1951 ; DVA: VBC87399","entities":[{"kind":"AU_IHI","start":22,"end":38},{"kind":"DOB","start":46,"end":55},{"kind":"AU_DVA","start":63,"end":71}]}
+{"id":"case-0162","category":"tax","text":"Subject: Tax return [zunlo]\nTFN: 498-990-145\nABN: 83 395 475 926\nEmail: zunlo.298@example.com","entities":[{"kind":"AU_TFN","start":33,"end":44},{"kind":"AU_ABN","start":50,"end":64},{"kind":"EMAIL","start":72,"end":93}]}
+{"id":"case-0163","category":"legal","text":"Retainer [qevix]\nDOB: 12-04-1998\nBSB: 472 384\nEmail: qevix.813@example.com","entities":[{"kind":"DOB","start":22,"end":32},{"kind":"AU_BSB","start":38,"end":45},{"kind":"EMAIL","start":53,"end":74}]}
+{"id":"case-0164","category":"retail","text":"Ticket: Delivery [zunlo] | Email: zunlo.9384@example.com | Phone: 0491 570 157","entities":[{"kind":"EMAIL","start":34,"end":56},{"kind":"AU_PHONE","start":66,"end":78}]}
+{"id":"case-0165","category":"clinical","text":"Referral [qevix] | Medicare: 4873 85867 7-4 | IHI: 8003 6022 5082 8889 | DOB: 2000-05-19","entities":[{"kind":"AU_MEDICARE","start":29,"end":43},{"kind":"AU_IHI","start":51,"end":70},{"kind":"DOB","start":78,"end":88}]}
+{"id":"case-0166","category":"tax","text":"Subject: BAS [qevix]\nABN: 20556183602\nACN: 273471882\nEmail: qevix.8104@example.com","entities":[{"kind":"AU_ABN","start":26,"end":37},{"kind":"AU_ACN","start":43,"end":52},{"kind":"EMAIL","start":60,"end":82}]}
+{"id":"case-0167","category":"legal","text":"Retainer [zunlo] | BSB: 624-678 | DOB: 23 Nov 1991 | Phone: 0491570159","entities":[{"kind":"AU_BSB","start":24,"end":31},{"kind":"DOB","start":39,"end":50},{"kind":"AU_PHONE","start":60,"end":70}]}
+{"id":"case-0168","category":"retail","text":"Ticket: Refund [qevix] ; Email: qevix.2573@example.org ; Phone: +61 491 570 159","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":64,"end":79}]}
 {"id":"case-0169","category":"clinical","text":"Discharge [zunlo] ; DOB: 9 February 1952 ; DVA: TBC06565B ; NDIS: 437608563","entities":[{"kind":"DOB","start":25,"end":40},{"kind":"AU_DVA","start":48,"end":57},{"kind":"AU_NDIS","start":66,"end":75}]}
-{"id":"case-0170","category":"tax","text":"Subject: BAS [qevix] ; Email: qevix.6910@example.org ; ABN: 76 503 334 328 ; TFN: 479918954","entities":[{"kind":"EMAIL","start":30,"end":52},{"kind":"AU_ABN","start":60,"end":74},{"kind":"AU_TFN","start":82,"end":91}]}
-{"id":"case-0171","category":"legal","text":"Retainer [qevix] ; Email: qevix.3111@example.net ; DOB: 28/6/1952 ; BSB: 110716","entities":[{"kind":"EMAIL","start":26,"end":48},{"kind":"DOB","start":56,"end":65},{"kind":"AU_BSB","start":73,"end":79}]}
-{"id":"case-0172","category":"retail","text":"Ticket: Refund [qevix] | Email: qevix.2926@example.net | Phone: +61491570158","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":64,"end":76}]}
+{"id":"case-0170","category":"tax","text":"Subject: Tax return [qevix] ; Email: qevix.6910@example.org ; ABN: 76 503 334 328 ; TFN: 479918954","entities":[{"kind":"EMAIL","start":37,"end":59},{"kind":"AU_ABN","start":67,"end":81},{"kind":"AU_TFN","start":89,"end":98}]}
+{"id":"case-0171","category":"legal","text":"Matter [qevix] ; Email: qevix.3111@example.net ; DOB: 28/6/1952 ; BSB: 110716","entities":[{"kind":"EMAIL","start":24,"end":46},{"kind":"DOB","start":54,"end":63},{"kind":"AU_BSB","start":71,"end":77}]}
+{"id":"case-0172","category":"retail","text":"Ticket: Return [qevix] | Email: qevix.2926@example.net | Phone: +61491570158","entities":[{"kind":"EMAIL","start":32,"end":54},{"kind":"AU_PHONE","start":64,"end":76}]}
 {"id":"case-0173","category":"clinical","text":"Discharge [qevix] ; Medicare: 4947638585 ; IHI: 8003604715878095 ; DOB: 06-04-1983","entities":[{"kind":"AU_MEDICARE","start":30,"end":40},{"kind":"AU_IHI","start":48,"end":64},{"kind":"DOB","start":72,"end":82}]}
 {"id":"case-0174","category":"tax","text":"Subject: BAS [wexnu] | ACN: 138 212 727 | Email: wexnu.7049@example.net | ABN: 82390711702","entities":[{"kind":"AU_ACN","start":28,"end":39},{"kind":"EMAIL","start":49,"end":71},{"kind":"AU_ABN","start":79,"end":90}]}
 {"id":"case-0175","category":"legal","text":"Intake [xyvri] ; BSB: 717 221 ; Phone: (02) 5550 5258 ; DOB: 1941-12-21","entities":[{"kind":"AU_BSB","start":22,"end":29},{"kind":"AU_PHONE","start":39,"end":53},{"kind":"DOB","start":61,"end":71}]}
@@ -235,7 +235,7 @@
 {"id":"case-0234","category":"form","text":"Client details\n\nTax File No.:\n179868138\n\nE-mail\n    form.6004@example.com","entities":[{"kind":"AU_TFN","start":30,"end":39},{"kind":"EMAIL","start":52,"end":73}]}
 {"id":"case-0235","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"clientTfn\": \"750 683 340\",\n  \"contactEmail\": \"json.6563@example.net\",\n  \"order_ref\": \"451007434\"\n}","entities":[{"kind":"AU_TFN","start":37,"end":48},{"kind":"EMAIL","start":70,"end":91}]}
 {"id":"case-0236","category":"prose","text":"Hi, my tax file number is 848944715 and I was born on 28.3.1994.","entities":[{"kind":"AU_TFN","start":26,"end":35},{"kind":"DOB","start":54,"end":63}]}
-{"id":"case-0237","category":"noisy","text":"Pasted from PDF\nTFN: 976 465 436\nTFN: 013 364 714 2 dependants","entities":[{"kind":"AU_TFN","start":21,"end":32},{"kind":"AU_TFN","start":38,"end":49}]}
+{"id":"case-0237","category":"noisy","text":"Pasted from PDF\nTFN: 976 465 436\nTFN: 236 559 085 2 dependants","entities":[{"kind":"AU_TFN","start":21,"end":32},{"kind":"AU_TFN","start":38,"end":49}]}
 {"id":"case-0238","category":"table","text":"Name\u0009Australian Business Number\u0009Mobile\u0009Order ref\nxyvri0\u000993 662 164 691\u0009+61 491 570 157\u0009727321989\nzunlo1\u000978499857553\u0009+61491570159\u0009918390459\nqevix2\u000947 690 933 741\u0009(02) 5550 9176\u0009117597187","entities":[{"kind":"AU_ABN","start":56,"end":70},{"kind":"AU_PHONE","start":71,"end":86},{"kind":"AU_ABN","start":104,"end":115},{"kind":"AU_PHONE","start":116,"end":128},{"kind":"AU_ABN","start":146,"end":160},{"kind":"AU_PHONE","start":161,"end":175}]}
 {"id":"case-0239","category":"form","text":"Client details\n\nABN\n    60540300405\n\nPhone (as shown on the card):\n(02)55505689","entities":[{"kind":"AU_ABN","start":24,"end":35},{"kind":"AU_PHONE","start":67,"end":79}]}
 {"id":"case-0240","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"business_abn\": \"06 491 223 666\",\n  \"phone_number\": \"02 5550 4285\",\n  \"order_ref\": \"456712547\"\n}","entities":[{"kind":"AU_ABN","start":40,"end":54},{"kind":"AU_PHONE","start":76,"end":88}]}
@@ -270,7 +270,7 @@
 {"id":"case-0269","category":"form","text":"Intake form\n\n75 840 207 201 (Australian Business Number)\n\nPhone:\n(07)55509571","entities":[{"kind":"AU_ABN","start":13,"end":27},{"kind":"AU_PHONE","start":65,"end":77}]}
 {"id":"case-0270","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"abn\": \"90973988579\",\n  \"mobile\": \"07 5550 0339\",\n  \"order_ref\": \"191898122\"\n}","entities":[{"kind":"AU_ABN","start":31,"end":42},{"kind":"AU_PHONE","start":58,"end":70}]}
 {"id":"case-0271","category":"prose","text":"Please call me on 0491570157 or write to prose.5988@example.com before the appointment on 1/6/2025.","entities":[{"kind":"AU_PHONE","start":18,"end":28},{"kind":"EMAIL","start":41,"end":63}]}
-{"id":"case-0272","category":"noisy","text":"Email body\nDOB: 8 Apr. 1947\nPhone: 04 9157 0157","entities":[{"kind":"DOB","start":16,"end":27},{"kind":"AU_PHONE","start":35,"end":47}]}
+{"id":"case-0272","category":"noisy","text":"Email body\nDOB: 24 Jan. 1956\nPhone: 04 9157 0157","entities":[{"kind":"DOB","start":16,"end":28},{"kind":"AU_PHONE","start":36,"end":48}]}
 {"id":"case-0273","category":"table","text":"Name,Medicare card number,DOB,Order ref\nqevix0,2542 92901 4,04-07-1948,838716435\nxyvri1,50713582532,1988-12-23,812723006\nxyvri2,6391238228/1,2 Jul 1996,422307160","entities":[{"kind":"AU_MEDICARE","start":47,"end":59},{"kind":"DOB","start":60,"end":70},{"kind":"AU_MEDICARE","start":88,"end":99},{"kind":"DOB","start":100,"end":110},{"kind":"AU_MEDICARE","start":128,"end":140},{"kind":"DOB","start":141,"end":151}]}
 {"id":"case-0274","category":"form","text":"Intake form\n\nMedicare:\n6483725721-3\n\nDOB\n    17 August 1971","entities":[{"kind":"AU_MEDICARE","start":23,"end":35},{"kind":"DOB","start":45,"end":59}]}
 {"id":"case-0275","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"medicareNumber\": \"3575 28682 5/0\",\n  \"dateOfBirth\": \"7/3/1957\",\n  \"order_ref\": \"780413469\"\n}","entities":[{"kind":"AU_MEDICARE","start":42,"end":56},{"kind":"DOB","start":77,"end":85}]}
@@ -280,21 +280,21 @@
 {"id":"case-0279","category":"form","text":"Claim form\n\nNDIS number\n    438298361\n\nE-mail (as shown on the card):\nform.790@example.net","entities":[{"kind":"AU_NDIS","start":28,"end":37},{"kind":"EMAIL","start":70,"end":90}]}
 {"id":"case-0280","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"ndisParticipant\": \"435 731 036\",\n  \"email\": \"json.9382@example.com\",\n  \"order_ref\": \"495375277\"\n}","entities":[{"kind":"AU_NDIS","start":43,"end":54},{"kind":"EMAIL","start":69,"end":90}]}
 {"id":"case-0281","category":"prose","text":"The ATO needs 127902069 on the form.","entities":[{"kind":"AU_TFN","start":14,"end":23}]}
-{"id":"case-0282","category":"noisy","text":"Email body\nABN: 61-799-536-390; ACN 663-007-752\nMedicare: 4628 72180 0 3","entities":[{"kind":"AU_ABN","start":16,"end":30},{"kind":"AU_ACN","start":36,"end":47},{"kind":"AU_MEDICARE","start":58,"end":72}]}
-{"id":"case-0283","category":"table","text":"Name;ACN;Mobile;Order ref\nzunlo0;489 005 861;0355506955;365184343\nzunlo1;953042576;+61 3 5550 2089;376150725\nqevix2;609 496 362;+61755503103;221626719","entities":[{"kind":"AU_ACN","start":33,"end":44},{"kind":"AU_PHONE","start":45,"end":55},{"kind":"AU_ACN","start":73,"end":82},{"kind":"AU_PHONE","start":83,"end":98},{"kind":"AU_ACN","start":116,"end":127},{"kind":"AU_PHONE","start":128,"end":140}]}
-{"id":"case-0284","category":"form","text":"Claim form\n\nACN (as shown on the card):\n920874424\n\n0491 570 159 (Phone)","entities":[{"kind":"AU_ACN","start":40,"end":49},{"kind":"AU_PHONE","start":51,"end":63}]}
-{"id":"case-0285","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"company_acn\": \"858 723 029\",\n  \"phone_number\": \"0491570157\",\n  \"order_ref\": \"265195312\"\n}","entities":[{"kind":"AU_ACN","start":39,"end":50},{"kind":"AU_PHONE","start":72,"end":82}]}
-{"id":"case-0286","category":"prose","text":"845 261 622 is the number I gave the agent.","entities":[{"kind":"AU_TFN","start":0,"end":11}]}
+{"id":"case-0282","category":"noisy","text":"Email body\nABN: 61-799-536-390; ACN 663-007-752\nMedicare: 6358 25197 6 7","entities":[{"kind":"AU_ABN","start":16,"end":30},{"kind":"AU_ACN","start":36,"end":47},{"kind":"AU_MEDICARE","start":58,"end":72}]}
+{"id":"case-0283","category":"table","text":"Name;Company ACN;Phone;Order ref\nzunlo0;953 042 576;0355502089;376150725\nqevix1;609496362;+61 7 5550 3103;221626719\nxyvri2;920 874 424;+61855505244;668843942","entities":[{"kind":"AU_ACN","start":40,"end":51},{"kind":"AU_PHONE","start":52,"end":62},{"kind":"AU_ACN","start":80,"end":89},{"kind":"AU_PHONE","start":90,"end":105},{"kind":"AU_ACN","start":123,"end":134},{"kind":"AU_PHONE","start":135,"end":147}]}
+{"id":"case-0284","category":"form","text":"Client details\n\nCompany ACN (as shown on the card):\n858723029\n\n0491 570 157 (Mobile)","entities":[{"kind":"AU_ACN","start":52,"end":61},{"kind":"AU_PHONE","start":63,"end":75}]}
+{"id":"case-0285","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"company_acn\": \"011 292 372\",\n  \"mobile\": \"0491570158\",\n  \"order_ref\": \"956540043\"\n}","entities":[{"kind":"AU_ACN","start":39,"end":50},{"kind":"AU_PHONE","start":66,"end":76}]}
+{"id":"case-0286","category":"prose","text":"552 173 234 is the number I gave the agent.","entities":[{"kind":"AU_TFN","start":0,"end":11}]}
 {"id":"case-0287","category":"noisy","text":"Email body\nMobile: +61 (0)491 570 158\nBSB: 058-354 Account: 718 510","entities":[{"kind":"AU_PHONE","start":19,"end":37},{"kind":"AU_BSB","start":43,"end":50}]}
 {"id":"case-0288","category":"table","text":"Name | Tax file number | DOB | Order ref\nxyvri0 | 737768110 | 28-04-1960 | 911684690\nzunlo1 | 428 468 071 | 1948-01-26 | 533383235\nzunlo2 | 009-978-526 | 11 Apr 1980 | 863324973","entities":[{"kind":"AU_TFN","start":50,"end":59},{"kind":"DOB","start":62,"end":72},{"kind":"AU_TFN","start":94,"end":105},{"kind":"DOB","start":108,"end":118},{"kind":"AU_TFN","start":140,"end":151},{"kind":"DOB","start":154,"end":165}]}
 {"id":"case-0289","category":"form","text":"Client details\n\n824713267 (Tax File No.)\n\nDOB:\n19 November 1992","entities":[{"kind":"AU_TFN","start":16,"end":25},{"kind":"DOB","start":47,"end":63}]}
 {"id":"case-0290","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"tfn\": \"516 332 325\",\n  \"dob\": \"16/4/1997\",\n  \"order_ref\": \"242970317\"\n}","entities":[{"kind":"AU_TFN","start":31,"end":42},{"kind":"DOB","start":55,"end":64}]}
 {"id":"case-0291","category":"prose","text":"My business ABN 59547914659 was registered in 2008.","entities":[{"kind":"AU_ABN","start":16,"end":27}]}
-{"id":"case-0292","category":"noisy","text":"Note\nPhone: 04 9157 0158\nDOB: 25 Jun. 1948","entities":[{"kind":"AU_PHONE","start":12,"end":24},{"kind":"DOB","start":30,"end":42}]}
-{"id":"case-0293","category":"table","text":"Name,TFN,E-mail,Order ref\nzunlo0,554-982-550,row.2344@example.org,662077274\nzunlo1,865810810,row.3490@example.org,165471851\nxyvri2,402 705 697,row.6545@example.net,435699410","entities":[{"kind":"AU_TFN","start":33,"end":44},{"kind":"EMAIL","start":45,"end":65},{"kind":"AU_TFN","start":83,"end":92},{"kind":"EMAIL","start":93,"end":113},{"kind":"AU_TFN","start":131,"end":142},{"kind":"EMAIL","start":143,"end":163}]}
-{"id":"case-0294","category":"form","text":"Client details\n\nTax file number:\n628-494-804\n\nEmail\n    form.5402@example.org","entities":[{"kind":"AU_TFN","start":33,"end":44},{"kind":"EMAIL","start":56,"end":77}]}
-{"id":"case-0295","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"tax_file_number\": \"114610372\",\n  \"contactEmail\": \"json.4441@example.com\",\n  \"order_ref\": \"396630918\"\n}","entities":[{"kind":"AU_TFN","start":43,"end":52},{"kind":"EMAIL","start":74,"end":95}]}
-{"id":"case-0296","category":"prose","text":"Hi, my tax file number is 510826664 and I was born on 18.12.1975.","entities":[{"kind":"AU_TFN","start":26,"end":35},{"kind":"DOB","start":54,"end":64}]}
+{"id":"case-0292","category":"noisy","text":"Note\nPhone: 04 9157 0158\nDOB: 3 Feb. 1994","entities":[{"kind":"AU_PHONE","start":12,"end":24},{"kind":"DOB","start":30,"end":41}]}
+{"id":"case-0293","category":"table","text":"Name,Tax file number,Email,Order ref\nqevix0,114-610-372,row.3045@example.org,391086677\nzunlo1,510826664,row.3217@example.com,926571825\nqevix2,066 997 292,row.8324@example.org,369200464","entities":[{"kind":"AU_TFN","start":44,"end":55},{"kind":"EMAIL","start":56,"end":76},{"kind":"AU_TFN","start":94,"end":103},{"kind":"EMAIL","start":104,"end":124},{"kind":"AU_TFN","start":142,"end":153},{"kind":"EMAIL","start":154,"end":174}]}
+{"id":"case-0294","category":"form","text":"Intake form\n\nTax File No.:\n323-128-613\n\nE-mail\n    form.6595@example.com","entities":[{"kind":"AU_TFN","start":27,"end":38},{"kind":"EMAIL","start":51,"end":72}]}
+{"id":"case-0295","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"tfn\": \"258829966\",\n  \"email\": \"json.8618@example.org\",\n  \"order_ref\": \"309992167\"\n}","entities":[{"kind":"AU_TFN","start":31,"end":40},{"kind":"EMAIL","start":55,"end":76}]}
+{"id":"case-0296","category":"prose","text":"Hi, my tax file number is 778074048 and I was born on 18.12.1975.","entities":[{"kind":"AU_TFN","start":26,"end":35},{"kind":"DOB","start":54,"end":64}]}
 {"id":"case-0297","category":"noisy","text":"Note\nTFN: 578 138 985 2 dependants\nTFN: 582 518 169","entities":[{"kind":"AU_TFN","start":10,"end":21},{"kind":"AU_TFN","start":40,"end":51}]}
 {"id":"case-0298","category":"table","text":"Name\u0009Australian Business Number\u0009Mobile\u0009Order ref\nzunlo0\u000962 534 914 222\u0009+61 491 570 157\u0009439997830\nxyvri1\u000999712579523\u0009+61491570156\u0009357468892\nzunlo2\u000939 767 209 493\u0009(07) 5550 0407\u0009296753276","entities":[{"kind":"AU_ABN","start":56,"end":70},{"kind":"AU_PHONE","start":71,"end":86},{"kind":"AU_ABN","start":104,"end":115},{"kind":"AU_PHONE","start":116,"end":128},{"kind":"AU_ABN","start":146,"end":160},{"kind":"AU_PHONE","start":161,"end":175}]}
 {"id":"case-0299","category":"form","text":"Intake form\n\nABN\n    32505181406\n\nMobile (as shown on the card):\n(03)55502659","entities":[{"kind":"AU_ABN","start":21,"end":32},{"kind":"AU_PHONE","start":65,"end":77}]}
@@ -316,22 +316,22 @@
 {"id":"case-0315","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"company_acn\": \"482912247\",\n  \"phone_number\": \"0491570159\",\n  \"order_ref\": \"817000203\"\n}","entities":[{"kind":"AU_ACN","start":39,"end":48},{"kind":"AU_PHONE","start":70,"end":80}]}
 {"id":"case-0316","category":"prose","text":"542 392 460 is the number I gave the agent.","entities":[{"kind":"AU_TFN","start":0,"end":11}]}
 {"id":"case-0317","category":"noisy","text":"Pasted from PDF\nTFN: 800 246 987\nTFN: 551 674 817 2 dependants","entities":[{"kind":"AU_TFN","start":21,"end":32},{"kind":"AU_TFN","start":38,"end":49}]}
-{"id":"case-0318","category":"table","text":"Name\u0009Tax file number\u0009DOB\u0009Order ref\nqevix0\u0009242 205 131\u000903-03-1990\u0009400737269\nzunlo1\u0009746-110-802\u00091997-12-17\u0009951479405\nzunlo2\u0009091099979\u000916 Nov 1940\u0009390346206","entities":[{"kind":"AU_TFN","start":42,"end":53},{"kind":"DOB","start":54,"end":64},{"kind":"AU_TFN","start":82,"end":93},{"kind":"DOB","start":94,"end":104},{"kind":"AU_TFN","start":122,"end":131},{"kind":"DOB","start":132,"end":143}]}
-{"id":"case-0319","category":"form","text":"Client details\n\nTFN\n    035 558 801\n\nDate of birth (as shown on the card):\n18 March 1963","entities":[{"kind":"AU_TFN","start":24,"end":35},{"kind":"DOB","start":75,"end":88}]}
-{"id":"case-0320","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"clientTfn\": \"434-121-506\",\n  \"dateOfBirth\": \"7/5/1978\",\n  \"order_ref\": \"302930587\"\n}","entities":[{"kind":"AU_TFN","start":37,"end":48},{"kind":"DOB","start":69,"end":77}]}
-{"id":"case-0321","category":"prose","text":"My business ABN 73401504560 was registered in 2006.","entities":[{"kind":"AU_ABN","start":16,"end":27}]}
-{"id":"case-0322","category":"noisy","text":"Pasted from PDF\nABN: 06-621-381-227; ACN 411-264-983\nMedicare: 4478 98046 4 2","entities":[{"kind":"AU_ABN","start":21,"end":35},{"kind":"AU_ACN","start":41,"end":52},{"kind":"AU_MEDICARE","start":63,"end":77}]}
-{"id":"case-0323","category":"table","text":"Name;TFN;Email;Order ref\nxyvri0;039855877;row.5559@example.org;975907999\nzunlo1;439 804 688;row.9410@example.net;417762272\nqevix2;781-121-202;row.840@example.net;222579111","entities":[{"kind":"AU_TFN","start":32,"end":41},{"kind":"EMAIL","start":42,"end":62},{"kind":"AU_TFN","start":80,"end":91},{"kind":"EMAIL","start":92,"end":112},{"kind":"AU_TFN","start":130,"end":141},{"kind":"EMAIL","start":142,"end":161}]}
-{"id":"case-0324","category":"form","text":"Client details\n\nTFN (as shown on the card):\n565577947\n\nform.2430@example.com (Email)","entities":[{"kind":"AU_TFN","start":44,"end":53},{"kind":"EMAIL","start":55,"end":76}]}
-{"id":"case-0325","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"clientTfn\": \"184 111 941\",\n  \"email\": \"json.5021@example.org\",\n  \"order_ref\": \"658047432\"\n}","entities":[{"kind":"AU_TFN","start":37,"end":48},{"kind":"EMAIL","start":63,"end":84}]}
-{"id":"case-0326","category":"prose","text":"Hi, my tax file number is 484126109 and I was born on March 10, 1953.","entities":[{"kind":"AU_TFN","start":26,"end":35},{"kind":"DOB","start":54,"end":68}]}
-{"id":"case-0327","category":"noisy","text":"Pasted from PDF\nMobile: +61 (0)491 570 158\nBSB: 359-608 Account: 406 877","entities":[{"kind":"AU_PHONE","start":24,"end":42},{"kind":"AU_BSB","start":48,"end":55}]}
-{"id":"case-0328","category":"table","text":"Name | ID | Number | Order ref\nxyvri0 | 96897241604 | +61 491 570 159 | 933458762\nzunlo1 | 53 420 975 315 | +61491570157 | 769078337\nxyvri2 | 11838447307 | (03) 5550 3283 | 276061788","entities":[{"kind":"AU_ABN","start":40,"end":51},{"kind":"AU_PHONE","start":54,"end":69},{"kind":"AU_ABN","start":91,"end":105},{"kind":"AU_PHONE","start":108,"end":120},{"kind":"AU_ABN","start":142,"end":153},{"kind":"AU_PHONE","start":156,"end":170}]}
-{"id":"case-0329","category":"form","text":"Intake form\n\n62 443 373 065 (ABN)\n\nMobile:\n(07)55505778","entities":[{"kind":"AU_ABN","start":13,"end":27},{"kind":"AU_PHONE","start":43,"end":55}]}
-{"id":"case-0330","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"abn\": \"65496963764\",\n  \"phone_number\": \"03 5550 1261\",\n  \"order_ref\": \"355044881\"\n}","entities":[{"kind":"AU_ABN","start":31,"end":42},{"kind":"AU_PHONE","start":64,"end":76}]}
+{"id":"case-0318","category":"table","text":"Name\u0009TFN\u0009DOB\u0009Order ref\nxyvri0\u0009522 702 827\u000927-02-1989\u0009903430457\nzunlo1\u0009396-191-161\u00091995-10-03\u0009569466512\nqevix2\u0009818815265\u000911 Mar 1985\u0009215467976","entities":[{"kind":"AU_TFN","start":30,"end":41},{"kind":"DOB","start":42,"end":52},{"kind":"AU_TFN","start":70,"end":81},{"kind":"DOB","start":82,"end":92},{"kind":"AU_TFN","start":110,"end":119},{"kind":"DOB","start":120,"end":131}]}
+{"id":"case-0319","category":"form","text":"Client details\n\nTax file number\n    313 399 410\n\nDOB (as shown on the card):\n3 May 1954","entities":[{"kind":"AU_TFN","start":36,"end":47},{"kind":"DOB","start":77,"end":87}]}
+{"id":"case-0320","category":"json","text":"{\n  \"name\": \"qevix\",\n  \"tfn\": \"422-027-346\",\n  \"dateOfBirth\": \"8/3/1969\",\n  \"order_ref\": \"791011831\"\n}","entities":[{"kind":"AU_TFN","start":31,"end":42},{"kind":"DOB","start":63,"end":71}]}
+{"id":"case-0321","category":"prose","text":"My business ABN 59804033533 was registered in 1998.","entities":[{"kind":"AU_ABN","start":16,"end":27}]}
+{"id":"case-0322","category":"noisy","text":"Pasted from PDF\nABN: 81-819-678-242; ACN 823-404-824\nMedicare: 2595 17955 9 5","entities":[{"kind":"AU_ABN","start":21,"end":35},{"kind":"AU_ACN","start":41,"end":52},{"kind":"AU_MEDICARE","start":63,"end":77}]}
+{"id":"case-0323","category":"table","text":"Name;Tax file number;E-mail;Order ref\nqevix0;947476220;row.5436@example.net;761841338\nxyvri1;751 422 598;row.3262@example.com;390151348\nzunlo2;500-792-545;row.7831@example.org;439900861","entities":[{"kind":"AU_TFN","start":45,"end":54},{"kind":"EMAIL","start":55,"end":75},{"kind":"AU_TFN","start":93,"end":104},{"kind":"EMAIL","start":105,"end":125},{"kind":"AU_TFN","start":143,"end":154},{"kind":"EMAIL","start":155,"end":175}]}
+{"id":"case-0324","category":"form","text":"Intake form\n\nTFN (as shown on the card):\n390030156\n\nform.1064@example.net (Email)","entities":[{"kind":"AU_TFN","start":41,"end":50},{"kind":"EMAIL","start":52,"end":73}]}
+{"id":"case-0325","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"tax_file_number\": \"352 303 773\",\n  \"contactEmail\": \"json.6393@example.com\",\n  \"order_ref\": \"872465368\"\n}","entities":[{"kind":"AU_TFN","start":43,"end":54},{"kind":"EMAIL","start":76,"end":97}]}
+{"id":"case-0326","category":"prose","text":"Hi, my tax file number is 914378325 and I was born on February 7, 1986.","entities":[{"kind":"AU_TFN","start":26,"end":35},{"kind":"DOB","start":54,"end":70}]}
+{"id":"case-0327","category":"noisy","text":"Email body\nMobile: +61 (0)491 570 159\nBSB: 053-098 Account: 847 308","entities":[{"kind":"AU_PHONE","start":19,"end":37},{"kind":"AU_BSB","start":43,"end":50}]}
+{"id":"case-0328","category":"table","text":"Name | ID | Number | Order ref\nxyvri0 | 11838447307 | +61 491 570 158 | 276061788\nzunlo1 | 41 356 173 927 | +61491570159 | 278831082\nzunlo2 | 65496963764 | (02) 5550 3697 | 768858115","entities":[{"kind":"AU_ABN","start":40,"end":51},{"kind":"AU_PHONE","start":54,"end":69},{"kind":"AU_ABN","start":91,"end":105},{"kind":"AU_PHONE","start":108,"end":120},{"kind":"AU_ABN","start":142,"end":153},{"kind":"AU_PHONE","start":156,"end":170}]}
+{"id":"case-0329","category":"form","text":"Client details\n\n05 607 349 123 (ABN)\n\nPhone:\n(02)55501144","entities":[{"kind":"AU_ABN","start":16,"end":30},{"kind":"AU_PHONE","start":45,"end":57}]}
+{"id":"case-0330","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"abn\": \"33009543102\",\n  \"phone_number\": \"08 5550 2110\",\n  \"order_ref\": \"241773199\"\n}","entities":[{"kind":"AU_ABN","start":31,"end":42},{"kind":"AU_PHONE","start":64,"end":76}]}
 {"id":"case-0331","category":"prose","text":"Please call me on 0491570156 or write to prose.8521@example.net before the appointment on 15/1/2025.","entities":[{"kind":"AU_PHONE","start":18,"end":28},{"kind":"EMAIL","start":41,"end":63}]}
 {"id":"case-0332","category":"noisy","text":"Note\nPhone: 04 9157 0158\nDOB: 19 Jan. 1983","entities":[{"kind":"AU_PHONE","start":12,"end":24},{"kind":"DOB","start":30,"end":42}]}
-{"id":"case-0333","category":"table","text":"Name,Medicare card number,Date of birth,Order ref\nqevix0,5655665020-0,23-01-1984,675251510\nzunlo1,5825 44396 5/0,1960-07-16,334801766\nqevix2,6168 70842 8-4,23 Dec 1959,650966150","entities":[{"kind":"AU_MEDICARE","start":57,"end":69},{"kind":"DOB","start":70,"end":80},{"kind":"AU_MEDICARE","start":98,"end":112},{"kind":"DOB","start":113,"end":123},{"kind":"AU_MEDICARE","start":141,"end":155},{"kind":"DOB","start":156,"end":167}]}
+{"id":"case-0333","category":"table","text":"Name,Medicare card number,Date of birth,Order ref\nqevix0,2771544972-7,20-01-1986,987166909\nzunlo1,6404 73815 7/5,1953-02-07,987253009\nxyvri2,6168 70842 8-4,23 Dec 1959,650966150","entities":[{"kind":"AU_MEDICARE","start":57,"end":69},{"kind":"DOB","start":70,"end":80},{"kind":"AU_MEDICARE","start":98,"end":112},{"kind":"DOB","start":113,"end":123},{"kind":"AU_MEDICARE","start":141,"end":155},{"kind":"DOB","start":156,"end":167}]}
 {"id":"case-0334","category":"form","text":"Intake form\n\nMedicare card number:\n2481536509\n\nDate of birth\n    15 June 1982","entities":[{"kind":"AU_MEDICARE","start":35,"end":45},{"kind":"DOB","start":65,"end":77}]}
 {"id":"case-0335","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"medicare_no\": \"4656 99812 8\",\n  \"dateOfBirth\": \"2/5/1980\",\n  \"order_ref\": \"608922256\"\n}","entities":[{"kind":"AU_MEDICARE","start":39,"end":51},{"kind":"DOB","start":72,"end":80}]}
 {"id":"case-0336","category":"prose","text":"TFN: 501 720 079\nThanks. To confirm, the number I gave you was 501 720 079.","entities":[{"kind":"AU_TFN","start":5,"end":16},{"kind":"AU_TFN","start":63,"end":74}]}
@@ -350,34 +350,106 @@
 {"id":"case-0349","category":"form","text":"Claim form\n\n242-729-308 (Tax File No.)\n\nDOB:\n10 January 1946","entities":[{"kind":"AU_TFN","start":12,"end":23},{"kind":"DOB","start":45,"end":60}]}
 {"id":"case-0350","category":"json","text":"{\n  \"name\": \"wexnu\",\n  \"tfn\": \"245520375\",\n  \"dateOfBirth\": \"28/1/1995\",\n  \"order_ref\": \"603236407\"\n}","entities":[{"kind":"AU_TFN","start":31,"end":40},{"kind":"DOB","start":61,"end":70}]}
 {"id":"case-0351","category":"prose","text":"My business ABN 75850074502 was registered in 1997.","entities":[{"kind":"AU_ABN","start":16,"end":27}]}
-{"id":"case-0352","category":"noisy","text":"Note\nDOB: 1 May. 1967\nPhone: 04 9157 0156","entities":[{"kind":"DOB","start":10,"end":21},{"kind":"AU_PHONE","start":29,"end":41}]}
-{"id":"case-0353","category":"negative","text":"Order ID: 465 487 993","entities":[]}
-{"id":"case-0354","category":"negative","text":"Order ID: 813 620 166","entities":[]}
-{"id":"case-0355","category":"negative","text":"Order ID: 951 695 343","entities":[]}
-{"id":"case-0356","category":"negative","text":"Order ID: 388 706 359","entities":[]}
-{"id":"case-0357","category":"negative","text":"Order ID: 652 228 549","entities":[]}
-{"id":"case-0358","category":"negative","text":"Order ID: 927 167 574","entities":[]}
-{"id":"case-0359","category":"negative","text":"Order ID: 847 398 326","entities":[]}
-{"id":"case-0360","category":"negative","text":"Order ID: 294 810 562","entities":[]}
-{"id":"case-0361","category":"negative","text":"Order ID: 434 890 773","entities":[]}
-{"id":"case-0362","category":"negative","text":"Order ID: 616 048 110","entities":[]}
-{"id":"case-0363","category":"negative","text":"Ref: 0944728605","entities":[]}
-{"id":"case-0364","category":"negative","text":"Ref: 0662284393","entities":[]}
-{"id":"case-0365","category":"negative","text":"Ref: 0295385247","entities":[]}
-{"id":"case-0366","category":"negative","text":"Ref: 0122211279","entities":[]}
-{"id":"case-0367","category":"negative","text":"Ref: 0614419750","entities":[]}
-{"id":"case-0368","category":"negative","text":"Ref: 0516223091","entities":[]}
-{"id":"case-0369","category":"negative","text":"Appointment: 2/2/2025 at 10am","entities":[]}
-{"id":"case-0370","category":"negative","text":"Appointment: 10/4/2025 at 10am","entities":[]}
-{"id":"case-0371","category":"negative","text":"Appointment: 17/3/2025 at 10am","entities":[]}
-{"id":"case-0372","category":"negative","text":"Appointment: 8/9/2025 at 10am","entities":[]}
-{"id":"case-0373","category":"negative","text":"Tracking: 422-684-810","entities":[]}
-{"id":"case-0374","category":"negative","text":"Tracking: 098-718-550","entities":[]}
-{"id":"case-0375","category":"negative","text":"Tracking: 275-985-759","entities":[]}
-{"id":"case-0376","category":"negative","text":"Tracking: 044-166-115","entities":[]}
-{"id":"case-0377","category":"negative","text":"Invoice,Amount,Date\nINV41757,654.00,5/1/2025\nINV49271,211.00,14/10/2025\nINV28917,68.00,3/2/2025","entities":[]}
-{"id":"case-0378","category":"negative","text":"Invoice,Amount,Date\nINV07299,73.00,1/8/2025\nINV13693,389.00,7/6/2025\nINV71197,176.00,3/10/2025","entities":[]}
-{"id":"case-0379","category":"negative","text":"Invoice,Amount,Date\nINV38252,58.00,5/2/2025\nINV91941,432.00,6/5/2025\nINV53574,29.00,19/4/2025","entities":[]}
-{"id":"case-0380","category":"negative","text":"Invoice,Amount,Date\nINV98962,983.00,9/3/2025\nINV89169,446.00,16/8/2025\nINV05096,479.00,18/9/2025","entities":[]}
-{"id":"case-0381","category":"negative","text":"Version 3.7.2024 released","entities":[]}
-{"id":"case-0382","category":"negative","text":"Version 5.12.2024 released","entities":[]}
+{"id":"case-0352","category":"noisy","text":"Note\nDOB: 1 May. 1967\nPhone: 04 9157 0158","entities":[{"kind":"DOB","start":10,"end":21},{"kind":"AU_PHONE","start":29,"end":41}]}
+{"id":"case-0353","category":"negative","text":"Order ID: 810 562 434","entities":[]}
+{"id":"case-0354","category":"negative","text":"Order ID: 890 773 616","entities":[]}
+{"id":"case-0355","category":"negative","text":"Order ID: 048 110 900","entities":[]}
+{"id":"case-0356","category":"negative","text":"Order ID: 631 281 116","entities":[]}
+{"id":"case-0357","category":"negative","text":"Order ID: 585 492 053","entities":[]}
+{"id":"case-0358","category":"negative","text":"Order ID: 120 312 252","entities":[]}
+{"id":"case-0359","category":"negative","text":"Order ID: 534 983 181","entities":[]}
+{"id":"case-0360","category":"negative","text":"Order ID: 224 562 422","entities":[]}
+{"id":"case-0361","category":"negative","text":"Order ID: 684 810 098","entities":[]}
+{"id":"case-0362","category":"negative","text":"Order ID: 718 550 275","entities":[]}
+{"id":"case-0363","category":"negative","text":"Ref: 0795949966","entities":[]}
+{"id":"case-0364","category":"negative","text":"Ref: 0046207074","entities":[]}
+{"id":"case-0365","category":"negative","text":"Ref: 0174738585","entities":[]}
+{"id":"case-0366","category":"negative","text":"Ref: 0121000696","entities":[]}
+{"id":"case-0367","category":"negative","text":"Ref: 0342081000","entities":[]}
+{"id":"case-0368","category":"negative","text":"Ref: 0675625492","entities":[]}
+{"id":"case-0369","category":"negative","text":"Appointment: 5/1/2025 at 10am","entities":[]}
+{"id":"case-0370","category":"negative","text":"Appointment: 13/4/2025 at 10am","entities":[]}
+{"id":"case-0371","category":"negative","text":"Appointment: 14/10/2025 at 10am","entities":[]}
+{"id":"case-0372","category":"negative","text":"Appointment: 8/1/2025 at 10am","entities":[]}
+{"id":"case-0373","category":"negative","text":"Tracking: 088-114-057","entities":[]}
+{"id":"case-0374","category":"negative","text":"Tracking: 063-009-464","entities":[]}
+{"id":"case-0375","category":"negative","text":"Tracking: 106-379-214","entities":[]}
+{"id":"case-0376","category":"negative","text":"Tracking: 345-556-166","entities":[]}
+{"id":"case-0377","category":"negative","text":"Invoice,Amount,Date\nINV09936,599.00,10/1/2025\nINV19197,997.00,3/12/2025\nINV54077,942.00,6/5/2025","entities":[]}
+{"id":"case-0378","category":"negative","text":"Invoice,Amount,Date\nINV53574,29.00,19/4/2025\nINV98962,983.00,9/3/2025\nINV89169,446.00,16/8/2025","entities":[]}
+{"id":"case-0379","category":"negative","text":"Invoice,Amount,Date\nINV05096,479.00,18/9/2025\nINV22164,429.00,9/12/2025\nINV85691,363.00,8/3/2025","entities":[]}
+{"id":"case-0380","category":"negative","text":"Invoice,Amount,Date\nINV65672,133.00,10/1/2025\nINV33802,644.00,26/9/2025\nINV77226,553.00,14/4/2025","entities":[]}
+{"id":"case-0381","category":"negative","text":"Version 2.11.2024 released","entities":[]}
+{"id":"case-0382","category":"negative","text":"Version 1.8.2024 released","entities":[]}
+{"id":"case-0383","category":"names","text":"Intake form\nFull name: Giulia Ahmat\nReason: follow-up review","entities":[{"kind":"NAME","start":23,"end":35}]}
+{"id":"case-0384","category":"names","text":"{\n  \"firstName\": \"Olivia\",\n  \"lastName\": \"García\"\n}","entities":[{"kind":"NAME","start":18,"end":24},{"kind":"NAME","start":42,"end":48}]}
+{"id":"case-0385","category":"names","text":"Dear Wei Sharma,\nThank you for your letter about the account.","entities":[{"kind":"NAME","start":5,"end":15}]}
+{"id":"case-0386","category":"names","text":"Appointment with Dr Mosby on Monday at 10am.","entities":[{"kind":"NAME","start":20,"end":25}]}
+{"id":"case-0387","category":"names","text":"Full name,Ref\nJarrah Fifita,r0\nWei van Patel,r1","entities":[{"kind":"NAME","start":14,"end":27},{"kind":"NAME","start":31,"end":44}]}
+{"id":"case-0388","category":"names","text":"Surname: NGUYEN, Eleni\nNotes: Eleni Nguyen attended.","entities":[{"kind":"NAME","start":9,"end":22},{"kind":"NAME","start":30,"end":42}]}
+{"id":"case-0389","category":"names","text":"Client name: Marco Tran\nCalled back. Marco Tran will visit.","entities":[{"kind":"NAME","start":13,"end":23},{"kind":"NAME","start":37,"end":47}]}
+{"id":"case-0390","category":"names","text":"Referred by Ms José Chen.","entities":[{"kind":"NAME","start":15,"end":24}]}
+{"id":"case-0391","category":"names","text":"Intake form\nApplicant name: Jian de Tran\nReason: follow-up review","entities":[{"kind":"NAME","start":28,"end":40}]}
+{"id":"case-0392","category":"names","text":"{\n  \"firstName\": \"Giulia\",\n  \"lastName\": \"Papadopoulos\"\n}","entities":[{"kind":"NAME","start":18,"end":24},{"kind":"NAME","start":42,"end":54}]}
+{"id":"case-0393","category":"names","text":"Dear Arjun da Haddad,\nThank you for your letter about the account.","entities":[{"kind":"NAME","start":5,"end":20}]}
+{"id":"case-0394","category":"names","text":"Appointment with Dr Romano on Monday at 10am.","entities":[{"kind":"NAME","start":20,"end":26}]}
+{"id":"case-0395","category":"names","text":"Full name\u0009Ref\nWei al García\u0009r0\nJarrah Taylor-Haddad\u0009r1","entities":[{"kind":"NAME","start":14,"end":27},{"kind":"NAME","start":31,"end":51}]}
+{"id":"case-0396","category":"names","text":"Surname: NGUYEN, Zoë\nNotes: Zoë Nguyen attended.","entities":[{"kind":"NAME","start":9,"end":20},{"kind":"NAME","start":28,"end":38}]}
+{"id":"case-0397","category":"names","text":"Client name: Thao bin Chen\nCalled back. Thao bin Chen will visit.","entities":[{"kind":"NAME","start":13,"end":26},{"kind":"NAME","start":40,"end":53}]}
+{"id":"case-0398","category":"names","text":"Referred by Ms Nikos Haddad.","entities":[{"kind":"NAME","start":15,"end":27}]}
+{"id":"case-0399","category":"names","text":"Intake form\nPatient name:\nSiosaia Fifita-Smith\nReason: follow-up review","entities":[{"kind":"NAME","start":26,"end":46}]}
+{"id":"case-0400","category":"names","text":"{\n  \"firstName\": \"Thomas\",\n  \"lastName\": \"Mosby\"\n}","entities":[{"kind":"NAME","start":18,"end":24},{"kind":"NAME","start":42,"end":47}]}
+{"id":"case-0401","category":"names","text":"Dear Marco García-Haddad,\nThank you for your letter about the account.","entities":[{"kind":"NAME","start":5,"end":24}]}
+{"id":"case-0402","category":"names","text":"Appointment with Dr Haddad on Monday at 10am.","entities":[{"kind":"NAME","start":20,"end":26}]}
+{"id":"case-0403","category":"names","text":"Full name | Ref\nAllira Tran-García | r0\nZoë O'Brien | r1","entities":[{"kind":"NAME","start":16,"end":34},{"kind":"NAME","start":40,"end":51}]}
+{"id":"case-0404","category":"names","text":"Surname: AHMAT, Giulia\nNotes: Giulia Ahmat attended.","entities":[{"kind":"NAME","start":9,"end":22},{"kind":"NAME","start":30,"end":42}]}
+{"id":"case-0405","category":"names","text":"Client name: Olivia Taylor-Haddad\nCalled back. Olivia Taylor-Haddad will visit.","entities":[{"kind":"NAME","start":13,"end":33},{"kind":"NAME","start":47,"end":67}]}
+{"id":"case-0406","category":"names","text":"Referred by Ms Eleni Ahmat.","entities":[{"kind":"NAME","start":15,"end":26}]}
+{"id":"case-0407","category":"negative","text":"Dear Sir/Madam,\nPlease find the invoice attached.","entities":[]}
+{"id":"case-0408","category":"negative","text":"Dear Valued Customer,\nYour order has shipped.","entities":[]}
+{"id":"case-0409","category":"negative","text":"Dear All,\nThe office closes early on Friday.","entities":[]}
+{"id":"case-0410","category":"negative","text":"Name: N/A","entities":[]}
+{"id":"case-0411","category":"negative","text":"Client name: TBC","entities":[]}
+{"id":"case-0412","category":"negative","text":"Name: the applicant must sign below.","entities":[]}
+{"id":"case-0413","category":"negative","text":"File name: Annual Report","entities":[]}
+{"id":"case-0414","category":"negative","text":"Company name: García Holdings","entities":[]}
+{"id":"case-0415","category":"negative","text":"Delivery to 12 Kingfisher Dr Smithfield today.","entities":[]}
+{"id":"case-0416","category":"negative","text":"I met Marco Taylor at the clinic.","entities":[]}
+{"id":"case-0417","category":"negative","text":"I met Olivia Fifita at the clinic.","entities":[]}
+{"id":"case-0418","category":"negative","text":"I met Zoë Mosby at the clinic.","entities":[]}
+{"id":"case-0419","category":"documents","text":"Travel details\nPassport No.: C7848487\nNationality: AUS","entities":[{"kind":"AU_PASSPORT","start":29,"end":37}]}
+{"id":"case-0420","category":"documents","text":"{\n  \"passportNumber\": \"VD6465028\",\n  \"driverLicenceNumber\": \"357422273\"\n}","entities":[{"kind":"AU_PASSPORT","start":23,"end":32},{"kind":"AU_DRIVER_LICENCE","start":61,"end":70}]}
+{"id":"case-0421","category":"documents","text":"DL number: 6890958846, expiry 22/11/2025","entities":[{"kind":"AU_DRIVER_LICENCE","start":11,"end":21}]}
+{"id":"case-0422","category":"documents","text":"Name,Passport No.,Ref\nqevix,SU8478721,r0\nzunlo,H2621816,r1","entities":[{"kind":"AU_PASSPORT","start":28,"end":37},{"kind":"AU_PASSPORT","start":47,"end":55}]}
+{"id":"case-0423","category":"documents","text":"Document type: Passport | Document number: B4721921","entities":[{"kind":"AU_PASSPORT","start":43,"end":51}]}
+{"id":"case-0424","category":"documents","text":"Licence class C. Card number: 4288243B\nChecked 4288243B again.","entities":[{"kind":"AU_DRIVER_LICENCE","start":30,"end":38},{"kind":"AU_DRIVER_LICENCE","start":47,"end":55}]}
+{"id":"case-0425","category":"documents","text":"Travel details\nPassport No.: T9904651\nNationality: AUS","entities":[{"kind":"AU_PASSPORT","start":29,"end":37}]}
+{"id":"case-0426","category":"documents","text":"{\n  \"passportNumber\": \"AC8932233\",\n  \"driverLicenceNumber\": \"49 78 2819\"\n}","entities":[{"kind":"AU_PASSPORT","start":23,"end":32},{"kind":"AU_DRIVER_LICENCE","start":61,"end":71}]}
+{"id":"case-0427","category":"documents","text":"DL number: 269-131-7657, expiry 16/1/2025","entities":[{"kind":"AU_DRIVER_LICENCE","start":11,"end":23}]}
+{"id":"case-0428","category":"documents","text":"Name,Passport No.,Ref\nqevix,RB5894729,r0\nqevix,Y6604696,r1","entities":[{"kind":"AU_PASSPORT","start":28,"end":37},{"kind":"AU_PASSPORT","start":47,"end":55}]}
+{"id":"case-0429","category":"documents","text":"Document type: Passport | Document number: A8243003","entities":[{"kind":"AU_PASSPORT","start":43,"end":51}]}
+{"id":"case-0430","category":"documents","text":"Licence class C. Card number: 9713479985\nChecked 9713479985 again.","entities":[{"kind":"AU_DRIVER_LICENCE","start":30,"end":40},{"kind":"AU_DRIVER_LICENCE","start":49,"end":59}]}
+{"id":"case-0431","category":"documents","text":"Travel details\nPassport No.: W9188092\nNationality: AUS","entities":[{"kind":"AU_PASSPORT","start":29,"end":37}]}
+{"id":"case-0432","category":"documents","text":"{\n  \"passportNumber\": \"IW9137286\",\n  \"driverLicenceNumber\": \"VT4634\"\n}","entities":[{"kind":"AU_PASSPORT","start":23,"end":32},{"kind":"AU_DRIVER_LICENCE","start":61,"end":67}]}
+{"id":"case-0433","category":"documents","text":"DL number: 9249772F, expiry 21/5/2025","entities":[{"kind":"AU_DRIVER_LICENCE","start":11,"end":19}]}
+{"id":"case-0434","category":"documents","text":"Name,Passport No.,Ref\nzunlo,BG6631504,r0\nzunlo,K4286309,r1","entities":[{"kind":"AU_PASSPORT","start":28,"end":37},{"kind":"AU_PASSPORT","start":47,"end":55}]}
+{"id":"case-0435","category":"documents","text":"Document type: Passport | Document number: M8776342","entities":[{"kind":"AU_PASSPORT","start":43,"end":51}]}
+{"id":"case-0436","category":"documents","text":"Licence class C. Card number: 701-654-4382\nChecked 701-654-4382 again.","entities":[{"kind":"AU_DRIVER_LICENCE","start":30,"end":42},{"kind":"AU_DRIVER_LICENCE","start":51,"end":63}]}
+{"id":"case-0437","category":"documents","text":"Travel details\nTravel document number: F3124638\nNationality: AUS","entities":[{"kind":"AU_PASSPORT","start":39,"end":47}]}
+{"id":"case-0438","category":"documents","text":"{\n  \"passportNumber\": \"SW8310779\",\n  \"driverLicenceNumber\": \"816285254\"\n}","entities":[{"kind":"AU_PASSPORT","start":23,"end":32},{"kind":"AU_DRIVER_LICENCE","start":61,"end":70}]}
+{"id":"case-0439","category":"documents","text":"Driver's licence: 2815795137, expiry 3/5/2025","entities":[{"kind":"AU_DRIVER_LICENCE","start":18,"end":28}]}
+{"id":"case-0440","category":"documents","text":"Name,Passport No.,Ref\nzunlo,AM2762925,r0\nqevix,X5027479,r1","entities":[{"kind":"AU_PASSPORT","start":28,"end":37},{"kind":"AU_PASSPORT","start":47,"end":55}]}
+{"id":"case-0441","category":"documents","text":"Document type: Passport | Document number: K8013293","entities":[{"kind":"AU_PASSPORT","start":43,"end":51}]}
+{"id":"case-0442","category":"documents","text":"Licence class C. Card number: 7724327Q\nChecked 7724327Q again.","entities":[{"kind":"AU_DRIVER_LICENCE","start":30,"end":38},{"kind":"AU_DRIVER_LICENCE","start":47,"end":55}]}
+{"id":"case-0443","category":"negative","text":"SKU: CG2772369","entities":[]}
+{"id":"case-0444","category":"negative","text":"SKU: DH3290478","entities":[]}
+{"id":"case-0445","category":"negative","text":"SKU: AY4073538","entities":[]}
+{"id":"case-0446","category":"negative","text":"Item ZT4711637 ships today.","entities":[]}
+{"id":"case-0447","category":"negative","text":"Card number: 1410543735309854","entities":[]}
+{"id":"case-0448","category":"negative","text":"Card number: 8432 4759 2636 7242","entities":[]}
+{"id":"case-0449","category":"negative","text":"Licence card number: 2525343923104767","entities":[]}
+{"id":"case-0450","category":"negative","text":"Card number: 57926598","entities":[]}
+{"id":"case-0451","category":"negative","text":"Card number: 211229938","entities":[]}
+{"id":"case-0452","category":"negative","text":"Order 3017282716 shipped.","entities":[]}
+{"id":"case-0453","category":"negative","text":"CRN: 808699887H","entities":[]}
+{"id":"case-0454","category":"negative","text":"Document number: E4683223","entities":[]}
