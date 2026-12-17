@@ -317,18 +317,35 @@ def mixed_megabyte() -> tuple[str, str]:
     return "".join(mixed) * repeat, "".join(plain) * repeat
 
 
-def best_time(text: str) -> float:
-    """The faster of two scans, so one slow moment does not decide."""
-    timings = []
-    for _ in range(2):
-        started = time.perf_counter()
-        scan(text, packs=DEFAULT_PACKS)
-        timings.append(time.perf_counter() - started)
-    return min(timings)
+ROUNDS = 3
+
+
+def cpu_time(text: str) -> float:
+    """The processor time one scan takes, which other processes barely move."""
+    started = time.process_time()
+    scan(text, packs=DEFAULT_PACKS)
+    return time.process_time() - started
+
+
+def best_times(*texts: str) -> list[float]:
+    """The fastest of several scans of each text, taken in turn.
+
+    Taking the texts in turn gives each the same share of a busy machine, and
+    the fastest round is the one least slowed by it.
+    """
+    rounds = [[cpu_time(text) for text in texts] for _ in range(ROUNDS)]
+    return [min(column) for column in zip(*rounds, strict=True)]
 
 
 def test_scanning_unicode_text_costs_at_most_about_twice_ascii() -> None:
-    """ASCII text skips folding, so its time stands in for the time before it."""
+    """ASCII text skips folding, so its time stands in for the time before it.
+
+    The time also grows in step with the text: twice the text costs about
+    twice the time, not four times.
+    """
     mixed, plain = mixed_megabyte()
     assert len(mixed) >= 1_000_000
-    assert best_time(mixed) <= 2 * best_time(plain)
+    half = mixed[: mixed.index("\n", len(mixed) // 2) + 1]
+    whole, ascii_only, halved = best_times(mixed, plain, half)
+    assert whole <= 2 * ascii_only
+    assert whole / len(mixed) <= 1.5 * halved / len(half)
