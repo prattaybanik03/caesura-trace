@@ -27,7 +27,7 @@ negative cases hold order numbers, references, appointment dates, invoices and
 version strings. Some planted values are ones a rule-based scanner is expected
 to miss.
 
-Last come 24 cases with names where the document labels them: field labels,
+Then come 24 cases with names where the document labels them: field labels,
 JSON keys, greetings, titles, table columns, a `SURNAME, Given` field and a
 labelled name that appears again. One puts the name on the line below its
 label, which the scanner is expected to miss. Twelve more negative cases hold
