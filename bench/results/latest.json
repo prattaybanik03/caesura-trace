@@ -1,8 +1,8 @@
 {
   "command": "caesura-trace bench --data bench/data/cases.jsonl --out bench/results/latest.json --repeat 3",
-  "commit": "08346726569b033a18941a3e3957d9744b8eed01",
+  "commit": "30559424d725e8906b583934f36b610796835143",
   "dirty": false,
-  "generated_at": "2026-12-17T07:50:40.172078Z",
+  "generated_at": "2026-12-17T11:17:09.804687Z",
   "policy_version": "trace-0.4+AU-3+COMMON-3",
   "repeat": 3,
   "dataset": {
@@ -40,8 +40,8 @@
       "f1": 0.9788846778559827,
       "false_positive_rate": 0.0425531914893617,
       "latency_ms": {
-        "p50": 0.2686,
-        "p95": 0.6243
+        "p50": 0.2703,
+        "p95": 0.6167
       },
       "per_kind": {
         "AU_TFN": {
@@ -179,8 +179,8 @@
       "f1": 0.5055405810122792,
       "false_positive_rate": 0.8404255319148937,
       "latency_ms": {
-        "p50": 0.0355,
-        "p95": 0.0947
+        "p50": 0.0348,
+        "p95": 0.0907
       },
       "per_kind": {
         "AU_ABN": {
