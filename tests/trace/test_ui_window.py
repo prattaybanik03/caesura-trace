@@ -350,6 +350,31 @@ def test_paste_redact_copy_and_restore_a_reply_writes_nothing(
     assert list(tmp_path.iterdir()) == []
 
 
+def wait_for_ui(root: Any, ready: Callable[[], bool]) -> None:
+    # On macOS the window system can keep adding events, so update() may
+    # never return. Check the condition and deadline between single events.
+    deadline = time.monotonic() + 30
+    while not ready():
+        if time.monotonic() >= deadline:
+            pytest.fail("timed out waiting for the window")
+        if not root.tk.dooneevent(tkinter._tkinter.DONT_WAIT):
+            time.sleep(0.001)
+
+
+def test_wait_stops_even_when_more_events_are_queued(root: Any) -> None:
+    calls: list[int] = []
+
+    def first() -> None:
+        calls.append(1)
+        root.after(0, calls.append, 2)
+
+    root.after(0, first)
+    wait_for_ui(root, lambda: bool(calls))
+    assert calls == [1]
+    wait_for_ui(root, lambda: len(calls) == 2)
+    assert calls == [1, 2]
+
+
 def test_a_reply_is_restored_with_a_chosen_map_when_none_is_in_memory(
     root: Any, tmp_path: Path
 ) -> None:
@@ -361,7 +386,7 @@ def test_a_reply_is_restored_with_a_chosen_map_when_none_is_in_memory(
     assert dialogs.shown == ["Open the map saved with the redaction"]
     assert shown(view.restored) == demo_text(1)
     view.reply.insert("end", "More.")
-    root.update()
+    wait_for_ui(root, lambda: shown(view.restored) == "")
     assert shown(view.restored) == ""
 
 
@@ -370,7 +395,7 @@ def test_typing_clears_the_redaction_then_scans_again(root: Any) -> None:
     view.redact()
     view.original.mark_set("insert", "1.0")
     view.original.insert("insert", "Note ")
-    root.update()
+    wait_for_ui(root, lambda: shown(view.result) == "")
     assert shown(view.result) == ""
     assert "earlier result was cleared" in view.status.get()
     view.sync()
@@ -430,14 +455,6 @@ def scanned_folder(folder: Path) -> Path:
     return folder
 
 
-def wait_for_scan(root: Any, view: Any) -> None:
-    deadline = time.monotonic() + 30
-    while view.presenter.folder_running:
-        if time.monotonic() > deadline:
-            pytest.fail("the folder scan did not finish")
-        root.update()
-
-
 def test_scan_folder_lists_masked_names_and_opens_one(
     root: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -451,7 +468,7 @@ def test_scan_folder_lists_masked_names_and_opens_one(
     view.scan_folder()
     assert dialogs.shown == ["Choose a folder to scan"]
     assert str(view.cancel_button.cget("state")) == "normal"
-    wait_for_scan(root, view)
+    wait_for_ui(root, lambda: not view.presenter.folder_running)
     assert str(view.cancel_button.cget("state")) == "disabled"
     items = view.folder_list.get_children()
     names = [str(view.folder_list.item(item, "text")) for item in items]
@@ -467,7 +484,7 @@ def test_scan_folder_lists_masked_names_and_opens_one(
         assert TFN not in text
         assert EMAIL not in text
     view.folder_list.selection_set(items[0])
-    root.update()
+    wait_for_ui(root, lambda: shown(view.original).startswith(EMAIL))
     assert view.source_title.get() == "Original: file 1 (its name holds an AU_TFN)"
     assert shown(view.original).startswith(EMAIL)
     assert TFN not in view.source_title.get()
@@ -487,7 +504,10 @@ def test_a_folder_scan_can_be_cancelled_and_a_cancelled_choice_scans_nothing(
     view.scan_folder()
     assert view.presenter.folder_running
     view.cancel_scan()
-    root.update()
+    # Let the cancelled scan's scheduled tick come due before checking.
+    tick = tkinter.BooleanVar(root)
+    root.after(2, tick.set, True)
+    wait_for_ui(root, tick.get)
     assert view.status.get() == "Folder scan cancelled; nothing was written."
     assert not view.presenter.folder_running
     assert view.folder_list.get_children() == ()
