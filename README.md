@@ -5,6 +5,16 @@ them, in text files on your machine. It can replace findings with reversible
 tokens and write a hash-chained receipt with counts and rule versions. It runs
 as a command line or a desktop window, and works offline after installation.
 
+[Watch the captioned demo (MP4, 24 seconds)](bench/media/demo.mp4) ·
+[Install](#install) · [Try the desktop window](#in-the-window) ·
+[Detection limits](#what-it-finds-and-what-it-misses)
+
+[![Trace highlights synthetic identifiers, replaces them with tokens and restores two values in a sample reply.](bench/media/walkthrough.gif)](bench/media/demo.mp4)
+
+The demo uses the built-in synthetic sample and a simulated reply. No AI
+service is involved. Before sharing redacted text, check it against the
+original for anything Trace missed.
+
 ## Install
 
 ### With Python
@@ -30,10 +40,13 @@ and Ubuntu or `python3-tkinter` on Fedora.
 
 ### Desktop app for Windows and macOS
 
-The app needs no Python: it opens the window described under
-[Desktop window](#desktop-window). Download it from the
+To run the [desktop window](#desktop-window) from source, follow the
+[Python instructions](#with-python) above and run `caesura-trace ui`.
+
+When a standalone build is available on the
 [Releases page](https://github.com/prattaybanik03/caesura-trace/releases),
-choosing the file for your computer, and download `SHA256SUMS.txt` beside it:
+you can use it without installing Python. Download the file for your computer
+and the accompanying `SHA256SUMS.txt`.
 
 - Windows (64-bit): `caesura-trace-windows-x64.exe`
 - macOS on Apple silicon (M1 or later): `caesura-trace-macos-arm64.zip`
@@ -102,6 +115,12 @@ caesura-trace ui
 5. Press **Copy restored**. The clipboard now holds the answer with the
    original values back in place. Clipboard history and clipboard sync tools
    can keep a copy of it; if you use one, clear it when you are done.
+
+In this synthetic example, the reply on the left contains two tokens.
+**Restore reply** uses the local map to put the email address and business
+number back on the right. Treat the restored text as sensitive.
+
+![The lower panes show a tokenised reply and the restored synthetic values.](bench/media/restore.png)
 
 The window keeps the map of its last redaction in memory and writes nothing to
 disk in these steps. If the answer may come after you close the window, press
@@ -285,6 +304,8 @@ each of these still verifies as intact. To catch them, keep a copy of the last
 entry's hash where the receipt's writer cannot change it, and compare.
 
 ## Desktop window
+
+![The built-in synthetic sample on the left and its redacted text on the right.](bench/media/redact.png)
 
 ~~~sh
 caesura-trace ui
