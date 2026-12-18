@@ -35,9 +35,50 @@ jobs:
       # virtual one.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Inspect desktop fonts
+        timeout-minutes: 2
+        continue-on-error: true
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            display=(xvfb-run -a)
+          fi
+          "${display[@]}" uv run python -u - <<'PY'
+          import faulthandler
+          import sys
+
+          print("Python", sys.version.split()[0])
+          faulthandler.dump_traceback_later(90)
+          try:
+              import tkinter as tk
+              from tkinter import font
+          except ImportError:
+              print("Tk unavailable")
+              sys.exit(0)
+
+          try:
+              root = tk.Tk()
+          except tk.TclError:
+              print("Tk could not open a window")
+              sys.exit(0)
+          root.withdraw()
+          print("Tk", root.tk.call("package", "provide", "Tk"),
+                root.tk.call("tk", "windowingsystem"), "scaling", root.tk.call("tk", "scaling"))
+          face = font.nametofont("TkFixedFont", root=root).copy()
+          for family in (face.cget("family"), "monospace"):
+              for size in (12, 14, 16):
+                  face.configure(family=family, size=size)
+                  print("Requested", family, size, "selected", face.actual("family"),
+                        face.actual("size"), "linespace", face.metrics("linespace"))
+          root.destroy()
+          PY
       - if: runner.os == 'Linux'
-        run: xvfb-run -a uv run pytest
-      - if: runner.os != 'Linux'
+        run: xvfb-run -a uv run pytest -rs
+      - if: runner.os == 'macOS'
+        run: uv run pytest -rs -o faulthandler_timeout=90
+      - if: runner.os == 'Windows'
         run: uv run pytest
       - run: uv run python scripts/render_results.py --check
       # Build the sdist and a wheel from it, install the wheel into a tool
