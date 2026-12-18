@@ -452,13 +452,14 @@ How it decides:
   is also found where it appears again, in any case; a one-word name is not.
 - Digits from other scripts, such as fullwidth digits, are read as 0 to 9,
   Unicode dashes and minus signs as hyphens, Unicode spaces as spaces, and
-  fullwidth plus signs, slashes and at signs as their ASCII forms. A value is
-  read both with and without its invisible characters, so one inside a value
-  does not hide it, and one between a value and a word or label separates
-  them as a space would. Invisible characters are zero-width spaces and
+  fullwidth plus signs, slashes and at signs as their ASCII forms. Trace checks
+  lines containing invisible characters twice, once with those characters
+  in place and once with them removed. These include zero-width spaces,
   joiners, soft hyphens, direction marks, variation selectors, tag characters
-  and the others Unicode lists as default ignorable, and NUL. The masked span
-  still covers the characters as written.
+  and NUL. Trace maps matches back to the original text for masking.
+  It can still miss a value or mask only part of it. Before sharing the
+  output, compare it with the original and check that each sensitive value
+  is fully masked.
 
 Agencies and data standards write these numbers in different ways; the forms
 above are the ones supported. The IHI check follows HL7 Australia's published
