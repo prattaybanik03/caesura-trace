@@ -17,6 +17,9 @@ jobs:
         python: ["3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      # A matching system Python can omit Tk and skip the desktop tests.
+      UV_MANAGED_PYTHON: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,10 +34,9 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      # The desktop window's smoke test needs a display; Linux runners get a
-      # virtual one.
+      # Xvfb alone can offer only a single 9-point bitmap to X11 Tk.
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb xfonts-base=1:1.0.5+nmu1build1
       - name: Inspect desktop fonts
         timeout-minutes: 2
         continue-on-error: true
