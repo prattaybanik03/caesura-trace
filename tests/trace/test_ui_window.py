@@ -97,6 +97,28 @@ def shown(text: Any) -> str:
     return str(text.get("1.0", "end-1c"))
 
 
+@pytest.mark.parametrize("fixed_limit", [12, 16])
+def test_small_fixed_font_uses_a_readable_alternative(
+    root: Any, monkeypatch: pytest.MonkeyPatch, fixed_limit: int
+) -> None:
+    from tkinter import font as tkfont
+
+    actual = tkfont.Font.actual
+
+    def small_fixed(font: Any, option: Any = None) -> Any:
+        if (
+            option == "size"
+            and font.cget("family") != "monospace"
+            and font.cget("size") <= fixed_limit
+        ):
+            return 9
+        return actual(font, option)
+
+    monkeypatch.setattr(tkfont.Font, "actual", small_fixed)
+    view = window(root, FakeDialogs([], []))
+    assert view.text_font.actual("size") >= 11
+
+
 def test_the_window_opens_on_the_sample_and_redacts(root: Any) -> None:
     view = window(root, FakeDialogs([], []))
     root.update_idletasks()

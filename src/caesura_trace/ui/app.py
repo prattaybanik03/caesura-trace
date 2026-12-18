@@ -22,6 +22,7 @@ from caesura_trace.ui.presenter import MAP_WARNING, Copied, Presenter, attempt
 
 TITLE = "Caesura Trace"
 TEXT_SIZE = 12
+MIN_TEXT_SIZE = 11
 LABEL_SIZE = 11
 # Control plus a key, and whether Shift is held. Caps Lock is ignored.
 SHORTCUTS = {
@@ -138,7 +139,14 @@ class Window:
             tkfont.nametofont(name, root=root).configure(size=LABEL_SIZE)
         # Kept on the window: Tk deletes a font once its Python object goes.
         self.text_font = tkfont.nametofont("TkFixedFont", root=root).copy()
-        self.text_font.configure(size=TEXT_SIZE)
+        # Some displays substitute a smaller bitmap font. Check the size
+        # Tk actually selected before trying larger sizes and a fallback.
+        for size in (TEXT_SIZE, 14, 16):
+            self.text_font.configure(size=size)
+            if self.text_font.actual("size") >= MIN_TEXT_SIZE:
+                break
+        else:
+            self.text_font.configure(family="monospace", size=16)
         self.save_label = tk.StringVar(root)
         bar = ttk.Frame(root, padding=6)
         bar.pack(side="top", fill="x")
