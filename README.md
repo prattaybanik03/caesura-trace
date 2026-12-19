@@ -1,47 +1,144 @@
 # Caesura Trace
 
-Caesura Trace finds Australian identifiers, and names where the text labels
-them, in text files on your machine. It can replace findings with reversible
-tokens and write a hash-chained receipt with counts and rule versions. It runs
-as a command line or a desktop window, and works offline after installation.
+Caesura Trace is an open-source tool for finding and redacting Australian
+identifiers and labelled names in text. It runs offline on your computer,
+in a desktop window or from the command line.
 
-[Watch the captioned demo (MP4, 24 seconds)](bench/media/demo.mp4) ·
-[Install](#install) · [Try the desktop window](#in-the-window) ·
-[Detection limits](#what-it-finds-and-what-it-misses)
+An AI assistant can help you draft a reply to a letter. It probably
+doesn't need the tax file number at the top.
 
-[![Trace highlights synthetic identifiers, replaces them with tokens and restores two values in a sample reply.](bench/media/walkthrough.gif)](bench/media/demo.mp4)
+Trace replaces the identifiers it finds with tokens. You review the text,
+choose what to share, then bring the draft back to Trace to restore the
+values where the tokens appear.
 
-The demo uses the built-in synthetic sample and a simulated reply. No AI
-service is involved. Before sharing redacted text, check it against the
-original for anything Trace missed.
+## Product demo
+
+[![Trace highlights identifiers in a sample letter, replaces them with tokens and restores an email address and a business number in the reply.](bench/media/walkthrough.gif)](bench/media/demo.mp4)
+
+*[Watch the captioned demo (MP4, 24 seconds)](bench/media/demo.mp4) ·
+[See the redacted letter](bench/media/redact.png) ·
+[See the restored reply](bench/media/restore.png)*
+
+Watch the email address and business number change into tokens in the
+letter. The simulated reply contains those same tokens. Pressing
+**Restore reply** puts both values back. The letter is synthetic and the
+demo makes no call to an AI service.
+
+[Try the sample](#install) · [How it works](#architecture) ·
+[Benchmark](#benchmark) · [Detection limits](#what-it-finds-and-what-it-misses)
+
+## At a glance
+
+| Question | Answer |
+| --- | --- |
+| What does it find? | Australian identifiers such as TFNs, Medicare card numbers and ABNs, email addresses, Australian phone numbers and names in labelled fields. [Full list and matching rules](#what-it-finds-and-what-it-misses) |
+| What can it miss? | A name in a sentence, a street address or a number written in an unsupported format can pass through unchanged. Read the redacted text before sharing it. |
+| Where do the originals go? | The [desktop window](#in-the-window) keeps the map in memory unless you save it. The [command line](#with-the-command-line) writes it to a file. Keep the map private. |
+| Can I just check files? | [Scan a folder](#scan-a-folder) to see where each match occurs. The command line records totals in a receipt by default. |
+| How well does it work? | [Compare Trace with a simple regex scanner](#benchmark). The synthetic cases were developed alongside the rules, so the results favour Trace. |
+
+## Background and the question
+
+Suppose a letter asks you to correct an invoice. One Australian business
+number (ABN) belongs to the supplier and another to the customer. If you
+replace both with the word *redacted*, how can a draft reply tell you
+which ABN to change?
+
+The question behind Trace is whether a draft can keep those references
+distinct while the original numbers stay on your computer.
+
+There is a second problem. A string of digits might be a tax file number
+or an order reference. Redacting every plausible number can remove the
+very reference someone needs to answer the letter. That is why we tested
+Trace on ordinary references as well as identifiers.
+
+## What we built
+
+The [desktop window](#desktop-window) lets you compare the original and
+redacted text side by side. The [command line](#with-the-command-line)
+supports the same round trip with files. You can also
+[scan a folder](#scan-a-folder) to locate matches before deciding what to redact.
+
+### Architecture
+
+~~~mermaid
+flowchart TD
+    subgraph Core[On your computer]
+        UI[Desktop window] --> S
+        CLI[Command line] --> S
+        S[Scan text] -->|Matches| R[Replace with tokens]
+        R --> T[Redacted text]
+        R --> M[Private token map]
+        M --> H[Restore tokens]
+        H --> O[Restored reply]
+        T --> V[Review the redacted text]
+    end
+    V -.->|You paste text| A[Optional external AI assistant]
+    A -.->|You bring back the reply| H
+~~~
+
+The dotted arrows are steps you take. Trace has no connection to the
+assistant. Anything the scanner misses stays in the text you review.
+
+- [Scanning](src/caesura_trace/core/scan.py) uses [Australian rules](src/caesura_trace/packs/au.py)
+  and [common rules](src/caesura_trace/packs/common.py). It checks formats,
+  nearby labels and check digits where applicable, then resolves overlapping
+  matches. A scan can stop here.
+- [Redaction and restoration](src/caesura_trace/core/redact.py) share a map.
+  Within one redaction, the same exact text matched as the same kind gets
+  the same token each time. Two different ABNs get different tokens. The
+  map holds the originals, so keep it private.
+- [Receipts](src/caesura_trace/core/receipt.py) record counts by kind and the
+  rule version. They link each entry to the previous one by hash. A receipt
+  cannot restore a reply. [What receipt verification can detect](#more-commands).
+
+### How we tested it
+
+We compared Trace with a simple regex scanner on the kinds each supports.
+Only Trace had a rule for names. A match had to identify both the right
+kind of identifier and its exact start and end in the text.
+We also checked how often each scanner flagged a document that contained
+no target identifiers.
+
+On the [synthetic benchmark](#benchmark), Trace found a larger share of
+the target identifiers and flagged fewer documents that had none. The
+regex scanner was faster.
+The examples were written alongside the rules, so the open question is how
+well those results carry over to documents from other sources.
 
 ## Install
 
 ### With Python
 
-Caesura Trace is not on PyPI yet. Until it is, install it from a clone of this
-repository, with Python 3.12 or later:
-
-~~~sh
-git clone https://github.com/prattaybanik03/caesura-trace.git
-cd caesura-trace
-python -m pip install .
-caesura-trace --version
-~~~
-
-When 0.1.0 is published on PyPI, install it with `pip install caesura-trace`,
-or with `uv tool install caesura-trace` after installing
-[uv](https://docs.astral.sh/uv/getting-started/installation/).
+Use Python 3.12 or later. To try Trace on the demo letter, install from
+source and open the desktop window.
 
 The desktop window uses Tk. Python from python.org and the Python that uv
 installs include it. With Homebrew's Python, install `python-tk` too. On
 Linux, install the system Tk package first, for example `python3-tk` on Debian
 and Ubuntu or `python3-tkinter` on Fedora.
 
-### Desktop app for Windows and macOS
+~~~sh
+git clone https://github.com/prattaybanik03/caesura-trace.git
+cd caesura-trace
+python -m pip install .
+caesura-trace --version
+caesura-trace ui
+~~~
 
-To run the [desktop window](#desktop-window) from source, follow the
-[Python instructions](#with-python) above and run `caesura-trace ui`.
+The sample opens with the findings highlighted. Press **Redact** and
+compare the two panes. Find the token that replaced the email address,
+paste it into the reply pane and press **Restore reply**. The address
+should reappear in the restored reply.
+
+[Use your own document](#in-the-window) ·
+[Try the command line](#with-the-command-line) ·
+[Explore the desktop controls](#desktop-window)
+
+<a id="desktop-app-for-windows-and-macos"></a>
+
+<details>
+<summary>Windows and macOS standalone builds (when available)</summary>
 
 When a standalone build is available on the
 [Releases page](https://github.com/prattaybanik03/caesura-trace/releases),
@@ -83,13 +180,13 @@ them, or install with Python as above. Antivirus software can wrongly flag a
 new unsigned app: check the checksum, and report it to your antivirus vendor
 as a false positive if you trust the download.
 
+</details>
+
 ## Ask an AI about a document with the identifiers Trace finds replaced by tokens
 
-Trace replaces each identifier it finds, such as a tax file number (TFN), with
-a token like `[AU_TFN_1_K7QW2M]`. You ask an AI assistant about the redacted
-text, and Trace then puts the original values back into its answer. The values
-it replaced stay on your machine: the window holds them in memory, and the command line
-keeps them in a map file.
+A token like `[AU_TFN_1_K7QW2M]` stands for a tax file number. The map
+connects that token to the original number. Keep the map until you have
+restored the reply. Anyone with the map can read the original values.
 
 Trace removes the identifier kinds it knows, listed under
 [What it finds and what it misses](#what-it-finds-and-what-it-misses), and
