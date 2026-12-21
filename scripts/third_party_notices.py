@@ -196,13 +196,36 @@ def tcl_tk() -> Section:
     try:
         import tkinter
     except ImportError:
-        return Section("Tcl/Tk (not available)", lines, (), "Tcl/Tk")
+        return Section(
+            "Tcl/Tk (not available)", lines, (), "Tcl/Tk (tkinter import failed)"
+        )
     try:
         interpreter = tkinter.Tcl()
         version = str(interpreter.eval("info patchlevel"))
         library = Path(str(interpreter.eval("info library")))
     except tkinter.TclError:
-        return Section("Tcl/Tk (did not start)", lines, (), "Tcl/Tk")
+        return Section(
+            "Tcl/Tk (did not start)", lines, (), "Tcl/Tk (Tcl initialisation failed)"
+        )
+    # The macOS installer puts each licence beside the framework's Scripts
+    # directory. Resolve the Resources symlink to select the matching version.
+    resources = library.resolve().parent
+    if library.name == "Scripts" and resources.match(
+        "Tcl.framework/Versions/*/Resources"
+    ):
+        frameworks = resources.parents[3]
+        version_dir = resources.parent.name
+        notices: list[Text] = []
+        for name in ("Tcl", "Tk"):
+            framework = frameworks / f"{name}.framework"
+            folder = framework / "Versions" / version_dir / "Resources"
+            terms = _read(folder / "license.terms")
+            if not terms or not terms.strip():
+                return Section(
+                    f"Tcl/Tk {version}", lines, (), f"Tcl/Tk ({name} framework)"
+                )
+            notices.append(Text(f"{framework.name}/license.terms", terms))
+        return Section(f"Tcl/Tk {version}", lines, tuple(notices), "Tcl/Tk")
     places = [
         library / "license.terms",
         *sorted(library.parent.glob("t*/license.terms")),
@@ -212,7 +235,10 @@ def tcl_tk() -> Section:
         body = _read(place)
         if body and body.strip() and body not in (t.body for t in texts):
             texts.append(Text(f"{place.parent.name}/{place.name}", body))
-    return Section(f"Tcl/Tk {version}", lines, tuple(texts), "Tcl/Tk")
+    part = "Tcl/Tk"
+    if not texts:
+        part += " (Tcl started but no usable license.terms was found)"
+    return Section(f"Tcl/Tk {version}", lines, tuple(texts), part)
 
 
 def bootloader() -> Section:

@@ -7,6 +7,8 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "third_party_notices.py"
 
@@ -86,6 +88,69 @@ def test_strict_refuses_when_a_licence_text_is_missing(tmp_path: Path) -> None:
     assert done.returncode == 1
     assert "PyInstaller" in done.stderr
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("stub", "reason"),
+    [
+        pytest.param(
+            "raise ImportError(__file__)",
+            "tkinter import failed",
+            id="import",
+        ),
+        pytest.param(
+            "class TclError(Exception): pass\ndef Tcl(): raise TclError(__file__)",
+            "Tcl initialisation failed",
+            id="startup",
+        ),
+        pytest.param(
+            "from pathlib import Path\n"
+            "class Tcl:\n"
+            "    def eval(self, query):\n"
+            "        return Path(__file__).parent / 'empty' / 'tcl'",
+            "Tcl started but no usable license.terms was found",
+            id="lookup",
+        ),
+    ],
+)
+def test_strict_explains_tcl_failure(tmp_path: Path, stub: str, reason: str) -> None:
+    (tmp_path / "tkinter.py").write_text(stub, encoding="utf-8")
+    done, out = _run(tmp_path, "--strict", first_on_path=tmp_path)
+    assert done.returncode == 1
+    assert f"no licence file found for Tcl/Tk ({reason})" in done.stderr
+    assert str(tmp_path) not in done.stderr
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("missing", ["", "Tcl", "Tk"], ids=["both", "no-tcl", "no-tk"])
+def test_framework_notices_require_both_licences(tmp_path: Path, missing: str) -> None:
+    for name in ("Tcl", "Tk"):
+        resources = tmp_path / f"{name}.framework" / "Versions" / "8.6" / "Resources"
+        (resources / "Scripts").mkdir(parents=True)
+        if name != missing:
+            (resources / "license.terms").write_text(f"{name} terms", encoding="utf-8")
+    (tmp_path / "tkinter.py").write_text(
+        "from pathlib import Path\n"
+        "class Tcl:\n"
+        "    def eval(self, query):\n"
+        "        if query == 'info patchlevel': return '8.6.0'\n"
+        "        root = Path(__file__).parent / 'Tcl.framework'\n"
+        "        return root / 'Versions/8.6/Resources/Scripts'\n",
+        encoding="utf-8",
+    )
+    if missing:
+        done, out = _run(tmp_path, "--strict", first_on_path=tmp_path)
+        assert done.returncode == 1
+        assert "no licence file found for Tcl/Tk" in done.stderr
+        assert not out.exists()
+    else:
+        done, out = _run(tmp_path, first_on_path=tmp_path)
+        assert done.returncode == 0
+        text = out.read_text(encoding="utf-8")
+        for name in ("Tcl", "Tk"):
+            assert f"File: {name}.framework/license.terms" in text
+            assert f"\n{name} terms\n" in text
+        assert str(tmp_path) not in text
 
 
 def test_refuses_a_project_that_is_not_installed(tmp_path: Path) -> None:
